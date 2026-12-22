@@ -118,7 +118,7 @@ Yeni sürüm çıkardığımda `releases/` altında yeni versiyon klasörüyle b
 
 ### Güvenlik ve Windows Defender Notu
 
-> **Not:** İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman uyarı verebilir; GitHub Releases sayfasında SHA-256 hash paylaşmak ve README.md'ye kaynak koddan derleme komutunu eklemek kullanıcı güvenini ciddi oranda artırır.
+> **Not:** İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. İndirdiğin dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da istersen doğrudan kaynak koddan kendin derleyebilirsin.
 
 **WhyCrash v1.0.0 (`WhyCrash.exe`) SHA-256:**
 ```text
@@ -180,7 +180,7 @@ WhyCrash/
 
 ### Geliştirici & Lisans
 
-- **Geliştirici:** [f0rlinux](https://github.com/f0rlinux-git) (program içindeki `f0rlinux` yazısına tıklayarak doğrudan GitHub profiline gidebilirsin)
+- **Geliştirici:** [f0rlinux](https://github.com/f0rlinux-git)
 - **Lisans:** [MIT License](./LICENSE)
 
 ---
@@ -267,7 +267,7 @@ ollama pull qwen2.5:3b
 
 ### Windows Defender / Unsigned `.exe` Note
 
-Unsigned PyInstaller `.exe` files can occasionally trigger false-positive warnings in Windows Defender. You can verify the downloaded binary against the SHA-256 hash below, or build the executable yourself straight from source.
+> **Note:** Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. You can verify the downloaded binary against the SHA-256 hash below, or build it yourself directly from source.
 
 **WhyCrash v1.0.0 (`WhyCrash.exe`) SHA-256:**
 ```text
@@ -301,5 +301,5 @@ python build_exe.py
 
 ### Developer & License
 
-- **Author:** [f0rlinux](https://github.com/f0rlinux-git) (clicking `f0rlinux` inside the app opens this GitHub profile directly)
+- **Developer:** [f0rlinux](https://github.com/f0rlinux-git)
 - **License:** [MIT License](./LICENSE)
