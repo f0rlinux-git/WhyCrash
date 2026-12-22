@@ -11,6 +11,7 @@ from PyQt6.QtGui import QFont, QPageLayout, QPageSize, QTextDocument
 from PyQt6.QtPrintSupport import QPrinter
 
 from .analyzer import AnalysisReport, DiagnosticFinding
+from .event_translator import translate_event_message
 from .i18n import Translator
 from .utils import APP_AUTHOR, APP_AUTHOR_URL, APP_NAME, APP_VERSION, anonymize_text, format_bytes, get_system_info
 
@@ -118,7 +119,9 @@ def generate_markdown_report(
                     lines.append(f"**{translator.t('inspector.fixes')}:**")
                     for idx, item in enumerate(fixes, 1):
                         lines.append(f"{idx}. {item}")
-            msg = _maybe_anon(f.group.sample_message.strip(), anonymize)
+            raw_msg = f.group.sample_message.strip()
+            msg_tx = translate_event_message(raw_msg, translator.language)[0] if raw_msg else ""
+            msg = _maybe_anon(msg_tx, anonymize)
             if msg:
                 lines.append("")
                 lines.append("```text")
@@ -236,7 +239,9 @@ def generate_html_report(
                 f"</div>"
             )
 
-        msg = _maybe_anon(f.group.sample_message.strip(), anonymize)
+        raw_msg = f.group.sample_message.strip()
+        msg_tx = translate_event_message(raw_msg, translator.language)[0] if raw_msg else ""
+        msg = _maybe_anon(msg_tx, anonymize)
         raw_html = f"<pre>{esc(msg[:1200])}</pre>" if msg else ""
         ai_html = ""
         if f.finding_id in notes and notes[f.finding_id].strip():
@@ -435,7 +440,9 @@ def generate_pdf_html_report(
                 f'<tr><td style="font-size:8pt;color:#1e1b4b;"><b>{esc(translator.t("report.ai_note"))}:</b><br/>{ai_txt}</td></tr></table>'
             )
 
-        msg = _maybe_anon(f.group.sample_message.strip(), anonymize)
+        raw_msg = f.group.sample_message.strip()
+        msg_tx = translate_event_message(raw_msg, translator.language)[0] if raw_msg else ""
+        msg = _maybe_anon(msg_tx, anonymize)
         if msg:
             safe_msg = esc(msg[:900]).replace("\n", "<br/>")
             parts.append(

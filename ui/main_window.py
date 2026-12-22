@@ -1881,7 +1881,12 @@ class MainWindow(QMainWindow):
         return " ".join(chips)
 
     def _show_event_detail(self, f: DiagnosticFinding) -> None:
+        prev_id = self._selected_finding.finding_id if self._selected_finding else None
         self._selected_finding = f
+        if prev_id != f.finding_id:
+            self.evt_raw_orig_btn.blockSignals(True)
+            self.evt_raw_orig_btn.setChecked(False)
+            self.evt_raw_orig_btn.blockSignals(False)
         tr = self._tr
         p = get_palette(self._theme)
         col = self._sev_color(f.severity, f.is_noise).name()
@@ -2440,12 +2445,13 @@ class MainWindow(QMainWindow):
         if not self._selected_finding:
             return
         f = self._selected_finding
+        displayed_msg = self.evt_raw_edit.toPlainText().strip() or f.group.sample_message
         payload = (
             f"Provider: {f.group.provider}\n"
             f"Event ID: {f.group.event_id}\n"
             f"Log: {f.group.log_name}\n"
             f"Count: {f.group.count}\n"
-            f"Message:\n{anonymize_text(f.group.sample_message)}"
+            f"Message:\n{anonymize_text(displayed_msg)}"
         )
         self._copy_text(payload)
 
