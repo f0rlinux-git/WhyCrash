@@ -1,0 +1,1435 @@
+{
+  "version": "1.0",
+  "entries": [
+    {
+      "id": "kernel-power-41",
+      "match": {
+        "event_ids": [41],
+        "providers": ["Microsoft-Windows-Kernel-Power"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "critical",
+      "category": "power",
+      "noise": false,
+      "title": {
+        "en": "Unexpected Power Loss or Hard Reboot (Kernel-Power 41)",
+        "tr": "Beklenmeyen Güç Kaybı veya Ani Yeniden Başlama (Kernel-Power 41)"
+      },
+      "summary": {
+        "en": "Windows restarted without shutting down cleanly. Event 41 is a symptom recorded after a sudden power cut, hardware freeze, forced power-button reset, or BSOD rather than the root cause itself.",
+        "tr": "Windows düzgün kapatılmadan yeniden başlatıldı. Olay 41 tek başına kök neden değildir; ani elektrik kesintisi, donanım kilitlenmesi, güç tuşuna basılı tutarak kapatma veya mavi ekran (BSOD) sonrasında kaydedilen bir belirtidir."
+      },
+      "causes": {
+        "en": [
+          "Unstable or failing power supply (PSU), loose power cable, or AC power loss.",
+          "CPU/GPU overheating, aggressive undervolting, or unstable XMP/EXPO RAM overclock.",
+          "Preceding Blue Screen of Death (BSOD) triggered by a kernel driver.",
+          "BIOS power management (C-States) or Windows Fast Startup conflict."
+        ],
+        "tr": [
+          "Yetersiz veya arızalı güç kaynağı (PSU), gevşek kablo veya elektrik kesintisi.",
+          "CPU/GPU aşırı ısınması, agresif undervolt veya kararsız XMP/EXPO RAM hız aşırtması.",
+          "Bir çekirdek sürücüsünün tetiklediği önceki mavi ekran (BSOD) çökmesi.",
+          "BIOS güç yönetimi (C-States) veya Windows Hızlı Başlatma çakışması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Check the Events tab for a matching BugCheck 1001 or WHEA-Logger event recorded within the same minute.",
+          "Inspect CPU/GPU temperatures under load and disable any recent overclock or XMP/EXPO profile temporarily.",
+          "Disable Windows Fast Startup: Control Panel > Power Options > Choose what the power buttons do.",
+          "Update BIOS and chipset drivers; if crashes happen under gaming load, inspect PSU cabling and wattage."
+        ],
+        "tr": [
+          "Olaylar sekmesinde aynı dakika içinde kaydedilmiş BugCheck 1001 veya WHEA-Logger kaydı olup olmadığını kontrol edin.",
+          "Yük altında CPU/GPU sıcaklıklarını izleyin ve yakın zamanda yapılan hız aşırtma veya XMP/EXPO profilini geçici olarak kapatın.",
+          "Windows Hızlı Başlatma özelliğini kapatın: Denetim Masası > Güç Seçenekleri > Güç düğmelerinin yapacaklarını seçin.",
+          "BIOS ve yonga seti sürücülerini güncelleyin; çökmeler oyun/yük altında oluyorsa PSU kablolarını ve güç kapasitesini kontrol edin."
+        ]
+      }
+    },
+    {
+      "id": "bugcheck-wer-1001",
+      "match": {
+        "event_ids": [1001],
+        "providers": ["Microsoft-Windows-WER-SystemErrorReporting", "BugCheck"],
+        "bugchecks": [],
+        "keywords": ["bugcheck", "rebooted from a bugcheck"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "Blue Screen of Death Recorded (BugCheck 1001)",
+        "tr": "Mavi Ekran (BSOD) Kaydedildi (BugCheck 1001)"
+      },
+      "summary": {
+        "en": "Windows stopped executing to prevent data corruption and rebooted from a fatal kernel error (BugCheck). A minidump file is usually saved under C:\\Windows\\Minidump for deeper driver inspection.",
+        "tr": "Windows veri bozulmasını önlemek için çalışmayı durdurdu ve kritik bir çekirdek hatasından (BugCheck) sonra yeniden başladı. Ayrıntılı sürücü analizi için genellikle C:\\Windows\\Minidump klasörüne bir minidump dosyası kaydedilir."
+      },
+      "causes": {
+        "en": [
+          "Faulty or outdated kernel-mode driver (GPU, network, storage, or anti-cheat).",
+          "Unstable system memory (RAM) or CPU/GPU hardware error.",
+          "Corrupted Windows system files after an interrupted update."
+        ],
+        "tr": [
+          "Hatalı veya eski çekirdek modu sürücüsü (GPU, ağ, depolama veya anti-cheat).",
+          "Kararsız sistem belleği (RAM) veya CPU/GPU donanım hatası.",
+          "Yarıda kalan bir güncelleme sonrası bozulmuş Windows sistem dosyaları."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Open the BSOD & Minidumps tab to inspect the stop code and suspected .sys driver.",
+          "Run `sfc /scannow` and `DISM /Online /Cleanup-Image /RestoreHealth` in an elevated terminal.",
+          "Update or clean-reinstall the driver matching the BugCheck code and test RAM with Windows Memory Diagnostic."
+        ],
+        "tr": [
+          "Durdurma kodunu ve şüpheli .sys sürücüsünü görmek için BSOD ve Minidump sekmesini açın.",
+          "Yönetici terminalinde `sfc /scannow` ve `DISM /Online /Cleanup-Image /RestoreHealth` komutlarını çalıştırın.",
+          "BugCheck koduyla ilişkili sürücüyü güncelleyin veya temiz kurulum yapın; gerekirse Windows Bellek Tanılama ile RAM testi yapın."
+        ]
+      }
+    },
+    {
+      "id": "eventlog-6008",
+      "match": {
+        "event_ids": [6008],
+        "providers": ["EventLog"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "high",
+      "category": "power",
+      "noise": false,
+      "title": {
+        "en": "Previous System Shutdown Was Unexpected (Event 6008)",
+        "tr": "Önceki Sistem Kapanışı Beklenmiyordu (Olay 6008)"
+      },
+      "summary": {
+        "en": "Windows recorded that the previous session ended abruptly without issuing a normal shutdown signal. It commonly appears alongside Kernel-Power 41.",
+        "tr": "Windows, önceki oturumun normal kapatma sinyali alınmadan aniden sonlandığını tespit etti. Genellikle Kernel-Power 41 ile birlikte görülür."
+      },
+      "causes": {
+        "en": [
+          "Sudden power loss, laptop battery drain, or forced hard reset.",
+          "System freeze caused by a GPU, storage, or chipset driver crash.",
+          "Windows Update reboot failure."
+        ],
+        "tr": [
+          "Ani elektrik kesintisi, dizüstü bilgisayar pilinin bitmesi veya zorla yeniden başlatma.",
+          "GPU, depolama veya yonga seti sürücüsünün neden olduğu sistem donması.",
+          "Başarısız Windows Update yeniden başlatma işlemi."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Note the exact timestamp in the event message and review errors occurring immediately before it.",
+          "Check power plan, UPS/battery health, and Fast Startup settings.",
+          "Review the BSOD & Minidumps tab to confirm whether a kernel crash triggered the reboot."
+        ],
+        "tr": [
+          "Olay mesajındaki tam zaman damgasına bakın ve hemen öncesinde oluşan hataları inceleyin.",
+          "Güç planını, UPS/batarya sağlığını ve Hızlı Başlatma ayarlarını kontrol edin.",
+          "Yeniden başlatmayı bir çekirdek çökmesinin tetikleyip tetiklemediğini doğrulamak için BSOD ve Minidump sekmesine bakın."
+        ]
+      }
+    },
+    {
+      "id": "display-4101",
+      "match": {
+        "event_ids": [4101],
+        "providers": ["Display"],
+        "bugchecks": [],
+        "keywords": ["stopped responding and has successfully recovered"]
+      },
+      "severity": "high",
+      "category": "gpu",
+      "noise": false,
+      "title": {
+        "en": "GPU Display Driver Stopped Responding and Recovered (TDR 4101)",
+        "tr": "Ekran Kartı Sürücüsü Yanıt Vermeyi Kesti ve Kurtarıldı (TDR 4101)"
+      },
+      "summary": {
+        "en": "Windows Timeout Detection and Recovery (TDR) reset the graphics driver because the GPU failed to respond within 2 seconds. Screens may flicker, turn black briefly, or games may crash to desktop.",
+        "tr": "GPU 2 saniye içinde yanıt vermediği için Windows Zaman Aşımı Algılama ve Kurtarma (TDR) mekanizması ekran kartı sürücüsünü sıfırladı. Ekranlar kısa süreli kararabilir veya oyunlar masaüstüne kapanabilir."
+      },
+      "causes": {
+        "en": [
+          "Corrupted, mismatched, or outdated graphics driver (NVIDIA, AMD, or Intel).",
+          "Unstable GPU overclock, undervolt, or high VRAM/hotspot temperature.",
+          "PCIe power delivery drop or GPU sag in desktop rigs.",
+          "Hardware acceleration conflict in browsers, Discord, or overlay apps."
+        ],
+        "tr": [
+          "Bozuk, çakışan veya eski ekran kartı sürücüsü (NVIDIA, AMD veya Intel).",
+          "Kararsız GPU hız aşırtması, undervolt veya yüksek VRAM/hotspot sıcaklığı.",
+          "Masaüstü sistemlerde PCIe güç besleme düşüşü veya GPU sarkması.",
+          "Tarayıcılar, Discord veya arayüz katmanlarındaki (overlay) donanım hızlandırma çakışması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Perform a clean GPU driver reinstall using Display Driver Uninstaller (DDU) in Safe Mode.",
+          "Reset GPU clocks/power limits to stock defaults and monitor hotspot temperatures.",
+          "Use separate PCIe power cables from the PSU instead of daisy-chaining.",
+          "Temporarily disable overlays and Hardware-Accelerated GPU Scheduling to isolate the trigger."
+        ],
+        "tr": [
+          "Güvenli Modda Display Driver Uninstaller (DDU) ile ekran kartı sürücüsünü temiz şekilde yeniden kurun.",
+          "GPU saat hızlarını/güç limitlerini varsayılan değerlere döndürün ve hotspot sıcaklıklarını izleyin.",
+          "Güç kaynağından ekran kartına tek kablodan çoklama (daisy-chain) yerine ayrı PCIe güç kabloları bağlayın.",
+          "Tetikleyiciyi izole etmek için oyun katmanlarını (overlay) ve Donanım Hızlandırmalı GPU Zamanlamasını geçici olarak kapatın."
+        ]
+      }
+    },
+    {
+      "id": "nvlddmkm-14-153",
+      "match": {
+        "event_ids": [14, 153],
+        "providers": ["nvlddmkm"],
+        "bugchecks": [],
+        "keywords": ["nvlddmkm"]
+      },
+      "severity": "high",
+      "category": "gpu",
+      "noise": false,
+      "title": {
+        "en": "NVIDIA Kernel Driver Reset / Error (nvlddmkm)",
+        "tr": "NVIDIA Çekirdek Sürücüsü Sıfırlama / Hatası (nvlddmkm)"
+      },
+      "summary": {
+        "en": "The NVIDIA kernel-mode display driver (nvlddmkm.sys) encountered an internal command error or stalled and had to be reset by Windows.",
+        "tr": "NVIDIA çekirdek modu ekran sürücüsü (nvlddmkm.sys) dahili bir komut hatasıyla karşılaştı veya kilitlendi ve Windows tarafından sıfırlanmak zorunda kaldı."
+      },
+      "causes": {
+        "en": [
+          "Regressed or corrupted NVIDIA Game Ready / Studio driver installation.",
+          "Unstable GPU core/memory clock or aggressive factory overclock.",
+          "Insufficient PSU rail stability during transient GPU power spikes.",
+          "Conflicting monitoring/RGB tools or PCIe Gen4/Gen5 signal instability."
+        ],
+        "tr": [
+          "Sorunlu veya bozuk NVIDIA Game Ready / Studio sürücü kurulumu.",
+          "Kararsız GPU çekirdek/bellek saat hızı veya agresif fabrika hız aşırtması.",
+          "Anlık GPU güç sıçramalarında yetersiz PSU kararlılığı.",
+          "Çakışan izleme/RGB yazılımları veya PCIe Gen4/Gen5 sinyal kararsızlığı."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Clean-uninstall the NVIDIA driver with DDU in Safe Mode and install the latest WHQL or previous known-good release.",
+          "In NVIDIA Control Panel > Manage 3D Settings, test Power Management Mode set to 'Prefer maximum performance'.",
+          "Try lowering PCIe slot speed from Gen4/Gen5 to Gen3 in BIOS if using a riser cable.",
+          "Verify firm 12VHPWR/8-pin GPU power seating and check GPU hotspot temperatures."
+        ],
+        "tr": [
+          "Güvenli Modda DDU ile NVIDIA sürücüsünü kaldırıp en güncel WHQL veya daha önce sorunsuz çalışan bir sürümü kurun.",
+          "NVIDIA Denetim Masası > 3D Ayarlarının Yönetilmesi bölümünde Güç Yönetimi Modunu 'Maksimum performansı tercih et' olarak deneyin.",
+          "Riser kablo kullanıyorsanız BIOS'ta PCIe yuvası hızını Gen4/Gen5'ten Gen3'e düşürerek test edin.",
+          "12VHPWR/8-pin güç kablolarının tam oturduğunu doğrulayın ve GPU hotspot sıcaklıklarını kontrol edin."
+        ]
+      }
+    },
+    {
+      "id": "amd-gpu-tdr",
+      "match": {
+        "event_ids": [4101, 4109, 100],
+        "providers": ["amdkmdag", "amdwddmg", "amduw23g"],
+        "bugchecks": [],
+        "keywords": ["amdkmdag", "amdwddmg", "amduw23g"]
+      },
+      "severity": "high",
+      "category": "gpu",
+      "noise": false,
+      "title": {
+        "en": "AMD Display Driver Timeout / Crash",
+        "tr": "AMD Ekran Kartı Sürücüsü Zaman Aşımı / Çökmesi"
+      },
+      "summary": {
+        "en": "The AMD Radeon kernel display driver timed out or crashed, forcing Windows to reset the graphics subsystem.",
+        "tr": "AMD Radeon çekirdek ekran sürücüsü zaman aşımına uğradı veya çöktü; Windows grafik alt sistemini sıfırlamak zorunda kaldı."
+      },
+      "causes": {
+        "en": [
+          "Windows Update silently replacing the AMD Adrenalin driver with an older branch.",
+          "Unstable undervolt, VRAM tuning, or Radeon Anti-Lag/Enhanced Sync conflict.",
+          "Hardware acceleration bugs in Chromium/Electron applications."
+        ],
+        "tr": [
+          "Windows Update'in AMD Adrenalin sürücüsünü sessizce eski bir sürümle değiştirmesi.",
+          "Kararsız undervolt, VRAM ayarı veya Radeon Anti-Lag/Enhanced Sync çakışması.",
+          "Chromium/Electron uygulamalarında donanım hızlandırma hataları."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Use AMD Cleanup Utility or DDU in Safe Mode, then install the latest WHQL Adrenalin driver.",
+          "Pause automatic Windows driver replacement for the display adapter and reset Adrenalin tuning to Default.",
+          "Test disabling MPO (Multiplane Overlay) or browser hardware acceleration if crashes happen at desktop."
+        ],
+        "tr": [
+          "Güvenli Modda AMD Cleanup Utility veya DDU çalıştırın, ardından en güncel WHQL Adrenalin sürücüsünü kurun.",
+          "Windows'un ekran sürücüsünü otomatik değiştirmesini engelleyin ve Adrenalin ayarlarını Varsayılana sıfırlayın.",
+          "Çökmeler masaüstünde oluyorsa tarayıcı donanım hızlandırmasını veya MPO'yu kapatarak test edin."
+        ]
+      }
+    },
+    {
+      "id": "whea-hardware",
+      "match": {
+        "event_ids": [17, 18, 19, 20, 46, 47],
+        "providers": ["Microsoft-Windows-WHEA-Logger"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "critical",
+      "category": "hardware",
+      "noise": false,
+      "title": {
+        "en": "Hardware Architecture Error Detected (WHEA-Logger)",
+        "tr": "Donanım Mimarisi Hatası Algılandı (WHEA-Logger)"
+      },
+      "summary": {
+        "en": "The CPU, motherboard, PCIe bus, or memory controller reported a corrected (Event 17/19) or fatal (Event 18/20) hardware-level error. Frequent errors strongly indicate physical instability rather than normal software bugs.",
+        "tr": "CPU, anakart, PCIe veri yolu veya bellek denetleyicisi düzeltilmiş (Olay 17/19) veya kritik (Olay 18/20) bir donanım seviyesi hatası bildirdi. Sık tekrarlaması yazılımdan ziyade fiziksel kararsızlığa işaret eder."
+      },
+      "causes": {
+        "en": [
+          "Unstable CPU Curve Optimizer / undervolt, PBO, or aggressive RAM XMP/EXPO timing.",
+          "Degraded PCIe riser cable, loose NVMe SSD, or overheating VRM/CPU.",
+          "Outdated motherboard BIOS microcode or chipset driver.",
+          "Failing CPU cache, memory stick, or motherboard PCIe lane."
+        ],
+        "tr": [
+          "Kararsız CPU Curve Optimizer / undervolt, PBO veya agresif RAM XMP/EXPO zamanlamaları.",
+          "Kalitesiz/arızalı PCIe riser kablo, gevşek NVMe SSD veya aşırı ısınan VRM/CPU.",
+          "Eski anakart BIOS mikrokodu veya yonga seti sürücüsü.",
+          "Arızalı CPU önbelleği, RAM modülü veya anakart PCIe hattı."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Update the motherboard BIOS to the latest stable version with updated CPU microcode.",
+          "Load BIOS Optimized Defaults (disable XMP/EXPO/undervolt) and monitor whether WHEA entries stop.",
+          "For Event 17 (PCIe corrected error), inspect GPU/NVMe seating and enable/disable ASPM in power settings.",
+          "For Event 18 (Cache Hierarchy / fatal), check CPU temperatures and test RAM/CPU stability individually."
+        ],
+        "tr": [
+          "Anakart BIOS'unu güncel CPU mikrokoduna sahip en son kararlı sürüme güncelleyin.",
+          "BIOS'ta varsayılan ayarları yükleyin (XMP/EXPO/undervolt kapalı) ve WHEA kayıtlarının durup durmadığını izleyin.",
+          "Olay 17 (düzeltilmiş PCIe hatası) için GPU/NVMe oturmasını kontrol edin ve güç ayarlarında ASPM seçeneğini test edin.",
+          "Olay 18 (Cache Hierarchy / kritik) için CPU sıcaklıklarını kontrol edin ve RAM/CPU kararlılığını ayrı ayrı test edin."
+        ]
+      }
+    },
+    {
+      "id": "disk-bad-block-7",
+      "match": {
+        "event_ids": [7],
+        "providers": ["disk"],
+        "bugchecks": [],
+        "keywords": ["bad block"]
+      },
+      "severity": "critical",
+      "category": "storage",
+      "noise": false,
+      "title": {
+        "en": "Disk Has a Bad Block (Event 7)",
+        "tr": "Diskte Bozuk Sektör Algılandı (Olay 7)"
+      },
+      "summary": {
+        "en": "Windows encountered an unreadable physical sector on a storage device. This is a strong early warning sign of SSD or HDD failure.",
+        "tr": "Windows bir depolama aygıtında okunamayan fiziksel bir sektörle karşılaştı. Bu, SSD veya HDD arızasının güçlü bir erken uyarı işaretidir."
+      },
+      "causes": {
+        "en": [
+          "Physical wear or failing NAND cells/magnetic platters on the drive.",
+          "Damaged SATA/NVMe cable or sudden power loss during writes."
+        ],
+        "tr": [
+          "Sürücüde fiziksel aşınma veya arızalanan NAND hücreleri/disk plakaları.",
+          "Hasarlı SATA/NVMe kablosu veya yazma sırasında ani elektrik kesintisi."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Back up all important data immediately before running heavy repair scans.",
+          "Check SMART health metrics (Reallocated Sectors, Media Errors, Wear) using CrystalDiskInfo or `Get-PhysicalDisk`.",
+          "Schedule `chkdsk /r` on the affected volume and plan to replace the drive if SMART shows errors."
+        ],
+        "tr": [
+          "Ağır onarım taramaları çalıştırmadan önce tüm önemli verilerinizi hemen yedekleyin.",
+          "CrystalDiskInfo veya `Get-PhysicalDisk` ile SMART sağlık değerlerini (Reallocated Sectors, Media Errors, Wear) kontrol edin.",
+          "Etkilenen bölüm için `chkdsk /r` planlayın ve SMART hatası varsa diski değiştirmeyi planlayın."
+        ]
+      }
+    },
+    {
+      "id": "disk-io-11-51-153",
+      "match": {
+        "event_ids": [11, 51, 153],
+        "providers": ["disk", "stornvme", "iaStorA", "iaStorAC", "nvme"],
+        "bugchecks": [],
+        "keywords": ["retried", "paging operation", "controller error"]
+      },
+      "severity": "high",
+      "category": "storage",
+      "noise": false,
+      "title": {
+        "en": "Storage I/O Retry or Controller Timeout",
+        "tr": "Depolama G/Ç Tekrar Denemesi veya Denetleyici Zaman Aşımı"
+      },
+      "summary": {
+        "en": "A read/write request to an SSD or HDD timed out and had to be retried, or the storage controller reported an error. This causes temporary freezes, stuttering, and corrupted writes.",
+        "tr": "Bir SSD veya HDD üzerindeki okuma/yazma isteği zaman aşımına uğrayıp yeniden denendi veya depolama denetleyicisi hata bildirdi. Bu durum anlık donmalara ve veri yazma sorunlarına yol açar."
+      },
+      "causes": {
+        "en": [
+          "Loose or failing SATA cable or overheating NVMe SSD without a heatsink.",
+          "Buggy NVMe/RAID/AHCI storage driver or aggressive PCIe Link State Power Management.",
+          "Failing SSD controller or USB external drive disconnecting under load."
+        ],
+        "tr": [
+          "Gevşek/arızalı SATA kablosu veya soğutucusuz aşırı ısınan NVMe SSD.",
+          "Hatalı NVMe/RAID/AHCI sürücüsü veya agresif PCIe Bağlantı Durumu Güç Yönetimi.",
+          "Arızalanan SSD denetleyicisi veya yük altında bağlantısı kesilen harici USB disk."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Check SSD/HDD temperatures and SMART health, and reseat SATA/NVMe connections.",
+          "Update the motherboard chipset/storage driver and SSD firmware via the manufacturer's tool.",
+          "Set PCIe Link State Power Management to 'Off' in Windows Power Plan settings."
+        ],
+        "tr": [
+          "SSD/HDD sıcaklıklarını ve SMART sağlığını kontrol edin; SATA/NVMe bağlantılarını söküp tekrar takın.",
+          "Anakart yonga seti/depolama sürücüsünü ve üretici yazılımıyla SSD firmware sürümünü güncelleyin.",
+          "Windows Güç Planı ayarlarında PCIe Bağlantı Durumu Güç Yönetimini 'Kapalı' yapın."
+        ]
+      }
+    },
+    {
+      "id": "ntfs-corruption-55-137",
+      "match": {
+        "event_ids": [55, 137],
+        "providers": ["Ntfs", "Microsoft-Windows-Ntfs"],
+        "bugchecks": [],
+        "keywords": ["corruption", "corrupt"]
+      },
+      "severity": "critical",
+      "category": "storage",
+      "noise": false,
+      "title": {
+        "en": "NTFS File System Structure Corruption",
+        "tr": "NTFS Dosya Sistemi Yapısında Bozulma"
+      },
+      "summary": {
+        "en": "Windows detected metadata corruption in the NTFS file system volume structure. Unchecked corruption can cause boot failures and data loss.",
+        "tr": "Windows, NTFS dosya sistemi bölüm yapısında meta veri bozulması tespit etti. Düzeltilmezse açılış hatalarına ve veri kaybına yol açabilir."
+      },
+      "causes": {
+        "en": [
+          "Forced shutdown or power outage while files were being written.",
+          "Unstable RAM corrupting in-memory filesystem metadata before flushing to disk.",
+          "Degrading SSD/HDD sectors or faulty storage controller."
+        ],
+        "tr": [
+          "Dosya yazılırken zorla kapatma veya elektrik kesintisi.",
+          "Kararsız RAM'in diske yazılmadan önce bellekteki dosya sistemi verilerini bozması.",
+          "Bozulan SSD/HDD sektörleri veya hatalı depolama denetleyicisi."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Back up critical files first.",
+          "Run `chkdsk C: /f` (replace C: with the affected drive letter) from an elevated terminal and reboot if prompted.",
+          "Check drive SMART health and run a memory diagnostic if corruption reappears."
+        ],
+        "tr": [
+          "Önce kritik dosyalarınızı yedekleyin.",
+          "Yönetici terminalinde `chkdsk C: /f` (C: yerine etkilenen sürücü harfini yazın) komutunu çalıştırıp istenirse yeniden başlatın.",
+          "Bozulma tekrar ederse disk SMART sağlığını ve RAM kararlılığını kontrol edin."
+        ]
+      }
+    },
+    {
+      "id": "volmgr-161-162",
+      "match": {
+        "event_ids": [161, 162],
+        "providers": ["volmgr"],
+        "bugchecks": [],
+        "keywords": ["dump file creation failed"]
+      },
+      "severity": "medium",
+      "category": "storage",
+      "noise": false,
+      "title": {
+        "en": "Crash Dump File Creation Failed (volmgr 161/162)",
+        "tr": "Çökme Döküm Dosyası Oluşturulamadı (volmgr 161/162)"
+      },
+      "summary": {
+        "en": "Windows tried to write a crash dump during a BSOD, but the operation failed. Because of this, C:\\Windows\\Minidump may be empty after a crash.",
+        "tr": "Windows bir mavi ekran sırasında çökme dökümü (minidump) yazmaya çalıştı ancak işlem başarısız oldu. Bu nedenle çökme sonrasında C:\\Windows\\Minidump klasörü boş kalabilir."
+      },
+      "causes": {
+        "en": [
+          "NVMe/SSD dropped offline immediately before the crash.",
+          "Pagefile is disabled, too small, or stored on a secondary drive.",
+          "Insufficient free space on the Windows drive."
+        ],
+        "tr": [
+          "Çökmeden hemen önce NVMe/SSD bağlantısının kopması.",
+          "Sanal belleğin (pagefile) kapalı, çok küçük veya ikincil diskte olması.",
+          "Windows sürücüsünde yetersiz boş alan bulunması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Ensure a System-managed pagefile is enabled on the OS drive (C:).",
+          "In Startup and Recovery settings, set Debugging Information to 'Small memory dump (256 KB)'.",
+          "If paired with Kernel-Power 41 and no dump file, suspect an NVMe SSD disconnect or instant power cut."
+        ],
+        "tr": [
+          "İşletim sistemi sürücüsünde (C:) sistem tarafından yönetilen sanal bellek (pagefile) etkin olduğundan emin olun.",
+          "Başlangıç ve Kurtarma ayarlarında Hata Ayıklama Bilgisi'ni 'Küçük bellek dökümü (256 KB)' olarak ayarlayın.",
+          "Kernel-Power 41 ile birlikte döküm oluşmuyorsa NVMe SSD kopmasından veya ani güç kesintisinden şüphelenin."
+        ]
+      }
+    },
+    {
+      "id": "app-error-1000",
+      "match": {
+        "event_ids": [1000],
+        "providers": ["Application Error"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "medium",
+      "category": "application",
+      "noise": false,
+      "title": {
+        "en": "Application Crash (Event 1000)",
+        "tr": "Uygulama Çökmesi (Olay 1000)"
+      },
+      "summary": {
+        "en": "A user-mode program terminated unexpectedly due to an unhandled exception or faulting DLL module. Unlike BSODs, this only closes the affected program.",
+        "tr": "Bir kullanıcı modu programı yakalanmayan bir istisna veya hatalı bir DLL modülü nedeniyle beklenmedik şekilde kapandı. Mavi ekranların aksine yalnızca ilgili program etkilenir."
+      },
+      "causes": {
+        "en": [
+          "Bug in the application or an incompatible plugin/mod/overlay.",
+          "Outdated or corrupted Visual C++ Redistributable or runtime DLL.",
+          "Memory access violation (0xc0000005) from unstable RAM or conflicting antivirus hooks."
+        ],
+        "tr": [
+          "Uygulamadaki bir yazılım hatası veya uyumsuz eklenti/mod/overlay.",
+          "Eski veya bozuk Visual C++ Redistributable veya çalışma zamanı DLL dosyası.",
+          "Kararsız RAM veya antivirüs kancaları nedeniyle bellek erişim ihlali (0xc0000005)."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Check the detected faulting module (.exe / .dll) listed in the inspector below.",
+          "Update or repair the crashing app and reinstall the latest Microsoft Visual C++ Redistributable (x64 & x86).",
+          "If exception code is 0xc0000005 across multiple different apps, test system RAM stability."
+        ],
+        "tr": [
+          "Aşağıdaki inceleme panelinde tespit edilen hatalı modülü (.exe / .dll) kontrol edin.",
+          "Çöken uygulamayı güncelleyin/onarın ve en son Microsoft Visual C++ Redistributable (x64 ve x86) paketini yeniden kurun.",
+          "0xc0000005 istisna kodu birden fazla farklı uygulamada görülüyorsa sistem RAM kararlılığını test edin."
+        ]
+      }
+    },
+    {
+      "id": "app-hang-1002",
+      "match": {
+        "event_ids": [1002],
+        "providers": ["Application Hang"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "medium",
+      "category": "application",
+      "noise": false,
+      "title": {
+        "en": "Application Stopped Responding / Freeze (Event 1002)",
+        "tr": "Uygulama Yanıt Vermeyi Durdurdu / Dondu (Olay 1002)"
+      },
+      "summary": {
+        "en": "An application stopped processing Windows messages and froze until it was closed or killed by the user.",
+        "tr": "Bir uygulama Windows iletilerini işlemeyi durdurdu ve kullanıcı tarafından kapatılana kadar dondu."
+      },
+      "causes": {
+        "en": [
+          "Deadlock inside the application or blocking I/O on a slow/failing drive.",
+          "GPU driver stall or conflicting shell extension (for Explorer.exe hangs).",
+          "Network timeout waiting for a remote server or mapped drive."
+        ],
+        "tr": [
+          "Uygulama içinde kilitlenme (deadlock) veya yavaş/arızalı diskte bekleyen G/Ç işlemi.",
+          "GPU sürücüsü takılması veya çakışan kabuk uzantısı (Explorer.exe donmaları için).",
+          "Uzak sunucu veya ağ sürücüsü beklenirken zaman aşımı."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Update the frozen application and check if storage I/O errors occurred at the same time.",
+          "If Explorer.exe hangs frequently, disable third-party right-click context menu extensions.",
+          "Check GPU driver stability and disable hardware acceleration in the affected app if available."
+        ],
+        "tr": [
+          "Donan uygulamayı güncelleyin ve aynı saatte depolama G/Ç hatası olup olmadığını kontrol edin.",
+          "Explorer.exe sık donuyorsa üçüncü taraf sağ tık menü uzantılarını devre dışı bırakın.",
+          "GPU sürücü kararlılığını kontrol edin ve varsa ilgili uygulamada donanım hızlandırmayı kapatın."
+        ]
+      }
+    },
+    {
+      "id": "dotnet-1026",
+      "match": {
+        "event_ids": [1026],
+        "providers": [".NET Runtime"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "medium",
+      "category": "application",
+      "noise": false,
+      "title": {
+        "en": ".NET Runtime Unhandled Exception (Event 1026)",
+        "tr": ".NET Çalışma Zamanı Yakalanmayan İstisna (Olay 1026)"
+      },
+      "summary": {
+        "en": "A .NET-based desktop app or background utility crashed because of an unhandled managed exception, usually paired with Application Error 1000.",
+        "tr": ".NET tabanlı bir masaüstü uygulaması veya arka plan aracı yakalanmayan bir istisna nedeniyle çöktü; genellikle Olay 1000 ile birlikte görünür."
+      },
+      "causes": {
+        "en": [
+          "Application bug or missing/corrupted .NET Framework / .NET Desktop Runtime.",
+          "Corrupted user configuration file or missing file permission."
+        ],
+        "tr": [
+          "Uygulama hatası veya eksik/bozuk .NET Framework / .NET Desktop Runtime.",
+          "Bozulmuş kullanıcı yapılandırma dosyası veya eksik dosya izni."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Run the official Microsoft .NET Framework Repair Tool or reinstall the required .NET Desktop Runtime.",
+          "Check the exception name in the raw event log below and update the affected app."
+        ],
+        "tr": [
+          "Resmi Microsoft .NET Framework Onarım Aracı'nı çalıştırın veya gerekli .NET Desktop Runtime sürümünü yeniden kurun.",
+          "Aşağıdaki ham olay kaydındaki istisna adını inceleyin ve ilgili uygulamayı güncelleyin."
+        ]
+      }
+    },
+    {
+      "id": "scm-service-crash",
+      "match": {
+        "event_ids": [7000, 7001, 7023, 7031, 7034],
+        "providers": ["Service Control Manager"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "medium",
+      "category": "service",
+      "noise": false,
+      "title": {
+        "en": "Windows Service Failed or Terminated Unexpectedly",
+        "tr": "Windows Hizmeti Başlatılamadı veya Beklenmedik Şekilde Durdu"
+      },
+      "summary": {
+        "en": "A background Windows service crashed, failed to start, or could not connect to a dependency service.",
+        "tr": "Bir arka plan Windows hizmeti çöktü, başlatılamadı veya bağımlı olduğu hizmete bağlanamadı."
+      },
+      "causes": {
+        "en": [
+          "Outdated third-party agent, RGB/motherboard utility, VPN, or antivirus service.",
+          "Missing executable after incomplete software uninstallation.",
+          "Service dependency disabled manually or by a tweaking tool."
+        ],
+        "tr": [
+          "Eski üçüncü taraf servis, RGB/anakart aracı, VPN veya antivirüs hizmeti.",
+          "Eksik kaldırma işlemi sonrası bulunamayan çalıştırılabilir dosya.",
+          "Bir optimizasyon aracıyla veya elle kapatılmış bağımlı hizmet."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Identify the service name in the raw event details below and open `services.msc`.",
+          "Reinstall or remove orphaned third-party software whose service fails repeatedly.",
+          "Run `sfc /scannow` if a built-in Windows service is failing to start."
+        ],
+        "tr": [
+          "Aşağıdaki ham olay ayrıntılarında hizmet adını bulun ve `services.msc` aracını açın.",
+          "Tekrar tekrar hata veren artık üçüncü taraf yazılımları yeniden kurun veya tamamen kaldırın.",
+          "Yerleşik bir Windows hizmeti başlatılamıyorsa `sfc /scannow` komutunu çalıştırın."
+        ]
+      }
+    },
+    {
+      "id": "windows-update-20",
+      "match": {
+        "event_ids": [20],
+        "providers": ["Microsoft-Windows-WindowsUpdateClient"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "medium",
+      "category": "update",
+      "noise": false,
+      "title": {
+        "en": "Windows Update Installation Failure (Event 20)",
+        "tr": "Windows Update Kurulum Hatası (Olay 20)"
+      },
+      "summary": {
+        "en": "Windows failed to install a cumulative update, security patch, or driver package. Pending or broken updates can leave system components in a mismatched state.",
+        "tr": "Windows bir toplu güncelleştirmeyi, güvenlik yamasını veya sürücü paketini kuramadı. Yarıda kalan güncellemeler sistem bileşenlerini uyumsuz bırakabilir."
+      },
+      "causes": {
+        "en": [
+          "Corrupted SoftwareDistribution cache or component store.",
+          "Low free space on the OS or EFI System partition.",
+          "Third-party antivirus or VPN interfering with update verification."
+        ],
+        "tr": [
+          "Bozulmuş SoftwareDistribution önbelleği veya bileşen deposu.",
+          "İşletim sistemi veya EFI Sistem bölümünde yetersiz boş alan.",
+          "Güncelleme doğrulamasına müdahale eden üçüncü taraf antivirüs veya VPN."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Run Settings > System > Troubleshoot > Other troubleshooters > Windows Update.",
+          "Run `DISM /Online /Cleanup-Image /RestoreHealth` followed by `sfc /scannow`.",
+          "Ensure at least 15–20 GB of free space on C: and note the 0x800... error code in the raw message."
+        ],
+        "tr": [
+          "Ayarlar > Sistem > Sorun Gider > Diğer sorun gidericiler > Windows Update aracını çalıştırın.",
+          "`DISM /Online /Cleanup-Image /RestoreHealth` ve ardından `sfc /scannow` komutlarını çalıştırın.",
+          "C: sürücüsünde en az 15–20 GB boş alan olduğundan emin olun ve ham mesajdaki 0x800... hata kodunu kontrol edin."
+        ]
+      }
+    },
+    {
+      "id": "kernel-processor-power-37",
+      "match": {
+        "event_ids": [37],
+        "providers": ["Microsoft-Windows-Kernel-Processor-Power"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "low",
+      "category": "power",
+      "noise": false,
+      "title": {
+        "en": "CPU Speed Limited by System Firmware (Event 37)",
+        "tr": "CPU Hızı Sistem Bellenimi Tarafından Sınırlandırıldı (Olay 37)"
+      },
+      "summary": {
+        "en": "The processor clock speed is being throttled by BIOS/UEFI firmware, battery mode, or thermal protection.",
+        "tr": "İşlemci saat hızı BIOS/UEFI bellenimi, pil modu veya ısınma koruması tarafından kısıtlanıyor."
+      },
+      "causes": {
+        "en": [
+          "Laptop running on battery or using an underpowered charger.",
+          "Thermal throttling due to dusty fans or dried thermal paste.",
+          "BIOS power saving or ECO profile active."
+        ],
+        "tr": [
+          "Dizüstü bilgisayarın pilde çalışması veya yetersiz şarj adaptörü kullanılması.",
+          "Tozlu fanlar veya kurumuş termal macun nedeniyle ısınma kaynaklı hız kesme.",
+          "BIOS güç tasarrufu veya ECO profilinin etkin olması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Plug in the original power adapter and check Windows Power Mode.",
+          "Monitor CPU temperatures under load and clean cooling vents if temps exceed 90–95°C."
+        ],
+        "tr": [
+          "Orijinal şarj adaptörünü takın ve Windows Güç Modunu kontrol edin.",
+          "Yük altında CPU sıcaklıklarını izleyin; 90–95°C üzerindeyse fan/soğutma temizliği yapın."
+        ]
+      }
+    },
+    {
+      "id": "kernel-boot-29",
+      "match": {
+        "event_ids": [29],
+        "providers": ["Microsoft-Windows-Kernel-Boot"],
+        "bugchecks": [],
+        "keywords": ["fast startup"]
+      },
+      "severity": "low",
+      "category": "power",
+      "noise": false,
+      "title": {
+        "en": "Windows Fast Startup Failed (Kernel-Boot 29)",
+        "tr": "Windows Hızlı Başlatma Başarısız Oldu (Kernel-Boot 29)"
+      },
+      "summary": {
+        "en": "Windows could not resume from the hibernation file created by Fast Startup and fell back to a cold boot.",
+        "tr": "Windows, Hızlı Başlatma tarafından oluşturulan hazırda bekletme dosyasından devam edemedi ve normal açılışa geri döndü."
+      },
+      "causes": {
+        "en": [
+          "Outdated driver incompatible with hybrid hibernation state.",
+          "Previous improper shutdown corrupted hiberfil.sys."
+        ],
+        "tr": [
+          "Hibrit hazırda bekletme durumuyla uyumsuz eski sürücü.",
+          "Önceki hatalı kapanışın hiberfil.sys dosyasını bozması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Disable Fast Startup in Power Options — modern SSDs boot rapidly without it and stability improves.",
+          "Update chipset and graphics drivers."
+        ],
+        "tr": [
+          "Güç Seçeneklerinden Hızlı Başlatma özelliğini kapatın; modern SSD'lerde açılış zaten hızlıdır ve kararlılık artar.",
+          "Yonga seti ve ekran kartı sürücülerini güncelleyin."
+        ]
+      }
+    },
+    {
+      "id": "dns-client-1014",
+      "match": {
+        "event_ids": [1014],
+        "providers": ["Microsoft-Windows-DNS-Client"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "low",
+      "category": "network",
+      "noise": false,
+      "title": {
+        "en": "DNS Name Resolution Timeout (Event 1014)",
+        "tr": "DNS Adı Çözümleme Zaman Aşımı (Olay 1014)"
+      },
+      "summary": {
+        "en": "None of the configured DNS servers responded in time for a domain lookup. Occasional occurrences are harmless during Wi-Fi wakeups.",
+        "tr": "Yapılandırılan DNS sunucularından hiçbiri bir alan adı sorgusuna zamanında yanıt vermedi. Wi-Fi uyanma anlarında nadiren görülmesi normaldir."
+      },
+      "causes": {
+        "en": [
+          "Brief Wi-Fi/Ethernet drop, router reboot, or sleeping network adapter.",
+          "Slow ISP DNS server or VPN/firewall DNS leak blocker."
+        ],
+        "tr": [
+          "Kısa süreli Wi-Fi/Ethernet kopması, modem yeniden başlatması veya uyku modundaki ağ kartı.",
+          "Yavaş ISS DNS sunucusu veya VPN/güvenlik duvarı engellemesi."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "If frequent, switch DNS to Cloudflare (1.1.1.1) or Google (8.8.8.8) and update network drivers.",
+          "Disable 'Allow the computer to turn off this device to save power' on the adapter in Device Manager."
+        ],
+        "tr": [
+          "Sık oluyorsa DNS sunucusunu Cloudflare (1.1.1.1) veya Google (8.8.8.8) yapın ve ağ sürücüsünü güncelleyin.",
+          "Aygıt Yöneticisi'nde ağ adaptörü için 'Güç kazancı sağlamak için bilgisayar bu aygıtı kapatsın' seçeneğini kapatın."
+        ]
+      }
+    },
+    {
+      "id": "tpm-wmi-secureboot",
+      "match": {
+        "event_ids": [1796, 1801],
+        "providers": ["Microsoft-Windows-TPM-WMI", "TPM-WMI"],
+        "bugchecks": [],
+        "keywords": ["secure boot"]
+      },
+      "severity": "low",
+      "category": "security",
+      "noise": false,
+      "title": {
+        "en": "Secure Boot Certificate Update Needed (TPM-WMI)",
+        "tr": "Secure Boot Sertifika Güncellemesi Gerekiyor (TPM-WMI)"
+      },
+      "summary": {
+        "en": "Windows noted that UEFI Secure Boot keys or certificates are pending update. It rarely causes crashes by itself.",
+        "tr": "Windows, UEFI Secure Boot anahtarlarının veya sertifikalarının güncellenmeyi beklediğini bildirdi. Tek başına çökme yaratmaz."
+      },
+      "causes": {
+        "en": [
+          "Pending motherboard BIOS update containing refreshed Secure Boot CA certificates.",
+          "Secure Boot disabled or set to Custom mode in UEFI."
+        ],
+        "tr": [
+          "Güncel Secure Boot CA sertifikalarını içeren bekleyen anakart BIOS güncellemesi.",
+          "UEFI'de Secure Boot'un kapalı veya Özel modda olması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Install the latest motherboard BIOS update when convenient and keep Windows Update current."
+        ],
+        "tr": [
+          "Uygun olduğunda anakartın en son BIOS güncellemesini kurun ve Windows Update'i güncel tutun."
+        ]
+      }
+    },
+    {
+      "id": "noise-dcom-10016",
+      "match": {
+        "event_ids": [10016],
+        "providers": ["Microsoft-Windows-DistributedCOM"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "low",
+      "category": "noise",
+      "noise": true,
+      "title": {
+        "en": "Harmless Windows DCOM Permission Notice (10016)",
+        "tr": "Zararsız Windows DCOM İzin Bildirimi (10016)"
+      },
+      "summary": {
+        "en": "Microsoft officially documents Event 10016 as benign and by design. It appears on almost every healthy Windows 10/11 PC and does NOT cause crashes or BSODs.",
+        "tr": "Microsoft, Olay 10016'nın tamamen zararsız ve tasarım gereği olduğunu resmi olarak belirtmektedir. Neredeyse her sağlıklı Windows 10/11 bilgisayarda görünür ve çökmelere neden OLMAZ."
+      },
+      "causes": {
+        "en": [
+          "Normal Windows component activation attempting specific permissions before falling back cleanly."
+        ],
+        "tr": [
+          "Windows bileşenlerinin standart izin denemesi yapıp sorunsuz şekilde alternatif yetkiyle çalışması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Safely ignore this event. Keep 'Hide Windows Noise' enabled to focus on real issues."
+        ],
+        "tr": [
+          "Bu olayı güvenle yoksayabilirsiniz. Gerçek sorunlara odaklanmak için 'Windows Gürültüsünü Gizle' seçeneğini açık tutun."
+        ]
+      }
+    },
+    {
+      "id": "noise-dcom-10010",
+      "match": {
+        "event_ids": [10010],
+        "providers": ["Microsoft-Windows-DistributedCOM"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "low",
+      "category": "noise",
+      "noise": true,
+      "title": {
+        "en": "DCOM Server Registration Timeout (10010 — Usually Noise)",
+        "tr": "DCOM Sunucu Kayıt Zaman Aşımı (10010 — Genellikle Gürültü)"
+      },
+      "summary": {
+        "en": "A COM server took longer than expected to register, commonly during Windows startup, shutdown, or sleep transitions. Almost always harmless.",
+        "tr": "Bir COM sunucusu genellikle açılış, kapanış veya uyku geçişleri sırasında beklenenden geç yanıt verdi. Neredeyse her zaman zararsızdır."
+      },
+      "causes": {
+        "en": [
+          "Normal timing race during shutdown or Windows Store app background updates."
+        ],
+        "tr": [
+          "Kapanış veya Microsoft Store arka plan güncellemeleri sırasındaki normal zamanlama gecikmesi."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Ignore unless paired with a specific broken Windows feature."
+        ],
+        "tr": [
+          "Belirli bir Windows özelliği bozulmadığı sürece yoksayın."
+        ]
+      }
+    },
+    {
+      "id": "noise-dsm-131",
+      "match": {
+        "event_ids": [131],
+        "providers": ["Microsoft-Windows-DeviceSetupManager"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "low",
+      "category": "noise",
+      "noise": true,
+      "title": {
+        "en": "Device Metadata Fetch Skipped (DSM 131 — Noise)",
+        "tr": "Aygıt Meta Veri İndirmesi Atlandı (DSM 131 — Gürültü)"
+      },
+      "summary": {
+        "en": "Windows could not download optional icons/metadata for a USB or peripheral device from Microsoft servers. Does not affect hardware stability.",
+        "tr": "Windows, bir USB veya çevre birimi için isteğe bağlı simge/meta verileri Microsoft sunucularından indiremedi. Donanım kararlılığını etkilemez."
+      },
+      "causes": {
+        "en": [
+          "Temporary network unavailability, VPN, or Microsoft metadata endpoint timeout."
+        ],
+        "tr": [
+          "Geçici ağ erişim sorunu, VPN veya Microsoft meta veri sunucusu zaman aşımı."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "No action required — safely ignore."
+        ],
+        "tr": [
+          "Herhangi bir işlem gerekmez — güvenle yoksayabilirsiniz."
+        ]
+      }
+    },
+    {
+      "id": "noise-eventtracing-2-3",
+      "match": {
+        "event_ids": [2, 3],
+        "providers": ["Microsoft-Windows-Kernel-EventTracing"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "low",
+      "category": "noise",
+      "noise": true,
+      "title": {
+        "en": "Telemetry / Trace Session Warning (Kernel-EventTracing)",
+        "tr": "Telemetri / İzleme Oturumu Uyarısı (Kernel-EventTracing)"
+      },
+      "summary": {
+        "en": "A diagnostic ETW trace buffer filled up or closed during shutdown. Commonly seen on healthy systems and unrelated to crashes.",
+        "tr": "Bir tanılama ETW izleme arabelleği doldu veya kapanışta sonlandı. Sağlıklı sistemlerde sık görülür ve çökmelerle ilgisizdir."
+      },
+      "causes": {
+        "en": [
+          "Windows diagnostic logger rotation or built-in CloudExperienceHost/Defender trace restart."
+        ],
+        "tr": [
+          "Windows tanılama günlük döndürme işlemi veya yerleşik Defender/CloudExperienceHost izleme oturumu."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Safely ignore unless you are actively debugging Windows performance traces."
+        ],
+        "tr": [
+          "Aktif olarak Windows performans izlemesi yapmıyorsanız güvenle yoksayabilirsiniz."
+        ]
+      }
+    },
+    {
+      "id": "noise-schannel",
+      "match": {
+        "event_ids": [36874, 36888, 36871],
+        "providers": ["Schannel"],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "low",
+      "category": "noise",
+      "noise": true,
+      "title": {
+        "en": "TLS Handshake Negotiation Notice (Schannel)",
+        "tr": "TLS El Sıkışma Bildirimi (Schannel)"
+      },
+      "summary": {
+        "en": "A background app attempted an older or rejected TLS cipher suite before falling back to a supported version. Rarely indicates a system problem.",
+        "tr": "Bir arka plan uygulaması desteklenen bir sürüme geçmeden önce eski veya reddedilen bir TLS şifreleme yöntemi denedi. Nadiren sistem sorunu anlamına gelir."
+      },
+      "causes": {
+        "en": [
+          "Remote server rejecting outdated TLS versions or strict TLS 1.3 negotiation."
+        ],
+        "tr": [
+          "Uzak sunucunun eski TLS sürümlerini reddetmesi veya katı TLS 1.3 anlaşması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "No action needed unless a specific HTTPS app refuses to connect."
+        ],
+        "tr": [
+          "Belirli bir HTTPS uygulaması bağlanamıyorsa kontrol edin; aksi halde yoksayabilirsiniz."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0x116",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": ["0x00000116", "0x116"],
+        "keywords": ["video_tdr_failure"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "BSOD: VIDEO_TDR_FAILURE (0x00000116)",
+        "tr": "BSOD: VIDEO_TDR_FAILURE (0x00000116)"
+      },
+      "summary": {
+        "en": "Windows tried to reset the graphics driver after the GPU stopped responding, but the driver failed to recover in time.",
+        "tr": "GPU yanıt vermeyi kestikten sonra Windows ekran kartı sürücüsünü sıfırlamaya çalıştı ancak sürücü zamanında toparlanamadı."
+      },
+      "causes": {
+        "en": [
+          "Corrupted or buggy GPU driver (nvlddmkm.sys, amdkmdag.sys, igdkmd64.sys).",
+          "Overheating GPU, unstable overclock/undervolt, or sagging/loose power cable.",
+          "Failing GPU VRAM or insufficient PSU wattage during spikes."
+        ],
+        "tr": [
+          "Bozuk veya hatalı ekran kartı sürücüsü (nvlddmkm.sys, amdkmdag.sys, igdkmd64.sys).",
+          "Aşırı ısınan GPU, kararsız hız aşırtma/undervolt veya gevşek güç kablosu.",
+          "Arızalı GPU belleği (VRAM) veya güç sıçramalarında yetersiz PSU."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Boot into Safe Mode and cleanly reinstall GPU drivers using DDU.",
+          "Remove GPU overclocks and inspect temperatures under FurMark/gaming load.",
+          "Reseat the GPU and use dedicated PCIe power cables from the PSU."
+        ],
+        "tr": [
+          "Güvenli Modda DDU kullanarak ekran kartı sürücülerini temiz şekilde yeniden kurun.",
+          "GPU hız aşırtmalarını kaldırın ve oyun/yük altında sıcaklıkları kontrol edin.",
+          "Ekran kartını söküp tekrar takın ve PSU'dan ayrı PCIe güç kabloları kullanın."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0xd1",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": ["0x000000D1", "0xD1"],
+        "keywords": ["driver_irql_not_less_or_equal"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "BSOD: DRIVER_IRQL_NOT_LESS_OR_EQUAL (0x000000D1)",
+        "tr": "BSOD: DRIVER_IRQL_NOT_LESS_OR_EQUAL (0x000000D1)"
+      },
+      "summary": {
+        "en": "A kernel-mode driver attempted to access pageable or invalid memory at an elevated interrupt priority level (IRQL). Almost always points to a specific third-party .sys driver.",
+        "tr": "Bir çekirdek modu sürücüsü yüksek kesme öncelik seviyesinde (IRQL) geçersiz veya sayfalanabilir belleğe erişmeye çalıştı. Neredeyse her zaman belirli bir üçüncü taraf .sys sürücüsüne işaret eder."
+      },
+      "causes": {
+        "en": [
+          "Faulty network (Realtek/Intel/Killer), audio, storage, VPN, or anti-cheat .sys driver.",
+          "Unstable RAM overclock corrupting pointers passed to drivers."
+        ],
+        "tr": [
+          "Hatalı ağ (Realtek/Intel/Killer), ses, depolama, VPN veya anti-cheat .sys sürücüsü.",
+          "Sürücülere gönderilen adresleri bozan kararsız RAM hız aşırtması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Check the suspected .sys driver name in the Minidump Inspector and update or uninstall it.",
+          "Disable XMP/EXPO temporarily if the blaming driver changes randomly across crashes."
+        ],
+        "tr": [
+          "Minidump İnceleyicisi'nde şüpheli .sys sürücü adını kontrol edip güncelleyin veya kaldırın.",
+          "Çökmelerde suçlanan sürücü sürekli değişiyorsa XMP/EXPO profilini geçici olarak kapatın."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0x124",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": ["0x00000124", "0x124"],
+        "keywords": ["whea_uncorrectable_error"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "BSOD: WHEA_UNCORRECTABLE_ERROR (0x00000124)",
+        "tr": "BSOD: WHEA_UNCORRECTABLE_ERROR (0x00000124)"
+      },
+      "summary": {
+        "en": "A fatal, uncorrectable hardware error occurred — typically in the CPU, cache, voltage regulation, RAM, or NVMe PCIe subsystem.",
+        "tr": "Düzeltilemeyen kritik bir donanım hatası oluştu — genellikle CPU, önbellek, voltaj regülasyonu, RAM veya NVMe PCIe alt sisteminden kaynaklanır."
+      },
+      "causes": {
+        "en": [
+          "Insufficient CPU voltage (undervolt/Curve Optimizer) or overheating.",
+          "Unstable overclock, failing NVMe SSD, or defective CPU/motherboard."
+        ],
+        "tr": [
+          "Yetersiz CPU voltajı (undervolt/Curve Optimizer) veya aşırı ısınma.",
+          "Kararsız hız aşırtma, arızalanan NVMe SSD veya arızalı CPU/anakart."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Reset BIOS to Optimized Defaults immediately and remove any CPU undervolt or overclock.",
+          "Update BIOS and chipset drivers; inspect CPU temps and NVMe SSD SMART health."
+        ],
+        "tr": [
+          "BIOS ayarlarını hemen varsayılana döndürün ve tüm CPU undervolt/hız aşırtma ayarlarını kaldırın.",
+          "BIOS ve yonga seti sürücülerini güncelleyin; CPU sıcaklıklarını ve NVMe SSD SMART sağlığını kontrol edin."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0x1a",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": ["0x0000001A", "0x1A"],
+        "keywords": ["memory_management"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "BSOD: MEMORY_MANAGEMENT (0x0000001A)",
+        "tr": "BSOD: MEMORY_MANAGEMENT (0x0000001A)"
+      },
+      "summary": {
+        "en": "A severe error occurred inside Windows virtual/physical memory management. Frequently caused by defective or unstable RAM.",
+        "tr": "Windows sanal/fiziksel bellek yönetiminde ciddi bir hata oluştu. Sıklıkla arızalı veya kararsız RAM kaynaklıdır."
+      },
+      "causes": {
+        "en": [
+          "Faulty RAM stick or unstable XMP/EXPO profile.",
+          "Corrupted pagefile or failing NVMe/SSD holding virtual memory.",
+          "Buggy kernel driver corrupting pooled memory."
+        ],
+        "tr": [
+          "Arızalı RAM modülü veya kararsız XMP/EXPO profili.",
+          "Bozulmuş sanal bellek dosyası (pagefile) veya arızalanan disk.",
+          "Bellek havuzunu bozan hatalı çekirdek sürücüsü."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Disable XMP/EXPO and run Windows Memory Diagnostic (`mdsched.exe`) or MemTest86.",
+          "If errors are detected, test one RAM stick at a time to identify the faulty module.",
+          "Run `sfc /scannow` and check SSD health."
+        ],
+        "tr": [
+          "XMP/EXPO'yu kapatın ve Windows Bellek Tanılama (`mdsched.exe`) veya MemTest86 çalıştırın.",
+          "Hata bulunursa arızalı modülü tespit etmek için RAM çubuklarını tek tek test edin.",
+          "`sfc /scannow` çalıştırın ve SSD sağlığını kontrol edin."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0x133",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": ["0x00000133", "0x133"],
+        "keywords": ["dpc_watchdog_violation"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "BSOD: DPC_WATCHDOG_VIOLATION (0x00000133)",
+        "tr": "BSOD: DPC_WATCHDOG_VIOLATION (0x00000133)"
+      },
+      "summary": {
+        "en": "A driver's Deferred Procedure Call (DPC) stalled the CPU for too long without yielding control, triggering the watchdog timer.",
+        "tr": "Bir sürücünün ertelenmiş yordam çağrısı (DPC) işlemciyi çok uzun süre meşgul etti ve watchdog zamanlayıcısı sistemi durdurdu."
+      },
+      "causes": {
+        "en": [
+          "Outdated SSD/NVMe firmware or SATA/AHCI controller driver.",
+          "GPU, Wi-Fi, Bluetooth, or USB audio driver freezing at high IRQL.",
+          "Fast Startup conflict with firmware power states."
+        ],
+        "tr": [
+          "Eski SSD/NVMe firmware veya SATA/AHCI denetleyici sürücüsü.",
+          "Yüksek IRQL seviyesinde takılan GPU, Wi-Fi, Bluetooth veya USB ses sürücüsü.",
+          "Hızlı Başlatma ile donanım güç durumlarının çakışması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Update SSD firmware, chipset drivers, GPU drivers, and Wi-Fi/LAN drivers.",
+          "Verify SATA controller uses the standard Microsoft AHCI driver if an older vendor driver is active.",
+          "Disconnect non-essential USB hubs/devices if crashes coincide with plugging them in."
+        ],
+        "tr": [
+          "SSD firmware, yonga seti, ekran kartı ve Wi-Fi/LAN sürücülerini güncelleyin.",
+          "Eski bir üretici SATA sürücüsü etkinse standart Microsoft AHCI sürücüsüne geçmeyi deneyin.",
+          "Çökmeler USB cihaz takıldığında oluyorsa gereksiz USB hub/cihazları çıkarıp test edin."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0x9f",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": ["0x0000009F", "0x9F"],
+        "keywords": ["driver_power_state_failure"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "BSOD: DRIVER_POWER_STATE_FAILURE (0x0000009F)",
+        "tr": "BSOD: DRIVER_POWER_STATE_FAILURE (0x0000009F)"
+      },
+      "summary": {
+        "en": "A driver failed to complete a sleep, wake, hibernation, or shutdown power transition within the allowed timeout.",
+        "tr": "Bir sürücü uyku, uyanma, hazırda bekletme veya kapatma güç geçişini belirlenen sürede tamamlayamadı."
+      },
+      "causes": {
+        "en": [
+          "GPU switching (iGPU + dGPU) or outdated Wi-Fi/Bluetooth/Thunderbolt driver.",
+          "USB hub or dock failing to wake properly from Modern Standby / S3 sleep."
+        ],
+        "tr": [
+          "GPU geçiş (iGPU + dGPU) veya eski Wi-Fi/Bluetooth/Thunderbolt sürücüsü.",
+          "Modern Standby / S3 uykusundan düzgün uyanamayan USB hub veya dock."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Update chipset, GPU, Wi-Fi/Bluetooth, and Thunderbolt/USB4 drivers.",
+          "Disable Windows Fast Startup and test with external docks/USB hubs unplugged."
+        ],
+        "tr": [
+          "Yonga seti, GPU, Wi-Fi/Bluetooth ve Thunderbolt/USB4 sürücülerini güncelleyin.",
+          "Windows Hızlı Başlatmayı kapatın ve harici dock/USB hub bağlantıları çıkarılmış şekilde test edin."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0x50",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": ["0x00000050", "0x50"],
+        "keywords": ["page_fault_in_nonpaged_area"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "BSOD: PAGE_FAULT_IN_NONPAGED_AREA (0x00000050)",
+        "tr": "BSOD: PAGE_FAULT_IN_NONPAGED_AREA (0x00000050)"
+      },
+      "summary": {
+        "en": "System code referenced invalid non-paged kernel memory that does not exist or has already been freed.",
+        "tr": "Sistem kodu var olmayan veya önceden serbest bırakılmış geçersiz bir çekirdek bellek alanına erişmeye çalıştı."
+      },
+      "causes": {
+        "en": [
+          "Faulty third-party driver, antivirus, or game anti-cheat software.",
+          "Unstable RAM or NTFS volume corruption."
+        ],
+        "tr": [
+          "Hatalı üçüncü taraf sürücü, antivirüs veya oyun anti-cheat yazılımı.",
+          "Kararsız RAM veya NTFS dosya sistemi bozulması."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Update or remove the suspected .sys driver shown in the Minidump Inspector.",
+          "Run Windows Memory Diagnostic and `chkdsk C: /f` plus `sfc /scannow`."
+        ],
+        "tr": [
+          "Minidump İnceleyicisi'nde görülen şüpheli .sys sürücüsünü güncelleyin veya kaldırın.",
+          "Windows Bellek Tanılama, `chkdsk C: /f` ve `sfc /scannow` çalıştırın."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0x3b",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": ["0x0000003B", "0x3B"],
+        "keywords": ["system_service_exception"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "BSOD: SYSTEM_SERVICE_EXCEPTION (0x0000003B)",
+        "tr": "BSOD: SYSTEM_SERVICE_EXCEPTION (0x0000003B)"
+      },
+      "summary": {
+        "en": "An unhandled exception occurred while transitioning from user-mode code into a privileged kernel system service.",
+        "tr": "Kullanıcı modu kodundan yetkili çekirdek sistem hizmetine geçiş sırasında yakalanmayan bir istisna oluştu."
+      },
+      "causes": {
+        "en": [
+          "Buggy graphics, audio, or security driver.",
+          "Corrupted Windows system files or unstable RAM/CPU clock."
+        ],
+        "tr": [
+          "Hatalı ekran kartı, ses veya güvenlik sürücüsü.",
+          "Bozulmuş Windows sistem dosyaları veya kararsız RAM/CPU saat hızı."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Inspect the faulting driver in the Minidump Inspector and clean-update GPU/chipset drivers.",
+          "Run `sfc /scannow` and `DISM /Online /Cleanup-Image /RestoreHealth`."
+        ],
+        "tr": [
+          "Minidump İnceleyicisi'nde hatalı sürücüyü kontrol edin ve GPU/yonga seti sürücülerini temiz güncelleyin.",
+          "`sfc /scannow` ve `DISM /Online /Cleanup-Image /RestoreHealth` komutlarını çalıştırın."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0xef",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": ["0x000000EF", "0xEF"],
+        "keywords": ["critical_process_died"]
+      },
+      "severity": "critical",
+      "category": "bsod",
+      "noise": false,
+      "title": {
+        "en": "BSOD: CRITICAL_PROCESS_DIED (0x000000EF)",
+        "tr": "BSOD: CRITICAL_PROCESS_DIED (0x000000EF)"
+      },
+      "summary": {
+        "en": "A vital Windows process (such as csrss.exe, wininit.exe, or svchost.exe) crashed or was forcefully terminated, forcing Windows to halt.",
+        "tr": "Hayati bir Windows işlemi (csrss.exe, wininit.exe veya svchost.exe gibi) çöktü veya zorla sonlandırıldı ve Windows durmak zorunda kaldı."
+      },
+      "causes": {
+        "en": [
+          "Corrupted OS system files or failed Windows Update.",
+          "Failing system SSD causing sudden read failures of OS binaries.",
+          "Malware or aggressive security tool interfering with core processes."
+        ],
+        "tr": [
+          "Bozulmuş işletim sistemi dosyaları veya başarısız Windows Update.",
+          "Sistem dosyalarını okuyamamaya başlayan arızalı SSD.",
+          "Çekirdek işlemlere müdahale eden zararlı yazılım veya güvenlik aracı."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Run `DISM /Online /Cleanup-Image /RestoreHealth` and `sfc /scannow` immediately.",
+          "Check OS SSD SMART health and back up important data right away.",
+          "If triggered right after an update, consider uninstalling the latest Windows quality update."
+        ],
+        "tr": [
+          "Hemen `DISM /Online /Cleanup-Image /RestoreHealth` ve `sfc /scannow` çalıştırın.",
+          "Sistem SSD SMART sağlığını kontrol edin ve önemli verilerinizi yedekleyin.",
+          "Bir güncellemeden hemen sonra başladıysa son Windows kalite güncellemesini kaldırmayı değerlendirin."
+        ]
+      }
+    }
+  ]
+}

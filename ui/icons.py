@@ -1,0 +1,545 @@
+"""Pure-PyQt6 QPainter Lucide-style vector icon factory for WhyCrash.
+
+All icons are drawn with antialiased 1.75px rounded strokes on a 24x24 virtual
+viewBox at 2x device pixel ratio for razor-sharp rendering on standard and
+high-DPI displays with zero external dependencies.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Callable
+
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
+
+_ICON_CACHE: dict[tuple[str, str, int], QPixmap] = {}
+_BRAND_CACHE: dict[int, QPixmap] = {}
+
+_STROKE_WIDTH = 1.75
+_VIEWBOX = 24.0
+
+
+def _make_pen(color: QColor, width: float = _STROKE_WIDTH) -> QPen:
+    pen = QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    return pen
+
+
+def _draw_overview(p: QPainter, color: QColor) -> None:
+    """Four-tile dashboard grid (Lucide layout-grid)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(3.0, 3.0, 7.5, 7.5), 1.8, 1.8)
+    p.drawRoundedRect(QRectF(13.5, 3.0, 7.5, 7.5), 1.8, 1.8)
+    p.drawRoundedRect(QRectF(3.0, 13.5, 7.5, 7.5), 1.8, 1.8)
+    p.drawRoundedRect(QRectF(13.5, 13.5, 7.5, 7.5), 1.8, 1.8)
+
+
+def _draw_events(p: QPainter, color: QColor) -> None:
+    """Structured event log rows with indicator dots."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    for y in (6.5, 12.0, 17.5):
+        p.drawLine(QPointF(9.0, y), QPointF(20.5, y))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+    for y in (6.5, 12.0, 17.5):
+        p.drawEllipse(QPointF(4.75, y), 1.35, 1.35)
+
+
+def _draw_dumps(p: QPainter, color: QColor) -> None:
+    """BSOD monitor silhouette with diagnostic cross."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    # Monitor frame
+    p.drawRoundedRect(QRectF(2.5, 3.5, 19.0, 13.0), 2.2, 2.2)
+    # Stand
+    p.drawLine(QPointF(12.0, 16.5), QPointF(12.0, 20.5))
+    p.drawLine(QPointF(8.0, 20.5), QPointF(16.0, 20.5))
+    # Inner X mark
+    p.drawLine(QPointF(9.5, 7.5), QPointF(14.5, 12.5))
+    p.drawLine(QPointF(14.5, 7.5), QPointF(9.5, 12.5))
+
+
+def _draw_scan(p: QPainter, color: QColor) -> None:
+    """Circular refresh/scan arc with arrowheads (Lucide refresh-cw)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    rect = QRectF(4.0, 4.0, 16.0, 16.0)
+    # Top-right arc sweeping clockwise
+    p.drawArc(rect, 25 * 16, 135 * 16)
+    # Bottom-left arc sweeping clockwise
+    p.drawArc(rect, 205 * 16, 135 * 16)
+    # Arrowhead at top-right
+    path1 = QPainterPath()
+    path1.moveTo(15.5, 4.2)
+    path1.lineTo(19.6, 4.8)
+    path1.lineTo(19.0, 8.9)
+    p.drawPath(path1)
+    # Arrowhead at bottom-left
+    path2 = QPainterPath()
+    path2.moveTo(8.5, 19.8)
+    path2.lineTo(4.4, 19.2)
+    path2.lineTo(5.0, 15.1)
+    p.drawPath(path2)
+
+
+def _draw_live(p: QPainter, color: QColor) -> None:
+    """Live broadcast signal (Lucide radio)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    # Outer arcs
+    outer = QRectF(3.0, 3.0, 18.0, 18.0)
+    p.drawArc(outer, -45 * 16, 90 * 16)
+    p.drawArc(outer, 135 * 16, 90 * 16)
+    # Inner arcs
+    inner = QRectF(6.8, 6.8, 10.4, 10.4)
+    p.drawArc(inner, -45 * 16, 90 * 16)
+    p.drawArc(inner, 135 * 16, 90 * 16)
+    # Center pulse dot
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+    p.drawEllipse(QPointF(12.0, 12.0), 2.1, 2.1)
+
+
+def _draw_demo(p: QPainter, color: QColor) -> None:
+    """Lab flask (Lucide flask-conical)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    # Neck rim
+    p.drawLine(QPointF(9.0, 3.5), QPointF(15.0, 3.5))
+    # Flask body
+    path = QPainterPath()
+    path.moveTo(10.0, 3.5)
+    path.lineTo(10.0, 9.2)
+    path.lineTo(4.7, 18.1)
+    path.quadTo(4.0, 19.4, 5.4, 20.3)
+    path.quadTo(5.8, 20.5, 6.4, 20.5)
+    path.lineTo(17.6, 20.5)
+    path.quadTo(19.1, 20.5, 19.3, 19.0)
+    path.quadTo(19.3, 18.5, 19.0, 18.1)
+    path.lineTo(14.0, 9.2)
+    path.lineTo(14.0, 3.5)
+    p.drawPath(path)
+    # Liquid meniscus line
+    p.drawLine(QPointF(7.4, 15.2), QPointF(16.6, 15.2))
+
+
+def _draw_export(p: QPainter, color: QColor) -> None:
+    """Download arrow into tray (Lucide download)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    # Arrow stem + head
+    p.drawLine(QPointF(12.0, 3.5), QPointF(12.0, 14.5))
+    head = QPainterPath()
+    head.moveTo(7.5, 10.5)
+    head.lineTo(12.0, 15.0)
+    head.lineTo(16.5, 10.5)
+    p.drawPath(head)
+    # Tray
+    tray = QPainterPath()
+    tray.moveTo(4.0, 15.5)
+    tray.lineTo(4.0, 18.5)
+    tray.quadTo(4.0, 20.2, 5.7, 20.2)
+    tray.lineTo(18.3, 20.2)
+    tray.quadTo(20.0, 20.2, 20.0, 18.5)
+    tray.lineTo(20.0, 15.5)
+    p.drawPath(tray)
+
+
+def _draw_ai(p: QPainter, color: QColor) -> None:
+    """AI sparkles (Lucide sparkles)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    # Main 4-point star
+    star = QPainterPath()
+    star.moveTo(11.0, 3.0)
+    star.quadTo(11.5, 9.5, 18.0, 10.5)
+    star.quadTo(11.5, 11.5, 11.0, 18.5)
+    star.quadTo(10.5, 11.5, 4.0, 10.5)
+    star.quadTo(10.5, 9.5, 11.0, 3.0)
+    star.closeSubpath()
+    p.drawPath(star)
+    # Secondary top-right sparkle
+    p.drawLine(QPointF(19.0, 3.0), QPointF(19.0, 7.0))
+    p.drawLine(QPointF(17.0, 5.0), QPointF(21.0, 5.0))
+    # Small bottom-right sparkle
+    p.drawLine(QPointF(18.5, 16.5), QPointF(18.5, 20.0))
+    p.drawLine(QPointF(16.75, 18.25), QPointF(20.25, 18.25))
+
+
+def _draw_sun(p: QPainter, color: QColor) -> None:
+    """Sun rays and center disk (Lucide sun)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(12.0, 12.0), 4.0, 4.0)
+    for i in range(8):
+        ang = i * (math.pi / 4.0)
+        p.drawLine(
+            QPointF(12.0 + 6.9 * math.cos(ang), 12.0 + 6.9 * math.sin(ang)),
+            QPointF(12.0 + 9.2 * math.cos(ang), 12.0 + 9.2 * math.sin(ang)),
+        )
+
+
+def _draw_moon(p: QPainter, color: QColor) -> None:
+    """Crescent moon (Lucide moon)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(19.5, 14.2)
+    path.cubicTo(17.8, 15.1, 15.8, 15.0, 14.0, 14.0)
+    path.cubicTo(10.8, 12.1, 9.7, 8.0, 11.6, 4.8)
+    path.cubicTo(11.9, 4.3, 12.3, 3.8, 12.8, 3.4)
+    path.cubicTo(8.1, 3.2, 4.0, 6.9, 3.8, 11.6)
+    path.cubicTo(3.6, 16.4, 7.3, 20.4, 12.1, 20.6)
+    path.cubicTo(15.6, 20.8, 18.7, 18.6, 19.9, 15.4)
+    path.quadTo(20.1, 14.7, 19.5, 14.2)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
+def _draw_globe(p: QPainter, color: QColor) -> None:
+    """Globe with meridian and equator (Lucide globe)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QRectF(3.0, 3.0, 18.0, 18.0))
+    p.drawEllipse(QRectF(8.0, 3.0, 8.0, 18.0))
+    p.drawLine(QPointF(3.2, 12.0), QPointF(20.8, 12.0))
+
+
+def _draw_shield(p: QPainter, color: QColor) -> None:
+    """Protective shield with crisp checkmark (Lucide shield-check)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(12.0, 2.8)
+    path.lineTo(19.5, 6.0)
+    path.lineTo(19.5, 11.5)
+    path.cubicTo(19.5, 16.2, 16.3, 19.4, 12.0, 21.2)
+    path.cubicTo(7.7, 19.4, 4.5, 16.2, 4.5, 11.5)
+    path.lineTo(4.5, 6.0)
+    path.closeSubpath()
+    p.drawPath(path)
+    check = QPainterPath()
+    check.moveTo(8.8, 12.0)
+    check.lineTo(11.1, 14.3)
+    check.lineTo(15.4, 9.7)
+    p.drawPath(check)
+
+
+def _draw_alert(p: QPainter, color: QColor) -> None:
+    """Warning triangle with exclamation mark (Lucide alert-triangle)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(10.6, 4.2)
+    path.lineTo(3.2, 17.5)
+    path.quadTo(2.4, 19.0, 4.0, 19.8)
+    path.quadTo(4.3, 20.0, 4.7, 20.0)
+    path.lineTo(19.3, 20.0)
+    path.quadTo(21.0, 20.0, 21.0, 18.3)
+    path.quadTo(21.0, 17.9, 20.8, 17.5)
+    path.lineTo(13.4, 4.2)
+    path.quadTo(12.0, 2.4, 10.6, 4.2)
+    path.closeSubpath()
+    p.drawPath(path)
+    p.drawLine(QPointF(12.0, 9.2), QPointF(12.0, 13.6))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+    p.drawEllipse(QPointF(12.0, 16.6), 1.05, 1.05)
+
+
+def _draw_link(p: QPainter, color: QColor) -> None:
+    """Horizontal chain link (Lucide link-2)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    left = QPainterPath()
+    left.moveTo(9.0, 7.5)
+    left.lineTo(7.2, 7.5)
+    left.cubicTo(4.6, 7.5, 2.5, 9.5, 2.5, 12.0)
+    left.cubicTo(2.5, 14.5, 4.6, 16.5, 7.2, 16.5)
+    left.lineTo(9.0, 16.5)
+    p.drawPath(left)
+    right = QPainterPath()
+    right.moveTo(15.0, 7.5)
+    right.lineTo(16.8, 7.5)
+    right.cubicTo(19.4, 7.5, 21.5, 9.5, 21.5, 12.0)
+    right.cubicTo(21.5, 14.5, 19.4, 16.5, 16.8, 16.5)
+    right.lineTo(15.0, 16.5)
+    p.drawPath(right)
+    p.drawLine(QPointF(8.5, 12.0), QPointF(15.5, 12.0))
+
+
+def _draw_copy(p: QPainter, color: QColor) -> None:
+    """Layered clipboard/copy rectangles (Lucide copy)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(8.5, 8.5, 12.0, 12.0), 2.0, 2.0)
+    back = QPainterPath()
+    back.moveTo(15.5, 8.5)
+    back.lineTo(15.5, 5.5)
+    back.quadTo(15.5, 3.5, 13.5, 3.5)
+    back.lineTo(5.5, 3.5)
+    back.quadTo(3.5, 3.5, 3.5, 5.5)
+    back.lineTo(3.5, 13.5)
+    back.quadTo(3.5, 15.5, 5.5, 15.5)
+    back.lineTo(8.5, 15.5)
+    p.drawPath(back)
+
+
+def _draw_folder(p: QPainter, color: QColor) -> None:
+    """Classic folder silhouette (Lucide folder)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(3.5, 7.2)
+    path.quadTo(3.5, 5.2, 5.5, 5.2)
+    path.lineTo(9.2, 5.2)
+    path.lineTo(11.2, 7.6)
+    path.lineTo(18.5, 7.6)
+    path.quadTo(20.5, 7.6, 20.5, 9.6)
+    path.lineTo(20.5, 17.3)
+    path.quadTo(20.5, 19.3, 18.5, 19.3)
+    path.lineTo(5.5, 19.3)
+    path.quadTo(3.5, 19.3, 3.5, 17.3)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
+def _draw_check(p: QPainter, color: QColor) -> None:
+    """Crisp checkmark (Lucide check)."""
+    p.setPen(_make_pen(color, 2.0))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(4.8, 12.6)
+    path.lineTo(9.5, 17.3)
+    path.lineTo(19.2, 7.2)
+    p.drawPath(path)
+
+
+def _draw_search(p: QPainter, color: QColor) -> None:
+    """Magnifying glass (Lucide search)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(10.8, 10.8), 6.3, 6.3)
+    p.drawLine(QPointF(15.4, 15.4), QPointF(20.2, 20.2))
+
+
+def _draw_code(p: QPainter, color: QColor) -> None:
+    """Code brackets with slash (Lucide code-2)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    left = QPainterPath()
+    left.moveTo(7.5, 8.0)
+    left.lineTo(3.5, 12.0)
+    left.lineTo(7.5, 16.0)
+    p.drawPath(left)
+    right = QPainterPath()
+    right.moveTo(16.5, 8.0)
+    right.lineTo(20.5, 12.0)
+    right.lineTo(16.5, 16.0)
+    p.drawPath(right)
+    p.drawLine(QPointF(13.6, 5.5), QPointF(10.4, 18.5))
+
+
+def _draw_chevron_down(p: QPainter, color: QColor) -> None:
+    """Downward chevron (Lucide chevron-down)."""
+    p.setPen(_make_pen(color, 1.9))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(6.0, 9.2)
+    path.lineTo(12.0, 15.2)
+    path.lineTo(18.0, 9.2)
+    p.drawPath(path)
+
+
+def _draw_x(p: QPainter, color: QColor) -> None:
+    """Symmetric cross / close button (Lucide x)."""
+    p.setPen(_make_pen(color, 1.9))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawLine(QPointF(6.2, 6.2), QPointF(17.8, 17.8))
+    p.drawLine(QPointF(17.8, 6.2), QPointF(6.2, 17.8))
+
+
+def _draw_heart(p: QPainter, color: QColor) -> None:
+    """Smooth heart outline (Lucide heart)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(12.0, 20.0)
+    path.cubicTo(6.0, 15.8, 3.0, 12.5, 3.0, 8.6)
+    path.cubicTo(3.0, 5.7, 5.3, 3.8, 7.9, 3.8)
+    path.cubicTo(9.7, 3.8, 11.2, 4.7, 12.0, 6.2)
+    path.cubicTo(12.8, 4.7, 14.3, 3.8, 16.1, 3.8)
+    path.cubicTo(18.7, 3.8, 21.0, 5.7, 21.0, 8.6)
+    path.cubicTo(21.0, 12.5, 18.0, 15.8, 12.0, 20.0)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
+def _draw_fallback(p: QPainter, color: QColor) -> None:
+    """Minimal circular indicator for unknown icon names."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(12.0, 12.0), 7.5, 7.5)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+    p.drawEllipse(QPointF(12.0, 12.0), 1.6, 1.6)
+
+
+_ICON_DRAWERS: dict[str, Callable[[QPainter, QColor], None]] = {
+    "overview": _draw_overview,
+    "events": _draw_events,
+    "dumps": _draw_dumps,
+    "scan": _draw_scan,
+    "live": _draw_live,
+    "demo": _draw_demo,
+    "export": _draw_export,
+    "ai": _draw_ai,
+    "sun": _draw_sun,
+    "moon": _draw_moon,
+    "globe": _draw_globe,
+    "shield": _draw_shield,
+    "alert": _draw_alert,
+    "link": _draw_link,
+    "copy": _draw_copy,
+    "folder": _draw_folder,
+    "check": _draw_check,
+    "search": _draw_search,
+    "code": _draw_code,
+    "chevron_down": _draw_chevron_down,
+    "x": _draw_x,
+    "heart": _draw_heart,
+}
+
+
+def make_pixmap(name: str, color: str = "#94a3b8", size: int = 18) -> QPixmap:
+    """Render a crisp Lucide-style vector stroke icon as a high-DPI QPixmap."""
+    px_size = max(8, int(size))
+    key = (name, color, px_size)
+    cached = _ICON_CACHE.get(key)
+    if cached is not None and not cached.isNull():
+        return cached
+
+    dpr = 2.0
+    pm = QPixmap(int(round(px_size * dpr)), int(round(px_size * dpr)))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.GlobalColor.transparent)
+
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+    scale = px_size / _VIEWBOX
+    painter.scale(scale, scale)
+
+    qcol = QColor(color)
+    if not qcol.isValid():
+        qcol = QColor("#94a3b8")
+
+    drawer = _ICON_DRAWERS.get(name, _draw_fallback)
+    drawer(painter, qcol)
+    painter.end()
+
+    _ICON_CACHE[key] = pm
+    return pm
+
+
+def make_icon(name: str, color: str = "#94a3b8", size: int = 18) -> QIcon:
+    """Return a QIcon backed by a crisp vector stroke pixmap."""
+    return QIcon(make_pixmap(name, color=color, size=size))
+
+
+def make_brand_pixmap(size: int = 32) -> QPixmap:
+    """Render the WhyCrash brand mark: obsidian rounded tile, sky pulse, red peak dot."""
+    px_size = max(16, int(size))
+    cached = _BRAND_CACHE.get(px_size)
+    if cached is not None and not cached.isNull():
+        return cached
+
+    dpr = 2.0
+    pm = QPixmap(int(round(px_size * dpr)), int(round(px_size * dpr)))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.GlobalColor.transparent)
+
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+    scale = px_size / 32.0
+    painter.scale(scale, scale)
+
+    # Rounded dark slate tile background
+    bg_grad = QLinearGradient(0.0, 0.0, 32.0, 32.0)
+    bg_grad.setColorAt(0.0, QColor("#182238"))
+    bg_grad.setColorAt(0.55, QColor("#0e1422"))
+    bg_grad.setColorAt(1.0, QColor("#090d16"))
+
+    tile = QRectF(1.25, 1.25, 29.5, 29.5)
+    painter.setBrush(QBrush(bg_grad))
+    border_grad = QLinearGradient(0.0, 0.0, 32.0, 32.0)
+    border_grad.setColorAt(0.0, QColor("#6366f1"))
+    border_grad.setColorAt(0.55, QColor("#38bdf8"))
+    border_grad.setColorAt(1.0, QColor("#1e293b"))
+    painter.setPen(QPen(QBrush(border_grad), 1.35))
+    painter.drawRoundedRect(tile, 8.0, 8.0)
+
+    # Subtle inner shield/horizon glow
+    glow = QRadialGradient(QPointF(19.0, 10.5), 11.0)
+    glow.setColorAt(0.0, QColor(248, 113, 113, 55))
+    glow.setColorAt(1.0, QColor(248, 113, 113, 0))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QBrush(glow))
+    painter.drawRoundedRect(tile.adjusted(1.0, 1.0, -1.0, -1.0), 7.0, 7.0)
+
+    # Sky-blue diagnostic pulse waveform
+    wave = QPainterPath()
+    wave.moveTo(4.8, 18.2)
+    wave.lineTo(9.4, 18.2)
+    wave.lineTo(12.0, 22.8)
+    wave.lineTo(16.6, 9.4)
+    wave.lineTo(20.0, 19.8)
+    wave.lineTo(22.4, 16.4)
+    wave.lineTo(27.2, 16.4)
+
+    wave_pen = QPen(
+        QColor("#38bdf8"),
+        2.35,
+        Qt.PenStyle.SolidLine,
+        Qt.PenCapStyle.RoundCap,
+        Qt.PenJoinStyle.RoundJoin,
+    )
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(wave_pen)
+    painter.drawPath(wave)
+
+    # Soft red halo around crash peak dot
+    peak = QPointF(16.6, 9.4)
+    dot_halo = QRadialGradient(peak, 5.2)
+    dot_halo.setColorAt(0.0, QColor(248, 113, 113, 165))
+    dot_halo.setColorAt(0.55, QColor(239, 68, 68, 70))
+    dot_halo.setColorAt(1.0, QColor(239, 68, 68, 0))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QBrush(dot_halo))
+    painter.drawEllipse(peak, 5.2, 5.2)
+
+    # Crisp red crash peak dot with inner highlight
+    painter.setBrush(QColor("#f87171"))
+    painter.drawEllipse(peak, 2.55, 2.55)
+    painter.setBrush(QColor("#fecaca"))
+    painter.drawEllipse(QPointF(16.1, 8.9), 0.75, 0.75)
+
+    painter.end()
+
+    _BRAND_CACHE[px_size] = pm
+    return pm

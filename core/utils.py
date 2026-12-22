@@ -1,0 +1,183 @@
+"""Shared utilities: PyInstaller-safe paths, UAC elevation, anonymization, system info."""
+
+from __future__ import annotations
+
+import ctypes
+import getpass
+import os
+import platform
+import re
+import socket
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+APP_NAME = "WhyCrash"
+APP_VERSION = "1.0.0"
+APP_AUTHOR = "f0rlinux"
+APP_GITHUB_USER = "f0rlinux-git"
+APP_AUTHOR_URL = "https://github.com/f0rlinux-git"
+APP_REPO_URL = "https://github.com/f0rlinux-git/WhyCrash"
+
+_SID_RE = re.compile(r"\bS-1-\d+(?:-\d+)+\b", re.IGNORECASE)
+_USER_PATH_RE = re.compile(r"([A-Za-z]:\\Users\\)([^\\/:*?\"<>|\r\n]+)", re.IGNORECASE)
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
+_IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+_MAC_RE = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
+
+
+def resource_path(relative_path: str) -> Path:
+    """Resolve a bundled resource path cleanly in both dev and PyInstaller --onefile mode."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        base_dir = Path(sys._MEIPASS)  # type: ignore[attr-defined]
+    else:
+        base_dir = Path(__file__).resolve().parent.parent
+    return base_dir / relative_path
+
+
+def subprocess_flags() -> int:
+    """Return CREATE_NO_WINDOW on Windows so PowerShell never flashes a console window."""
+    return int(getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def is_admin() -> bool:
+    """Return True if the current Windows process is elevated."""
+    if os.name != "nt":
+        return False
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def relaunch_as_admin() -> bool:
+    """Request UAC elevation and relaunch WhyCrash. Returns True if ShellExecute succeeded."""
+    if os.name != "nt":
+        return False
+    try:
+        if getattr(sys, "frozen", False):
+            executable = sys.executable
+            params = " ".join(f'"{arg}"' for arg in sys.argv[1:])
+        else:
+            executable = sys.executable
+            script = str(Path(sys.argv[0]).resolve())
+            extra = " ".join(f'"{arg}"' for arg in sys.argv[1:])
+            params = f'"{script}"' + (f" {extra}" if extra else "")
+        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", executable, params, None, 1)
+        return int(rc) > 32
+    except Exception:
+        return False
+
+
+def _replace_ipv4(match: re.Match[str]) -> str:
+    ip = match.group(0)
+    if ip in {"127.0.0.1", "0.0.0.0", "255.255.255.255"}:
+        return ip
+    octets = ip.split(".")
+    if any(not o.isdigit() or int(o) > 255 for o in octets):
+        return ip
+    return "[REDACTED_IP]"
+
+
+def anonymize_text(text: str) -> str:
+    """Redact personal identifiers while keeping error codes, KB IDs, and driver names."""
+    if not text:
+        return ""
+    out = _USER_PATH_RE.sub(r"\1[USER]", text)
+    out = _SID_RE.sub("[REDACTED_SID]", out)
+    out = _EMAIL_RE.sub("[REDACTED_EMAIL]", out)
+    out = _MAC_RE.sub("[REDACTED_MAC]", out)
+    out = _IPV4_RE.sub(_replace_ipv4, out)
+
+    try:
+        username = getpass.getuser()
+    except Exception:
+        username = ""
+    try:
+        hostname = socket.gethostname()
+    except Exception:
+        hostname = ""
+
+    for token, replacement in ((username, "[USER]"), (hostname, "[PC-NAME]")):
+        if token and len(token) >= 3:
+            # Avoid corrupting hex codes or common short English words
+            pattern = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])", re.IGNORECASE)
+            out = pattern.sub(replacement, out)
+
+    return out
+
+
+def get_system_info(anonymize: bool = False) -> dict[str, str]:
+    """Collect lightweight local OS metadata without invoking slow external tools."""
+    win_ver = platform.version()
+    release = platform.release()
+    arch = platform.machine() or os.environ.get("PROCESSOR_ARCHITECTURE", "Unknown")
+    try:
+        hostname = socket.gethostname()
+    except Exception:
+        hostname = "Unknown"
+    try:
+        username = getpass.getuser()
+    except Exception:
+        username = "Unknown"
+
+    if anonymize:
+        hostname = "[PC-NAME]"
+        username = "[USER]"
+
+    return {
+        "os": f"Windows {release}",
+        "version": win_ver,
+        "architecture": arch,
+        "hostname": hostname,
+        "username": username,
+        "admin": "Yes" if is_admin() else "No",
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def format_bytes(size: int) -> str:
+    """Format byte counts cleanly."""
+    if size < 0:
+        return "0 B"
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if size < 1024 or unit == "TB":
+            if unit == "B":
+                return f"{int(size)} B"
+            return f"{size:.1f} {unit}"
+        size /= 1024  # type: ignore[assignment]
+    return f"{size:.1f} TB"
+
+
+def parse_iso_datetime(value: str | None) -> datetime | None:
+    """Parse ISO-8601 or PowerShell date strings into naive local datetime objects."""
+    if not value:
+        return None
+    raw = str(value).strip()
+    if not raw:
+        return None
+
+    # Handle PowerShell /Date(1700000000000)/ notation if it ever appears
+    ms_match = re.match(r"^/Date\((-?\d+)\)/$", raw)
+    if ms_match:
+        try:
+            return datetime.fromtimestamp(int(ms_match.group(1)) / 1000.0)
+        except Exception:
+            return None
+
+    normalized = raw.replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(normalized)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone().replace(tzinfo=None)
+        return dt
+    except ValueError:
+        pass
+
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%m/%d/%Y %H:%M:%S", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(raw, fmt)
+        except ValueError:
+            continue
+    return None

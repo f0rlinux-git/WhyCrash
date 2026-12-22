@@ -1,0 +1,2214 @@
+"""Main window for WhyCrash: Modern App Shell with Sidebar, Overview, Events, BSOD & Minidumps, Live Watch, Local AI, and Export."""
+
+from __future__ import annotations
+
+import html
+from pathlib import Path
+
+from PyQt6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
+from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QGuiApplication, QIcon
+from PyQt6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSplitter,
+    QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from core.analyzer import (
+    AnalysisReport,
+    Analyzer,
+    DiagnosticFinding,
+    DumpFinding,
+    FullScanWorker,
+    compute_daily_trends,
+    correlate_hotfixes,
+)
+from core.demo_data import generate_demo_dataset
+from core.dump_scanner import DumpScanResult, parse_minidump
+from core.event_reader import EventRecord, LiveWatchWorker
+from core.i18n import Translator
+from core.local_ai import (
+    AIConfig,
+    LocalAIWorker,
+    build_dump_prompt,
+    build_event_prompt,
+)
+from core.reporter import generate_html_report, generate_markdown_report
+from core.utils import (
+    APP_AUTHOR,
+    APP_AUTHOR_URL,
+    APP_NAME,
+    APP_VERSION,
+    anonymize_text,
+    format_bytes,
+    get_system_info,
+    is_admin,
+    relaunch_as_admin,
+)
+
+from .ai_dialog import AISettingsDialog
+from .chart_widget import DailyTrendChart
+from .icons import make_brand_pixmap, make_icon, make_pixmap
+from .styles import get_palette, get_stylesheet
+
+
+class MainWindow(QMainWindow):
+    """Primary desktop window orchestrating scanning, live watch, AI analysis, and reporting."""
+
+    def __init__(
+        self,
+        translator: Translator,
+        demo: bool = False,
+        icon: QIcon | None = None,
+        auto_scan: bool = True,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._tr = translator
+        self._settings = QSettings(APP_NAME, APP_NAME)
+        self._theme = self._settings.value("ui/theme", "dark", type=str) or "dark"
+        self._ai_config = AIConfig.load()
+        self._report: AnalysisReport | None = None
+        self._filtered_findings: list[DiagnosticFinding] = []
+        self._selected_finding: DiagnosticFinding | None = None
+        self._selected_dump: DumpFinding | None = None
+        self._ai_notes: dict[str, str] = {}
+        self._uac_dismissed = False
+        self._export_anonymize = True
+        self._current_view = 0
+
+        self._scan_worker: FullScanWorker | None = None
+        self._live_worker: LiveWatchWorker | None = None
+        self._ai_worker: LocalAIWorker | None = None
+        self._ai_target_id: str = ""
+        self._ai_target_widget: QTextEdit | None = None
+        self._ai_stream_buf: list[str] = []
+
+        self._demo_mode = bool(demo)
+
+        self._mono_font = QFont("Consolas", 10)
+        self._bold_font = QFont()
+        self._bold_font.setWeight(QFont.Weight.Bold)
+
+        if icon is not None:
+            self.setWindowIcon(icon)
+        self.resize(1340, 840)
+        self.setMinimumSize(1040, 690)
+
+        self._build_ui()
+        self._tr.language_changed.connect(self.retranslate_ui)
+        self.apply_theme(self._theme)
+        self.retranslate_ui()
+        self.switch_view(0)
+
+        if self._demo_mode:
+            self.demo_btn.blockSignals(True)
+            self.demo_btn.setChecked(True)
+            self.demo_btn.blockSignals(False)
+            self._load_demo_data()
+        elif auto_scan:
+            QTimer.singleShot(120, self.start_scan)
+
+    # ------------------------------------------------------------------
+    # UI Construction (Modern App Shell)
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        central = QWidget()
+        self.setCentralWidget(central)
+        shell = QHBoxLayout(central)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+
+        # Left Navigation Sidebar (fixed 220px)
+        self.sidebar = self._build_sidebar()
+        shell.addWidget(self.sidebar)
+
+        # Right Main Workspace
+        workspace = QWidget()
+        ws_layout = QVBoxLayout(workspace)
+        ws_layout.setContentsMargins(0, 0, 0, 0)
+        ws_layout.setSpacing(0)
+
+        # Top Action Header
+        self.top_bar = self._build_top_bar()
+        ws_layout.addWidget(self.top_bar)
+
+        # Content Body
+        body = QWidget()
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(18, 14, 18, 12)
+        body_layout.setSpacing(12)
+        ws_layout.addWidget(body, 1)
+
+        # Smart UAC Banner
+        self.uac_banner = QFrame()
+        self.uac_banner.setObjectName("uacBanner")
+        ub = QHBoxLayout(self.uac_banner)
+        ub.setContentsMargins(14, 9, 10, 9)
+        ub.setSpacing(10)
+        self.uac_icon_lbl = QLabel()
+        self.uac_icon_lbl.setFixedSize(18, 18)
+        self.uac_label = QLabel()
+        self.uac_label.setWordWrap(True)
+        self.uac_relaunch_btn = QPushButton()
+        self.uac_relaunch_btn.setProperty("variant", "primary")
+        self.uac_relaunch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.uac_relaunch_btn.clicked.connect(self._on_relaunch_admin)
+        self.uac_dismiss_btn = QPushButton()
+        self.uac_dismiss_btn.setFixedSize(28, 28)
+        self.uac_dismiss_btn.setIconSize(QSize(14, 14))
+        self.uac_dismiss_btn.setProperty("variant", "ghost")
+        self.uac_dismiss_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.uac_dismiss_btn.clicked.connect(self._dismiss_uac_banner)
+        ub.addWidget(self.uac_icon_lbl)
+        ub.addWidget(self.uac_label, 1)
+        ub.addWidget(self.uac_relaunch_btn)
+        ub.addWidget(self.uac_dismiss_btn)
+        body_layout.addWidget(self.uac_banner)
+        self._update_uac_banner_visibility()
+
+        # Stacked Views (Overview, Events, BSOD & Minidumps)
+        self.stack = QStackedWidget()
+        self.overview_tab = self._build_overview_tab()
+        self.events_tab = self._build_events_tab()
+        self.dumps_tab = self._build_dumps_tab()
+        self.stack.addWidget(self.overview_tab)
+        self.stack.addWidget(self.events_tab)
+        self.stack.addWidget(self.dumps_tab)
+        self.stack.currentChanged.connect(self._on_stack_changed)
+        body_layout.addWidget(self.stack, 1)
+
+        shell.addWidget(workspace, 1)
+
+        # Status Bar
+        sb = self.statusBar()
+        self.status_label = QLabel()
+        sb.addWidget(self.status_label, 1)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setFixedWidth(140)
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.setVisible(False)
+        sb.addPermanentWidget(self.progress_bar)
+
+        self.live_badge = QLabel()
+        self.live_badge.setObjectName("badgePill")
+        self.live_badge.setVisible(False)
+        sb.addPermanentWidget(self.live_badge)
+
+        self.demo_badge = QLabel()
+        self.demo_badge.setObjectName("badgePill")
+        self.demo_badge.setVisible(False)
+        sb.addPermanentWidget(self.demo_badge)
+
+        self.ai_badge = QLabel()
+        self.ai_badge.setObjectName("badgePill")
+        sb.addPermanentWidget(self.ai_badge)
+
+        self.status_dev_lbl = QPushButton(f"{APP_NAME} v{APP_VERSION} • {APP_AUTHOR}")
+        self.status_dev_lbl.setObjectName("statusDevLink")
+        self.status_dev_lbl.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.status_dev_lbl.setToolTip(APP_AUTHOR_URL)
+        self.status_dev_lbl.setFlat(True)
+        self.status_dev_lbl.clicked.connect(self._open_author_github)
+        self.status_dev_lbl.setContentsMargins(6, 0, 4, 0)
+        sb.addPermanentWidget(self.status_dev_lbl)
+
+    def _build_sidebar(self) -> QFrame:
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(220)
+
+        lay = QVBoxLayout(sidebar)
+        lay.setContentsMargins(12, 16, 12, 12)
+        lay.setSpacing(8)
+
+        # Brand Block
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(10)
+        self.brand_icon_lbl = QLabel()
+        self.brand_icon_lbl.setFixedSize(34, 34)
+        self.brand_icon_lbl.setPixmap(make_brand_pixmap(34))
+        brand_row.addWidget(self.brand_icon_lbl, 0, Qt.AlignmentFlag.AlignTop)
+
+        brand_text_col = QVBoxLayout()
+        brand_text_col.setSpacing(1)
+        self.brand_title = QLabel(APP_NAME)
+        self.brand_title.setObjectName("brandTitle")
+        self.brand_sub = QLabel()
+        self.brand_sub.setObjectName("brandSub")
+        self.brand_sub.setWordWrap(True)
+        brand_text_col.addWidget(self.brand_title)
+        brand_text_col.addWidget(self.brand_sub)
+        brand_row.addLayout(brand_text_col, 1)
+        lay.addLayout(brand_row)
+
+        # Health Status Pill
+        badge_row = QHBoxLayout()
+        badge_row.setContentsMargins(0, 4, 0, 2)
+        self.health_badge = QLabel()
+        self.health_badge.setObjectName("badgePill")
+        self.health_badge.setMinimumHeight(24)
+        badge_row.addWidget(self.health_badge)
+        badge_row.addStretch(1)
+        lay.addLayout(badge_row)
+
+        self._sidebar_dividers: list[QFrame] = []
+        lay.addWidget(self._make_divider())
+
+        # Navigation Section
+        self.nav_section_lbl = QLabel()
+        self.nav_section_lbl.setObjectName("mutedLabel")
+        self.nav_section_lbl.setStyleSheet(
+            "font-size: 10px; font-weight: 700; letter-spacing: 0.8px; padding: 4px 4px 2px 4px;"
+        )
+        lay.addWidget(self.nav_section_lbl)
+
+        self.nav_overview_btn = self._make_nav_button(0)
+        self.nav_events_btn = self._make_nav_button(1)
+        self.nav_dumps_btn = self._make_nav_button(2)
+        self._nav_buttons = [self.nav_overview_btn, self.nav_events_btn, self.nav_dumps_btn]
+        for btn in self._nav_buttons:
+            lay.addWidget(btn)
+
+        lay.addSpacing(6)
+        lay.addWidget(self._make_divider())
+
+        # Tools & Modes Section
+        self.tools_section_lbl = QLabel()
+        self.tools_section_lbl.setObjectName("mutedLabel")
+        self.tools_section_lbl.setStyleSheet(
+            "font-size: 10px; font-weight: 700; letter-spacing: 0.8px; padding: 4px 4px 2px 4px;"
+        )
+        lay.addWidget(self.tools_section_lbl)
+
+        self.live_btn = QPushButton()
+        self.live_btn.setCheckable(True)
+        self.live_btn.setProperty("variant", "activeToggle")
+        self.live_btn.setIconSize(QSize(16, 16))
+        self.live_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.live_btn.setStyleSheet("text-align: left; padding: 8px 11px;")
+        self.live_btn.toggled.connect(self._on_toggle_live_watch)
+        lay.addWidget(self.live_btn)
+
+        self.demo_btn = QPushButton()
+        self.demo_btn.setCheckable(True)
+        self.demo_btn.setProperty("variant", "activeToggle")
+        self.demo_btn.setIconSize(QSize(16, 16))
+        self.demo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.demo_btn.setStyleSheet("text-align: left; padding: 8px 11px;")
+        self.demo_btn.toggled.connect(self._on_toggle_demo)
+        lay.addWidget(self.demo_btn)
+
+        self.ai_btn = QPushButton()
+        self.ai_btn.setIconSize(QSize(16, 16))
+        self.ai_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ai_btn.setStyleSheet("text-align: left; padding: 8px 11px;")
+        self.ai_btn.clicked.connect(self._open_ai_settings)
+        lay.addWidget(self.ai_btn)
+
+        self.sidebar_ai_model_lbl = QLabel()
+        self.sidebar_ai_model_lbl.setObjectName("mutedLabel")
+        self.sidebar_ai_model_lbl.setWordWrap(True)
+        self.sidebar_ai_model_lbl.setContentsMargins(6, 0, 4, 2)
+        lay.addWidget(self.sidebar_ai_model_lbl)
+
+        lay.addStretch(1)
+
+        # Bottom Segmented Theme + Language Bar
+        seg = QFrame()
+        seg.setObjectName("segmentedFrame")
+        seg_lay = QHBoxLayout(seg)
+        seg_lay.setContentsMargins(4, 4, 4, 4)
+        seg_lay.setSpacing(4)
+
+        self.theme_btn = QPushButton()
+        self.theme_btn.setIconSize(QSize(15, 15))
+        self.theme_btn.setProperty("variant", "ghost")
+        self.theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.theme_btn.clicked.connect(self._toggle_theme)
+        seg_lay.addWidget(self.theme_btn, 1)
+
+        self.lang_btn = QPushButton()
+        self.lang_btn.setIconSize(QSize(15, 15))
+        self.lang_btn.setProperty("variant", "ghost")
+        self.lang_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lang_btn.clicked.connect(self._tr.toggle_language)
+        seg_lay.addWidget(self.lang_btn, 0)
+        lay.addWidget(seg)
+
+        # Subtle Clickable Developer Credit Footer
+        self.dev_credit_lbl = QPushButton()
+        self.dev_credit_lbl.setObjectName("devBadge")
+        self.dev_credit_lbl.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dev_credit_lbl.setToolTip(APP_AUTHOR_URL)
+        self.dev_credit_lbl.clicked.connect(self._open_author_github)
+        lay.addWidget(self.dev_credit_lbl)
+
+        return sidebar
+
+    def _make_wrappable(self, lbl: QLabel) -> None:
+        lbl.setWordWrap(True)
+        lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def _make_divider(self) -> QFrame:
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.NoFrame)
+        line.setFixedHeight(1)
+        line.setObjectName("sidebarDivider")
+        self._sidebar_dividers.append(line)
+        return line
+
+    def _make_nav_button(self, index: int) -> QPushButton:
+        btn = QPushButton()
+        btn.setProperty("role", "nav")
+        btn.setProperty("active", "true" if index == 0 else "false")
+        btn.setIconSize(QSize(17, 17))
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.clicked.connect(lambda _checked=False, i=index: self.switch_view(i))
+        return btn
+
+    def _build_top_bar(self) -> QFrame:
+        bar = QFrame()
+        bar.setObjectName("topBar")
+        tb = QHBoxLayout(bar)
+        tb.setContentsMargins(20, 12, 20, 12)
+        tb.setSpacing(10)
+
+        title_col = QVBoxLayout()
+        title_col.setSpacing(2)
+        self.view_title_lbl = QLabel()
+        self.view_title_lbl.setObjectName("viewTitle")
+        self.view_subtitle_lbl = QLabel()
+        self.view_subtitle_lbl.setObjectName("viewSubtitle")
+        title_col.addWidget(self.view_title_lbl)
+        title_col.addWidget(self.view_subtitle_lbl)
+        tb.addLayout(title_col, 1)
+
+        self.days_combo = QComboBox()
+        for d in (3, 7, 14, 30):
+            self.days_combo.addItem(f"{d} days", d)
+        self.days_combo.setCurrentIndex(1)  # 7 days default
+        self.days_combo.setMinimumWidth(108)
+        self.days_combo.currentIndexChanged.connect(self._on_days_changed)
+        tb.addWidget(self.days_combo)
+
+        self.scan_btn = QPushButton()
+        self.scan_btn.setProperty("variant", "primary")
+        self.scan_btn.setIconSize(QSize(16, 16))
+        self.scan_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.scan_btn.clicked.connect(self.start_scan)
+        tb.addWidget(self.scan_btn)
+
+        self.export_btn = QPushButton()
+        self.export_btn.setIconSize(QSize(16, 16))
+        self.export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_menu = QMenu(self)
+        self.export_html_action = QAction(self)
+        self.export_html_action.triggered.connect(lambda: self._export_report("html"))
+        self.export_md_action = QAction(self)
+        self.export_md_action.triggered.connect(lambda: self._export_report("md"))
+        self.export_anon_action = QAction(self)
+        self.export_anon_action.setCheckable(True)
+        self.export_anon_action.setChecked(True)
+        self.export_anon_action.toggled.connect(lambda val: setattr(self, "_export_anonymize", val))
+        self.export_menu.addAction(self.export_html_action)
+        self.export_menu.addAction(self.export_md_action)
+        self.export_menu.addSeparator()
+        self.export_menu.addAction(self.export_anon_action)
+        self.export_btn.setMenu(self.export_menu)
+        tb.addWidget(self.export_btn)
+
+        return bar
+
+    def _make_kpi_card(self) -> tuple[QFrame, QLabel, QLabel, QLabel, QLabel]:
+        card = QFrame()
+        card.setProperty("card", True)
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(6)
+
+        top_row = QHBoxLayout()
+        top_row.setSpacing(8)
+        lbl = QLabel()
+        lbl.setObjectName("kpiLabel")
+        icon_badge = QLabel()
+        icon_badge.setFixedSize(28, 28)
+        icon_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        top_row.addWidget(lbl, 1)
+        top_row.addWidget(icon_badge, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        lay.addLayout(top_row)
+
+        val = QLabel("—")
+        val.setObjectName("kpiValue")
+        sub = QLabel()
+        sub.setObjectName("kpiSub")
+        sub.setWordWrap(True)
+        lay.addWidget(val)
+        lay.addWidget(sub)
+        return card, icon_badge, lbl, val, sub
+
+    def _configure_table(self, table: QTableWidget, headers: list[str], row_height: int = 34) -> None:
+        table.setColumnCount(len(headers))
+        table.setHorizontalHeaderLabels(headers)
+        table.setAlternatingRowColors(True)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.verticalHeader().setVisible(False)
+        table.verticalHeader().setDefaultSectionSize(row_height)
+        table.setWordWrap(False)
+        table.setShowGrid(False)
+        table.setIconSize(QSize(15, 15))
+        table.horizontalHeader().setStretchLastSection(False)
+        table.horizontalHeader().setHighlightSections(False)
+        table.horizontalHeader().setDefaultAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+
+    def _build_overview_tab(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+
+        # KPI Row
+        kpi_row = QHBoxLayout()
+        kpi_row.setSpacing(12)
+        c1, self.kpi_health_icon, self.kpi_health_lbl, self.kpi_health_val, self.kpi_health_sub = self._make_kpi_card()
+        c2, self.kpi_crit_icon, self.kpi_crit_lbl, self.kpi_crit_val, self.kpi_crit_sub = self._make_kpi_card()
+        c3, self.kpi_act_icon, self.kpi_act_lbl, self.kpi_act_val, self.kpi_act_sub = self._make_kpi_card()
+        c4, self.kpi_upd_icon, self.kpi_upd_lbl, self.kpi_upd_val, self.kpi_upd_sub = self._make_kpi_card()
+        for card in (c1, c2, c3, c4):
+            kpi_row.addWidget(card, 1)
+        lay.addLayout(kpi_row)
+
+        # Daily Trend Chart Card
+        chart_card = QFrame()
+        chart_card.setProperty("card", True)
+        ch_lay = QVBoxLayout(chart_card)
+        ch_lay.setContentsMargins(10, 8, 10, 10)
+        self.chart = DailyTrendChart(get_palette(self._theme))
+        self.chart.setMinimumHeight(210)
+        ch_lay.addWidget(self.chart)
+        lay.addWidget(chart_card)
+
+        # Bottom Splitter: Top Actionable Issues + Recent Windows Updates
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+
+        issues_card = QFrame()
+        issues_card.setProperty("card", True)
+        ic_lay = QVBoxLayout(issues_card)
+        ic_lay.setContentsMargins(14, 12, 14, 12)
+        ic_lay.setSpacing(8)
+        ic_hdr = QHBoxLayout()
+        ic_hdr.setSpacing(7)
+        self.top_issues_icon = QLabel()
+        self.top_issues_icon.setFixedSize(16, 16)
+        self.top_issues_lbl = QLabel()
+        self.top_issues_lbl.setObjectName("sectionTitle")
+        ic_hdr.addWidget(self.top_issues_icon)
+        ic_hdr.addWidget(self.top_issues_lbl, 1)
+        ic_lay.addLayout(ic_hdr)
+
+        self.top_issues_table = QTableWidget()
+        self._configure_table(self.top_issues_table, ["", "", "", "", ""], row_height=34)
+        self.top_issues_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.top_issues_table.cellDoubleClicked.connect(self._on_top_issue_clicked)
+        ic_lay.addWidget(self.top_issues_table, 1)
+
+        upd_card = QFrame()
+        upd_card.setProperty("card", True)
+        uc_lay = QVBoxLayout(upd_card)
+        uc_lay.setContentsMargins(14, 12, 14, 12)
+        uc_lay.setSpacing(8)
+        uc_hdr = QHBoxLayout()
+        uc_hdr.setSpacing(7)
+        self.recent_upd_icon = QLabel()
+        self.recent_upd_icon.setFixedSize(16, 16)
+        self.recent_upd_lbl = QLabel()
+        self.recent_upd_lbl.setObjectName("sectionTitle")
+        uc_hdr.addWidget(self.recent_upd_icon)
+        uc_hdr.addWidget(self.recent_upd_lbl, 1)
+        uc_lay.addLayout(uc_hdr)
+
+        self.updates_table = QTableWidget()
+        self._configure_table(self.updates_table, ["", "", ""], row_height=34)
+        self.updates_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        uc_lay.addWidget(self.updates_table, 1)
+
+        splitter.addWidget(issues_card)
+        splitter.addWidget(upd_card)
+        splitter.setSizes([700, 380])
+        lay.addWidget(splitter, 1)
+        return page
+
+    def _build_events_tab(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+
+        # Filter Bar
+        bar = QFrame()
+        bar.setObjectName("filterBar")
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(14, 10, 14, 10)
+        bl.setSpacing(10)
+
+        self.search_icon_lbl = QLabel()
+        self.search_icon_lbl.setFixedSize(16, 16)
+        bl.addWidget(self.search_icon_lbl)
+
+        self.search_edit = QLineEdit()
+        self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.textChanged.connect(self._apply_event_filters)
+        bl.addWidget(self.search_edit, 1)
+
+        self.sev_filter = QComboBox()
+        self.sev_filter.setMinimumWidth(140)
+        self.sev_filter.currentIndexChanged.connect(self._apply_event_filters)
+        bl.addWidget(self.sev_filter)
+
+        self.log_filter = QComboBox()
+        self.log_filter.setMinimumWidth(124)
+        self.log_filter.currentIndexChanged.connect(self._apply_event_filters)
+        bl.addWidget(self.log_filter)
+
+        self.hide_noise_check = QCheckBox()
+        self.hide_noise_check.setChecked(True)
+        self.hide_noise_check.toggled.connect(self._apply_event_filters)
+        bl.addWidget(self.hide_noise_check)
+        lay.addWidget(bar)
+
+        # Table + Diagnostic Inspector Splitter
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+
+        self.events_table = QTableWidget()
+        self._configure_table(self.events_table, ["", "", "", "", "", ""], row_height=34)
+        self.events_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.events_table.itemSelectionChanged.connect(self._on_event_selected)
+        splitter.addWidget(self.events_table)
+
+        # Scrollable Diagnostic Inspector with Generous Padding & Structured Cards
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+        insp_wrap = QWidget()
+        insp_wrap.setMinimumWidth(0)
+        il = QVBoxLayout(insp_wrap)
+        il.setContentsMargins(6, 2, 8, 14)
+        il.setSpacing(10)
+
+        # 1. Header & Summary Card
+        hdr_card = QFrame()
+        hdr_card.setObjectName("inspectorCard")
+        hc_lay = QVBoxLayout(hdr_card)
+        hc_lay.setContentsMargins(16, 14, 16, 14)
+        hc_lay.setSpacing(8)
+
+        pill_row = QHBoxLayout()
+        pill_row.setSpacing(8)
+        self.evt_badge_lbl = QLabel()
+        self.evt_badge_lbl.setObjectName("badgePill")
+        self.evt_badge_lbl.setMinimumHeight(24)
+        self.evt_match_lbl = QLabel()
+        self.evt_match_lbl.setObjectName("badgePill")
+        self.evt_match_lbl.setMinimumHeight(24)
+        pill_row.addWidget(self.evt_badge_lbl)
+        pill_row.addWidget(self.evt_match_lbl)
+        pill_row.addStretch(1)
+        hc_lay.addLayout(pill_row)
+
+        self.evt_title_lbl = QLabel()
+        self._make_wrappable(self.evt_title_lbl)
+        self.evt_title_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.evt_title_lbl.setStyleSheet("font-size: 16px; font-weight: 700;")
+        hc_lay.addWidget(self.evt_title_lbl)
+
+        self.evt_meta_lbl = QLabel()
+        self._make_wrappable(self.evt_meta_lbl)
+        self.evt_meta_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.evt_meta_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        hc_lay.addWidget(self.evt_meta_lbl)
+
+        self.evt_summary_lbl = QLabel()
+        self._make_wrappable(self.evt_summary_lbl)
+        self.evt_summary_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        hc_lay.addWidget(self.evt_summary_lbl)
+        il.addWidget(hdr_card)
+
+        # 2. Update Correlation Alert Card
+        self.evt_corr_box = QFrame()
+        self.evt_corr_box.setObjectName("corrBox")
+        ecb = QVBoxLayout(self.evt_corr_box)
+        ecb.setContentsMargins(14, 10, 14, 10)
+        ecb.setSpacing(5)
+        ec_hdr = QHBoxLayout()
+        ec_hdr.setSpacing(7)
+        self.evt_corr_icon = QLabel()
+        self.evt_corr_icon.setFixedSize(16, 16)
+        self.evt_corr_title = QLabel()
+        self.evt_corr_title.setStyleSheet("font-weight: 700;")
+        ec_hdr.addWidget(self.evt_corr_icon)
+        ec_hdr.addWidget(self.evt_corr_title, 1)
+        self.evt_corr_body = QLabel()
+        self._make_wrappable(self.evt_corr_body)
+        ecb.addLayout(ec_hdr)
+        ecb.addWidget(self.evt_corr_body)
+        self.evt_corr_box.setVisible(False)
+        il.addWidget(self.evt_corr_box)
+
+        # 3. Drivers, Causes & Fixes Card
+        diag_card = QFrame()
+        diag_card.setObjectName("inspectorCard")
+        dc_lay = QVBoxLayout(diag_card)
+        dc_lay.setContentsMargins(16, 14, 16, 14)
+        dc_lay.setSpacing(8)
+
+        self.evt_drivers_hdr = QLabel()
+        self.evt_drivers_hdr.setObjectName("sectionTitle")
+        self.evt_drivers_lbl = QLabel()
+        self._make_wrappable(self.evt_drivers_lbl)
+        self.evt_drivers_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.evt_drivers_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        dc_lay.addWidget(self.evt_drivers_hdr)
+        dc_lay.addWidget(self.evt_drivers_lbl)
+
+        dc_lay.addSpacing(2)
+        self.evt_causes_hdr = QLabel()
+        self.evt_causes_hdr.setObjectName("sectionTitle")
+        self.evt_causes_lbl = QLabel()
+        self._make_wrappable(self.evt_causes_lbl)
+        self.evt_causes_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        dc_lay.addWidget(self.evt_causes_hdr)
+        dc_lay.addWidget(self.evt_causes_lbl)
+
+        dc_lay.addSpacing(2)
+        self.evt_fixes_hdr = QLabel()
+        self.evt_fixes_hdr.setObjectName("sectionTitle")
+        self.evt_fixes_lbl = QLabel()
+        self._make_wrappable(self.evt_fixes_lbl)
+        self.evt_fixes_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        dc_lay.addWidget(self.evt_fixes_hdr)
+        dc_lay.addWidget(self.evt_fixes_lbl)
+        il.addWidget(diag_card)
+
+        # 4. Local AI Deep Analysis Card
+        ai_card = QFrame()
+        ai_card.setObjectName("inspectorCard")
+        ac_lay = QVBoxLayout(ai_card)
+        ac_lay.setContentsMargins(16, 14, 16, 14)
+        ac_lay.setSpacing(8)
+
+        ai_hdr = QHBoxLayout()
+        ai_hdr.setSpacing(7)
+        self.evt_ai_icon = QLabel()
+        self.evt_ai_icon.setFixedSize(16, 16)
+        self.evt_ai_hdr = QLabel()
+        self.evt_ai_hdr.setObjectName("sectionTitle")
+        self._make_wrappable(self.evt_ai_hdr)
+        ai_hdr.addWidget(self.evt_ai_icon)
+        ai_hdr.addWidget(self.evt_ai_hdr, 1)
+        ac_lay.addLayout(ai_hdr)
+
+        ai_btn_row = QHBoxLayout()
+        ai_btn_row.setSpacing(8)
+        self.evt_ai_ask_btn = QPushButton()
+        self.evt_ai_ask_btn.setProperty("variant", "primary")
+        self.evt_ai_ask_btn.setIconSize(QSize(15, 15))
+        self.evt_ai_ask_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.evt_ai_ask_btn.clicked.connect(self._ask_ai_for_event)
+        self.evt_ai_cancel_btn = QPushButton()
+        self.evt_ai_cancel_btn.setIconSize(QSize(14, 14))
+        self.evt_ai_cancel_btn.setVisible(False)
+        self.evt_ai_cancel_btn.clicked.connect(self._cancel_ai)
+        self.evt_ai_copy_btn = QPushButton()
+        self.evt_ai_copy_btn.setIconSize(QSize(14, 14))
+        self.evt_ai_copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.evt_ai_copy_btn.clicked.connect(lambda: self._copy_text(self.evt_ai_out.toPlainText()))
+        ai_btn_row.addWidget(self.evt_ai_ask_btn)
+        ai_btn_row.addWidget(self.evt_ai_cancel_btn)
+        ai_btn_row.addWidget(self.evt_ai_copy_btn)
+        ai_btn_row.addStretch(1)
+        ac_lay.addLayout(ai_btn_row)
+
+        self.evt_ai_out = QTextEdit()
+        self.evt_ai_out.setObjectName("aiOutput")
+        self.evt_ai_out.setReadOnly(True)
+        self.evt_ai_out.setMinimumHeight(104)
+        self.evt_ai_out.setMaximumHeight(210)
+        ac_lay.addWidget(self.evt_ai_out)
+        il.addWidget(ai_card)
+
+        # 5. Raw Event Details Card
+        raw_card = QFrame()
+        raw_card.setObjectName("inspectorCard")
+        rc_lay = QVBoxLayout(raw_card)
+        rc_lay.setContentsMargins(16, 14, 16, 14)
+        rc_lay.setSpacing(8)
+
+        raw_hdr = QHBoxLayout()
+        raw_hdr.setSpacing(7)
+        self.evt_raw_icon = QLabel()
+        self.evt_raw_icon.setFixedSize(16, 16)
+        self.evt_raw_hdr = QLabel()
+        self.evt_raw_hdr.setObjectName("sectionTitle")
+        self.evt_copy_anon_btn = QPushButton()
+        self.evt_copy_anon_btn.setIconSize(QSize(14, 14))
+        self.evt_copy_anon_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.evt_copy_anon_btn.clicked.connect(self._copy_event_anonymized)
+        raw_hdr.addWidget(self.evt_raw_icon)
+        raw_hdr.addWidget(self.evt_raw_hdr, 1)
+        raw_hdr.addWidget(self.evt_copy_anon_btn)
+        rc_lay.addLayout(raw_hdr)
+
+        self.evt_raw_edit = QTextEdit()
+        self.evt_raw_edit.setReadOnly(True)
+        self.evt_raw_edit.setMinimumHeight(104)
+        self.evt_raw_edit.setMaximumHeight(195)
+        rc_lay.addWidget(self.evt_raw_edit)
+        il.addWidget(raw_card)
+
+        il.addStretch(1)
+        scroll.setWidget(insp_wrap)
+        splitter.addWidget(scroll)
+        splitter.setSizes([580, 520])
+        lay.addWidget(splitter, 1)
+        return page
+
+    def _build_dumps_tab(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+
+        # Header Card
+        hdr = QFrame()
+        hdr.setObjectName("filterBar")
+        hl = QHBoxLayout(hdr)
+        hl.setContentsMargins(14, 10, 14, 10)
+        hl.setSpacing(10)
+        self.dumps_hdr_icon = QLabel()
+        self.dumps_hdr_icon.setFixedSize(16, 16)
+        self.dumps_hdr_lbl = QLabel()
+        self.dumps_hdr_lbl.setObjectName("mutedLabel")
+        self.inspect_dmp_btn = QPushButton()
+        self.inspect_dmp_btn.setProperty("variant", "primary")
+        self.inspect_dmp_btn.setIconSize(QSize(15, 15))
+        self.inspect_dmp_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.inspect_dmp_btn.clicked.connect(self._open_manual_dump)
+        hl.addWidget(self.dumps_hdr_icon)
+        hl.addWidget(self.dumps_hdr_lbl, 1)
+        hl.addWidget(self.inspect_dmp_btn)
+        lay.addWidget(hdr)
+
+        # Access Denied Banner
+        self.access_banner = QFrame()
+        self.access_banner.setObjectName("accessBanner")
+        ab = QHBoxLayout(self.access_banner)
+        ab.setContentsMargins(14, 9, 12, 9)
+        ab.setSpacing(10)
+        self.access_icon_lbl = QLabel()
+        self.access_icon_lbl.setFixedSize(18, 18)
+        self.access_banner_lbl = QLabel()
+        self.access_banner_lbl.setWordWrap(True)
+        self.access_relaunch_btn = QPushButton()
+        self.access_relaunch_btn.setProperty("variant", "primary")
+        self.access_relaunch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.access_relaunch_btn.clicked.connect(self._on_relaunch_admin)
+        ab.addWidget(self.access_icon_lbl)
+        ab.addWidget(self.access_banner_lbl, 1)
+        ab.addWidget(self.access_relaunch_btn)
+        self.access_banner.setVisible(False)
+        lay.addWidget(self.access_banner)
+
+        # Dumps Table + Inspector Splitter
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+
+        self.dumps_table = QTableWidget()
+        self._configure_table(self.dumps_table, ["", "", "", "", ""], row_height=34)
+        self.dumps_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.dumps_table.itemSelectionChanged.connect(self._on_dump_selected)
+        splitter.addWidget(self.dumps_table)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+        insp_wrap = QWidget()
+        insp_wrap.setMinimumWidth(0)
+        il = QVBoxLayout(insp_wrap)
+        il.setContentsMargins(6, 2, 8, 14)
+        il.setSpacing(10)
+
+        # 1. Header & Summary Card
+        hdr_card = QFrame()
+        hdr_card.setObjectName("inspectorCard")
+        hc_lay = QVBoxLayout(hdr_card)
+        hc_lay.setContentsMargins(16, 14, 16, 14)
+        hc_lay.setSpacing(8)
+
+        dmp_pill_row = QHBoxLayout()
+        dmp_pill_row.setSpacing(8)
+        self.dmp_badge_lbl = QLabel()
+        self.dmp_badge_lbl.setObjectName("badgePill")
+        self.dmp_badge_lbl.setMinimumHeight(24)
+        self.dmp_badge_lbl.setVisible(False)
+        dmp_pill_row.addWidget(self.dmp_badge_lbl)
+        dmp_pill_row.addStretch(1)
+        hc_lay.addLayout(dmp_pill_row)
+
+        self.dmp_title_lbl = QLabel()
+        self._make_wrappable(self.dmp_title_lbl)
+        self.dmp_title_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.dmp_title_lbl.setStyleSheet("font-size: 16px; font-weight: 700;")
+        hc_lay.addWidget(self.dmp_title_lbl)
+
+        self.dmp_summary_lbl = QLabel()
+        self._make_wrappable(self.dmp_summary_lbl)
+        self.dmp_summary_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        hc_lay.addWidget(self.dmp_summary_lbl)
+        il.addWidget(hdr_card)
+
+        # 2. Correlation Box
+        self.dmp_corr_box = QFrame()
+        self.dmp_corr_box.setObjectName("corrBox")
+        dcb = QVBoxLayout(self.dmp_corr_box)
+        dcb.setContentsMargins(14, 10, 14, 10)
+        dcb.setSpacing(5)
+        dc_hdr = QHBoxLayout()
+        dc_hdr.setSpacing(7)
+        self.dmp_corr_icon = QLabel()
+        self.dmp_corr_icon.setFixedSize(16, 16)
+        self.dmp_corr_title = QLabel()
+        self.dmp_corr_title.setStyleSheet("font-weight: 700;")
+        dc_hdr.addWidget(self.dmp_corr_icon)
+        dc_hdr.addWidget(self.dmp_corr_title, 1)
+        self.dmp_corr_body = QLabel()
+        self._make_wrappable(self.dmp_corr_body)
+        dcb.addLayout(dc_hdr)
+        dcb.addWidget(self.dmp_corr_body)
+        self.dmp_corr_box.setVisible(False)
+        il.addWidget(self.dmp_corr_box)
+
+        # 3. Metadata Table Card
+        meta_card = QFrame()
+        meta_card.setObjectName("inspectorCard")
+        mc_lay = QVBoxLayout(meta_card)
+        mc_lay.setContentsMargins(16, 14, 16, 14)
+        mc_lay.setSpacing(8)
+        self.dmp_meta_hdr = QLabel()
+        self.dmp_meta_hdr.setObjectName("sectionTitle")
+        self.dmp_meta_table = QTableWidget()
+        self._configure_table(self.dmp_meta_table, ["Key", "Value"], row_height=28)
+        self.dmp_meta_table.setWordWrap(False)
+        self.dmp_meta_table.horizontalHeader().setVisible(False)
+        self.dmp_meta_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.dmp_meta_table.setMinimumHeight(228)
+        self.dmp_meta_table.setMaximumHeight(248)
+        mc_lay.addWidget(self.dmp_meta_hdr)
+        mc_lay.addWidget(self.dmp_meta_table)
+        il.addWidget(meta_card)
+
+        # 4. Fixes Card
+        fixes_card = QFrame()
+        fixes_card.setObjectName("inspectorCard")
+        fc_lay = QVBoxLayout(fixes_card)
+        fc_lay.setContentsMargins(16, 14, 16, 14)
+        fc_lay.setSpacing(8)
+        self.dmp_fixes_hdr = QLabel()
+        self.dmp_fixes_hdr.setObjectName("sectionTitle")
+        self.dmp_fixes_lbl = QLabel()
+        self._make_wrappable(self.dmp_fixes_lbl)
+        self.dmp_fixes_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        fc_lay.addWidget(self.dmp_fixes_hdr)
+        fc_lay.addWidget(self.dmp_fixes_lbl)
+        il.addWidget(fixes_card)
+
+        # 5. Modules Card
+        mod_card = QFrame()
+        mod_card.setObjectName("inspectorCard")
+        mod_lay = QVBoxLayout(mod_card)
+        mod_lay.setContentsMargins(16, 14, 16, 14)
+        mod_lay.setSpacing(8)
+        self.dmp_mod_hdr = QLabel()
+        self.dmp_mod_hdr.setObjectName("sectionTitle")
+        self.dmp_mod_edit = QTextEdit()
+        self.dmp_mod_edit.setReadOnly(True)
+        self.dmp_mod_edit.setMinimumHeight(74)
+        self.dmp_mod_edit.setMaximumHeight(118)
+        mod_lay.addWidget(self.dmp_mod_hdr)
+        mod_lay.addWidget(self.dmp_mod_edit)
+        il.addWidget(mod_card)
+
+        # 6. Local AI Card
+        ai_card = QFrame()
+        ai_card.setObjectName("inspectorCard")
+        dac_lay = QVBoxLayout(ai_card)
+        dac_lay.setContentsMargins(16, 14, 16, 14)
+        dac_lay.setSpacing(8)
+
+        ai_hdr = QHBoxLayout()
+        ai_hdr.setSpacing(7)
+        self.dmp_ai_icon = QLabel()
+        self.dmp_ai_icon.setFixedSize(16, 16)
+        self.dmp_ai_hdr = QLabel()
+        self.dmp_ai_hdr.setObjectName("sectionTitle")
+        self._make_wrappable(self.dmp_ai_hdr)
+        ai_hdr.addWidget(self.dmp_ai_icon)
+        ai_hdr.addWidget(self.dmp_ai_hdr, 1)
+        dac_lay.addLayout(ai_hdr)
+
+        dmp_ai_btns = QHBoxLayout()
+        dmp_ai_btns.setSpacing(8)
+        self.dmp_ai_ask_btn = QPushButton()
+        self.dmp_ai_ask_btn.setProperty("variant", "primary")
+        self.dmp_ai_ask_btn.setIconSize(QSize(15, 15))
+        self.dmp_ai_ask_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dmp_ai_ask_btn.clicked.connect(self._ask_ai_for_dump)
+        self.dmp_ai_cancel_btn = QPushButton()
+        self.dmp_ai_cancel_btn.setIconSize(QSize(14, 14))
+        self.dmp_ai_cancel_btn.setVisible(False)
+        self.dmp_ai_cancel_btn.clicked.connect(self._cancel_ai)
+        self.dmp_ai_copy_btn = QPushButton()
+        self.dmp_ai_copy_btn.setIconSize(QSize(14, 14))
+        self.dmp_ai_copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dmp_ai_copy_btn.clicked.connect(lambda: self._copy_text(self.dmp_ai_out.toPlainText()))
+        dmp_ai_btns.addWidget(self.dmp_ai_ask_btn)
+        dmp_ai_btns.addWidget(self.dmp_ai_cancel_btn)
+        dmp_ai_btns.addWidget(self.dmp_ai_copy_btn)
+        dmp_ai_btns.addStretch(1)
+        dac_lay.addLayout(dmp_ai_btns)
+
+        self.dmp_ai_out = QTextEdit()
+        self.dmp_ai_out.setObjectName("aiOutput")
+        self.dmp_ai_out.setReadOnly(True)
+        self.dmp_ai_out.setMinimumHeight(104)
+        self.dmp_ai_out.setMaximumHeight(210)
+        dac_lay.addWidget(self.dmp_ai_out)
+        il.addWidget(ai_card)
+
+        il.addStretch(1)
+        scroll.setWidget(insp_wrap)
+        splitter.addWidget(scroll)
+        splitter.setStretchFactor(0, 6)
+        splitter.setStretchFactor(1, 5)
+        splitter.setSizes([660, 440])
+        lay.addWidget(splitter, 1)
+        return page
+
+    # ------------------------------------------------------------------
+    # View Switching
+    # ------------------------------------------------------------------
+    def switch_view(self, index: int) -> None:
+        clamped = max(0, min(index, self.stack.count() - 1))
+        if self.stack.currentIndex() != clamped:
+            self.stack.setCurrentIndex(clamped)
+        else:
+            self._on_stack_changed(clamped)
+
+    def _on_stack_changed(self, index: int) -> None:
+        self._current_view = index
+        for i, btn in enumerate(self._nav_buttons):
+            btn.setProperty("active", "true" if i == index else "false")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+            btn.update()
+        self._update_view_header()
+        self._refresh_icons()
+
+    def _update_view_header(self) -> None:
+        tr = self._tr
+        mapping = {
+            0: ("tab.overview", "view.overview_sub"),
+            1: ("tab.events", "view.events_sub"),
+            2: ("tab.dumps", "view.dumps_sub"),
+        }
+        title_key, sub_key = mapping.get(self._current_view, ("tab.overview", "view.overview_sub"))
+        self.view_title_lbl.setText(tr.t(title_key))
+        self.view_subtitle_lbl.setText(tr.t(sub_key))
+
+    def _update_nav_labels(self) -> None:
+        tr = self._tr
+        ov_txt = tr.t("tab.overview").replace("&", "&&")
+        ev_txt = tr.t("tab.events").replace("&", "&&")
+        dm_txt = tr.t("tab.dumps").replace("&", "&&")
+        self.nav_overview_btn.setText(ov_txt)
+        if self._report is not None:
+            evt_cnt = len(self._report.actionable_findings)
+            dmp_cnt = len(self._report.dump_findings)
+            self.nav_events_btn.setText(f"{ev_txt} ({evt_cnt})")
+            self.nav_dumps_btn.setText(f"{dm_txt} ({dmp_cnt})")
+        else:
+            self.nav_events_btn.setText(ev_txt)
+            self.nav_dumps_btn.setText(dm_txt)
+
+    # ------------------------------------------------------------------
+    # Theme, Icons & Live Localization
+    # ------------------------------------------------------------------
+    def apply_theme(self, theme: str) -> None:
+        self._theme = "light" if theme == "light" else "dark"
+        self._settings.setValue("ui/theme", self._theme)
+        self.setStyleSheet(get_stylesheet(self._theme))
+        self.chart.set_theme(get_palette(self._theme))
+        self._update_theme_button()
+        self._refresh_badges()
+        self._refresh_icons()
+        if self._report is not None:
+            self._render_report()
+
+    def _toggle_theme(self) -> None:
+        self.apply_theme("light" if self._theme == "dark" else "dark")
+
+    def _update_theme_button(self) -> None:
+        label_key = "toolbar.theme_light" if self._theme == "dark" else "toolbar.theme_dark"
+        self.theme_btn.setText(self._tr.t(label_key))
+
+    def _refresh_icons(self) -> None:
+        p = get_palette(self._theme)
+        primary = p.get("primary", p["accent"])
+        muted = p["text_muted"]
+        text = p["text"]
+
+        # Sidebar Nav Icons
+        nav_specs = ("overview", "events", "dumps")
+        for i, (btn, icon_name) in enumerate(zip(self._nav_buttons, nav_specs)):
+            col = primary if i == self._current_view else muted
+            btn.setIcon(make_icon(icon_name, col, 17))
+
+        # Sidebar Tools Icons
+        live_col = p["healthy"] if self.live_btn.isChecked() else muted
+        demo_col = p["warning"] if self.demo_btn.isChecked() else muted
+        ai_col = p["accent"] if self._ai_config.is_configured else muted
+        self.live_btn.setIcon(make_icon("live", live_col, 16))
+        self.demo_btn.setIcon(make_icon("demo", demo_col, 16))
+        self.ai_btn.setIcon(make_icon("ai", ai_col, 16))
+
+        # Sidebar Bottom Controls
+        if self._theme == "dark":
+            self.theme_btn.setIcon(make_icon("sun", p["warning"], 15))
+        else:
+            self.theme_btn.setIcon(make_icon("moon", primary, 15))
+        self.lang_btn.setIcon(make_icon("globe", muted, 15))
+        div_col = p.get("sidebar_border", p["border"])
+        for div in self._sidebar_dividers:
+            div.setStyleSheet(f"background-color: {div_col}; border: none;")
+
+        # Top Bar Icons
+        self.scan_btn.setIcon(make_icon("scan", "#ffffff", 16))
+        self.export_btn.setIcon(make_icon("export", text, 16))
+
+        # Banners
+        self.uac_icon_lbl.setPixmap(make_pixmap("shield", p["banner_border"], 18))
+        self.uac_dismiss_btn.setIcon(make_icon("x", p["banner_text"], 14))
+        self.access_icon_lbl.setPixmap(make_pixmap("shield", p["danger_border"], 18))
+
+        # Overview KPI Badges
+        health_fg = p["healthy"]
+        health_bg = p.get("healthy_soft", p["accent_soft"])
+        if self._report is not None:
+            if self._report.health_status == "attention":
+                health_fg = p["warning"]
+                health_bg = p.get("medium_soft", p["accent_soft"])
+            elif self._report.health_status == "critical":
+                health_fg = p["critical"]
+                health_bg = p.get("critical_soft", p["accent_soft"])
+        self._style_kpi_icon(self.kpi_health_icon, "heart", health_fg, health_bg)
+        self._style_kpi_icon(self.kpi_crit_icon, "alert", p["critical"], p.get("critical_soft", p["accent_soft"]))
+        self._style_kpi_icon(self.kpi_act_icon, "shield", p["high"], p.get("high_soft", p["accent_soft"]))
+        self._style_kpi_icon(self.kpi_upd_icon, "link", p["accent"], p["accent_soft"])
+
+        # Overview Section Headers
+        self.top_issues_icon.setPixmap(make_pixmap("alert", p["high"], 16))
+        self.recent_upd_icon.setPixmap(make_pixmap("link", p["accent"], 16))
+
+        # Events Tab Icons
+        self.search_icon_lbl.setPixmap(make_pixmap("search", muted, 15))
+        self.evt_corr_icon.setPixmap(make_pixmap("link", p["banner_border"], 16))
+        self.evt_ai_icon.setPixmap(make_pixmap("ai", primary, 16))
+        self.evt_ai_ask_btn.setIcon(make_icon("ai", "#ffffff", 15))
+        self.evt_ai_cancel_btn.setIcon(make_icon("x", text, 14))
+        self.evt_ai_copy_btn.setIcon(make_icon("copy", text, 14))
+        self.evt_raw_icon.setPixmap(make_pixmap("code", p["accent"], 16))
+        self.evt_copy_anon_btn.setIcon(make_icon("copy", text, 14))
+
+        # Dumps Tab Icons
+        self.dumps_hdr_icon.setPixmap(make_pixmap("folder", p["accent"], 16))
+        self.inspect_dmp_btn.setIcon(make_icon("folder", "#ffffff", 15))
+        self.dmp_corr_icon.setPixmap(make_pixmap("link", p["banner_border"], 16))
+        self.dmp_ai_icon.setPixmap(make_pixmap("ai", primary, 16))
+        self.dmp_ai_ask_btn.setIcon(make_icon("ai", "#ffffff", 15))
+        self.dmp_ai_cancel_btn.setIcon(make_icon("x", text, 14))
+        self.dmp_ai_copy_btn.setIcon(make_icon("copy", text, 14))
+
+    def _style_kpi_icon(self, lbl: QLabel, icon_name: str, fg: str, bg: str) -> None:
+        lbl.setPixmap(make_pixmap(icon_name, fg, 16))
+        lbl.setStyleSheet(f"background-color: {bg}; border-radius: 8px;")
+
+    def retranslate_ui(self, _lang: str | None = None) -> None:
+        tr = self._tr
+        self.setWindowTitle(f"{tr.t('app.title')} — {tr.t('app.subtitle')}")
+        self.brand_title.setText(tr.t("app.title"))
+        self.brand_sub.setText(tr.t("app.subtitle"))
+
+        self.nav_section_lbl.setText(tr.t("nav.section"))
+        self.tools_section_lbl.setText(tr.t("nav.tools"))
+        self._update_nav_labels()
+        self._update_view_header()
+
+        self.dev_credit_lbl.setText(f"{tr.t('app.developer', author=APP_AUTHOR)}  •  v{APP_VERSION}")
+        self.status_dev_lbl.setText(f"{APP_NAME} v{APP_VERSION} • {APP_AUTHOR}")
+
+        cur_days_idx = self.days_combo.currentIndex()
+        self.days_combo.blockSignals(True)
+        self.days_combo.clear()
+        for d in (3, 7, 14, 30):
+            self.days_combo.addItem(f"{d} {tr.t('toolbar.days_suffix')}", d)
+        self.days_combo.setCurrentIndex(max(0, cur_days_idx))
+        self.days_combo.blockSignals(False)
+
+        scanning = bool(self._scan_worker and self._scan_worker.isRunning())
+        self.scan_btn.setText(tr.t("toolbar.scanning" if scanning else "toolbar.scan"))
+        self.live_btn.setText(
+            tr.t("toolbar.live_watch_on" if self.live_btn.isChecked() else "toolbar.live_watch")
+        )
+        self.demo_btn.setText(tr.t("toolbar.demo"))
+        self.export_btn.setText(tr.t("toolbar.export"))
+        self.export_html_action.setText(tr.t("toolbar.export_html"))
+        self.export_md_action.setText(tr.t("toolbar.export_md"))
+        self.export_anon_action.setText(tr.t("toolbar.export_anonymize"))
+        self.ai_btn.setText(tr.t("toolbar.ai_settings"))
+        self.lang_btn.setText(tr.t("toolbar.lang_toggle"))
+        self._update_theme_button()
+
+        self.uac_label.setText(tr.t("uac.banner_text"))
+        self.uac_relaunch_btn.setText(tr.t("uac.relaunch"))
+        self.uac_dismiss_btn.setToolTip(tr.t("uac.dismiss"))
+        self.access_banner_lbl.setText(tr.t("dumps.access_denied"))
+        self.access_relaunch_btn.setText(tr.t("uac.relaunch"))
+
+        self.kpi_health_lbl.setText(tr.t("kpi.health_score"))
+        self.kpi_crit_lbl.setText(tr.t("kpi.critical_bsod"))
+        self.kpi_act_lbl.setText(tr.t("kpi.actionable"))
+        self.kpi_upd_lbl.setText(tr.t("kpi.updates"))
+
+        self.chart.set_labels(
+            tr.t("chart.title"),
+            tr.t("chart.critical"),
+            tr.t("chart.error"),
+            tr.t("chart.warning"),
+            tr.t("chart.empty"),
+        )
+
+        self.top_issues_lbl.setText(tr.t("overview.top_issues"))
+        self.recent_upd_lbl.setText(tr.t("overview.recent_updates"))
+        self.top_issues_table.setHorizontalHeaderLabels(
+            [
+                tr.t("col.severity"),
+                tr.t("col.count"),
+                tr.t("col.event_id"),
+                tr.t("col.title"),
+                tr.t("col.last_seen"),
+            ]
+        )
+        self.updates_table.setHorizontalHeaderLabels(
+            [tr.t("col.kb"), tr.t("col.description"), tr.t("col.installed_on")]
+        )
+
+        self.search_edit.setPlaceholderText(tr.t("filter.search_placeholder"))
+        prev_sev = self.sev_filter.currentData()
+        self.sev_filter.blockSignals(True)
+        self.sev_filter.clear()
+        self.sev_filter.addItem(tr.t("filter.all_severities"), "all")
+        for s_key in ("critical", "high", "medium", "low"):
+            self.sev_filter.addItem(tr.t(f"sev.{s_key}"), s_key)
+        idx_s = self.sev_filter.findData(prev_sev)
+        self.sev_filter.setCurrentIndex(max(0, idx_s))
+        self.sev_filter.blockSignals(False)
+
+        prev_log = self.log_filter.currentData()
+        self.log_filter.blockSignals(True)
+        self.log_filter.clear()
+        self.log_filter.addItem(tr.t("filter.all_logs"), "all")
+        self.log_filter.addItem("System", "System")
+        self.log_filter.addItem("Application", "Application")
+        idx_l = self.log_filter.findData(prev_log)
+        self.log_filter.setCurrentIndex(max(0, idx_l))
+        self.log_filter.blockSignals(False)
+
+        noise_cnt = self._report.noise_event_count if self._report else 0
+        self.hide_noise_check.setText(tr.t("filter.hide_noise", count=noise_cnt))
+
+        self.events_table.setHorizontalHeaderLabels(
+            [
+                tr.t("col.severity"),
+                tr.t("col.count"),
+                tr.t("col.event_id"),
+                tr.t("col.provider"),
+                tr.t("col.log"),
+                tr.t("col.last_seen"),
+            ]
+        )
+
+        self.evt_corr_title.setText(tr.t("inspector.correlation_title"))
+        self.evt_drivers_hdr.setText(tr.t("inspector.drivers"))
+        self.evt_causes_hdr.setText(tr.t("inspector.causes"))
+        self.evt_fixes_hdr.setText(tr.t("inspector.fixes"))
+        self.evt_ai_hdr.setText(tr.t("ai.section_title"))
+        self.evt_ai_ask_btn.setText(tr.t("ai.ask_btn"))
+        self.evt_ai_cancel_btn.setText(tr.t("ai.cancel_btn"))
+        self.evt_ai_copy_btn.setText(tr.t("ai.copy_btn"))
+        self.evt_ai_out.setPlaceholderText(tr.t("inspector.ai_placeholder"))
+        self.evt_raw_hdr.setText(tr.t("inspector.raw"))
+        self.evt_raw_edit.setPlaceholderText(tr.t("inspector.raw_empty"))
+        self.evt_copy_anon_btn.setText(tr.t("inspector.copy_anon"))
+
+        self.dumps_hdr_lbl.setText(tr.t("dumps.header"))
+        self.inspect_dmp_btn.setText(tr.t("dumps.inspect_btn"))
+        self.dumps_table.setHorizontalHeaderLabels(
+            [
+                tr.t("col.file"),
+                tr.t("col.date"),
+                tr.t("col.bugcheck"),
+                tr.t("col.driver"),
+                tr.t("col.size"),
+            ]
+        )
+        self.dmp_corr_title.setText(tr.t("inspector.correlation_title"))
+        self.dmp_meta_hdr.setText(tr.t("inspector.metadata"))
+        self.dmp_fixes_hdr.setText(tr.t("inspector.fixes"))
+        self.dmp_mod_hdr.setText(tr.t("inspector.modules"))
+        self.dmp_ai_hdr.setText(tr.t("ai.section_title"))
+        self.dmp_ai_ask_btn.setText(tr.t("ai.ask_btn"))
+        self.dmp_ai_cancel_btn.setText(tr.t("ai.cancel_btn"))
+        self.dmp_ai_copy_btn.setText(tr.t("ai.copy_btn"))
+        self.dmp_ai_out.setPlaceholderText(tr.t("inspector.ai_placeholder"))
+
+        self._refresh_badges()
+        self._refresh_icons()
+        if self._report is not None:
+            self._render_report()
+            if self._demo_mode:
+                self.status_label.setText(tr.t("status.demo_active"))
+            elif not scanning:
+                self.status_label.setText(
+                    tr.t(
+                        "status.scan_done",
+                        events=len(self._report.raw_events),
+                        groups=len(self._report.findings),
+                        dumps=len(self._report.dump_findings),
+                        hotfixes=len(self._report.hotfixes),
+                    )
+                )
+        else:
+            self.evt_title_lbl.setText(tr.t("inspector.select_event"))
+            self.dmp_title_lbl.setText(tr.t("inspector.select_dump"))
+            self.status_label.setText(tr.t("status.ready"))
+
+    def _open_author_github(self) -> None:
+        QDesktopServices.openUrl(QUrl(APP_AUTHOR_URL))
+
+    def _refresh_badges(self) -> None:
+        p = get_palette(self._theme)
+        tr = self._tr
+
+        # Health badge (soft pill with high contrast border)
+        if self._report is None:
+            self.health_badge.setText(tr.t("health.none"))
+            fg = p["text_muted"]
+            bg = p["card_alt"]
+            bd = p["border"]
+        else:
+            status = self._report.health_status
+            self.health_badge.setText(tr.t(f"health.{status}"))
+            if status == "healthy":
+                fg = p["healthy"]
+                bg = p.get("healthy_soft", p["accent_soft"])
+                bd = p["healthy"]
+            elif status == "attention":
+                fg = p["warning"]
+                bg = p.get("medium_soft", p["accent_soft"])
+                bd = p["warning"]
+            else:
+                fg = p["critical"]
+                bg = p.get("critical_soft", p["accent_soft"])
+                bd = p["critical"]
+        self.health_badge.setStyleSheet(
+            f"background-color: {bg}; color: {fg}; border: 1px solid {bd}; "
+            f"border-radius: 11px; padding: 3px 10px; font-size: 11px; font-weight: 700;"
+        )
+
+        # AI badge (status bar + sidebar caption)
+        if self._ai_config.is_configured:
+            self.ai_badge.setText(tr.t("ai.badge_active", model=self._ai_config.model))
+            self.ai_badge.setStyleSheet(
+                f"background-color: {p['accent_soft']}; color: {p['accent']}; "
+                f"border-radius: 8px; padding: 2px 9px; font-size: 11px; font-weight: 700;"
+            )
+            self.sidebar_ai_model_lbl.setText(self._ai_config.model)
+            self.sidebar_ai_model_lbl.setStyleSheet(
+                f"color: {p['accent']}; font-family: Consolas, monospace; font-size: 11px; padding-left: 6px;"
+            )
+        else:
+            self.ai_badge.setText(tr.t("ai.badge_none"))
+            self.ai_badge.setStyleSheet(
+                f"background-color: {p['card_alt']}; color: {p['text_muted']}; "
+                f"border-radius: 8px; padding: 2px 9px; font-size: 11px; font-weight: 600;"
+            )
+            self.sidebar_ai_model_lbl.setText(tr.t("sidebar.ai_none"))
+            self.sidebar_ai_model_lbl.setStyleSheet(
+                f"color: {p['text_muted']}; font-size: 11px; padding-left: 6px;"
+            )
+
+        # Live badge
+        self.live_badge.setText(tr.t("status.live_badge"))
+        self.live_badge.setStyleSheet(
+            f"background-color: {p.get('healthy_soft', p['healthy'])}; color: {p['healthy']}; "
+            f"border: 1px solid {p['healthy']}; border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
+        )
+
+        # Demo badge
+        self.demo_badge.setText(tr.t("status.demo_badge"))
+        self.demo_badge.setStyleSheet(
+            f"background-color: {p.get('medium_soft', p['warning'])}; color: {p['warning']}; "
+            f"border: 1px solid {p['warning']}; border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
+        )
+        self.demo_badge.setVisible(self._demo_mode)
+
+    def _update_uac_banner_visibility(self) -> None:
+        show = (not is_admin()) and (not self._demo_mode) and (not self._uac_dismissed)
+        self.uac_banner.setVisible(show)
+
+    def _dismiss_uac_banner(self) -> None:
+        self._uac_dismissed = True
+        self._update_uac_banner_visibility()
+
+    def _on_relaunch_admin(self) -> None:
+        if relaunch_as_admin():
+            self.close()
+
+    # ------------------------------------------------------------------
+    # Scanning, Demo Mode & Live Watch
+    # ------------------------------------------------------------------
+    def _selected_days(self) -> int:
+        val = self.days_combo.currentData()
+        return int(val) if val else 7
+
+    def _on_days_changed(self) -> None:
+        if self._demo_mode:
+            self._load_demo_data()
+        elif self._report is not None:
+            self.start_scan()
+
+    def _on_toggle_demo(self, checked: bool) -> None:
+        self._demo_mode = checked
+        self._update_uac_banner_visibility()
+        self._refresh_icons()
+        if checked:
+            if self.live_btn.isChecked():
+                self.live_btn.setChecked(False)
+            self._load_demo_data()
+        else:
+            self._refresh_badges()
+            self.start_scan()
+
+    def _load_demo_data(self) -> None:
+        days = self._selected_days()
+        events, hotfixes, dump_result = generate_demo_dataset(days=days)
+        self._report = Analyzer().analyze(
+            events=events,
+            hotfixes=hotfixes,
+            dump_result=dump_result,
+            days=days,
+            is_demo=True,
+        )
+        self._refresh_badges()
+        self._refresh_icons()
+        self._render_report()
+        self.status_label.setText(self._tr.t("status.demo_active"))
+
+    def start_scan(self) -> None:
+        if self._demo_mode:
+            self._load_demo_data()
+            return
+        if self._scan_worker and self._scan_worker.isRunning():
+            return
+        days = self._selected_days()
+        self.scan_btn.setEnabled(False)
+        self.scan_btn.setText(self._tr.t("toolbar.scanning"))
+        self.progress_bar.setVisible(True)
+
+        self._scan_worker = FullScanWorker(days=days, parent=self)
+        self._scan_worker.progress.connect(lambda key: self.status_label.setText(self._tr.t(key)))
+        self._scan_worker.scan_finished.connect(self._on_scan_finished)
+        self._scan_worker.scan_failed.connect(self._on_scan_failed)
+        self._scan_worker.start()
+
+    def _on_scan_finished(self, report: AnalysisReport) -> None:
+        self._report = report
+        self.scan_btn.setEnabled(True)
+        self.scan_btn.setText(self._tr.t("toolbar.scan"))
+        self.progress_bar.setVisible(False)
+        self._refresh_badges()
+        self._refresh_icons()
+        self._render_report()
+        self.status_label.setText(
+            self._tr.t(
+                "status.scan_done",
+                events=len(report.raw_events),
+                groups=len(report.findings),
+                dumps=len(report.dump_findings),
+                hotfixes=len(report.hotfixes),
+            )
+        )
+        if self._live_worker and self._live_worker.isRunning():
+            self._live_worker.seed_seen(report.raw_events)
+
+    def _on_scan_failed(self, error: str) -> None:
+        self.scan_btn.setEnabled(True)
+        self.scan_btn.setText(self._tr.t("toolbar.scan"))
+        self.progress_bar.setVisible(False)
+        self.status_label.setText(self._tr.t("status.scan_failed", error=error))
+
+    def _on_toggle_live_watch(self, checked: bool) -> None:
+        if checked:
+            if self._demo_mode:
+                self.demo_btn.setChecked(False)
+            self._live_worker = LiveWatchWorker(interval_sec=5, parent=self)
+            if self._report:
+                self._live_worker.seed_seen(self._report.raw_events)
+            self._live_worker.new_events.connect(self._on_live_events)
+            self._live_worker.start()
+            self.live_btn.setText(self._tr.t("toolbar.live_watch_on"))
+            self.live_badge.setVisible(True)
+            self.status_label.setText(self._tr.t("status.live_on"))
+        else:
+            self._stop_live_worker()
+            self.live_btn.setText(self._tr.t("toolbar.live_watch"))
+            self.live_badge.setVisible(False)
+            self.status_label.setText(self._tr.t("status.live_off"))
+        self._refresh_icons()
+
+    def _stop_live_worker(self) -> None:
+        if self._live_worker and self._live_worker.isRunning():
+            self._live_worker.stop()
+            self._live_worker.wait(2500)
+        self._live_worker = None
+
+    def _on_live_events(self, incoming: list[EventRecord]) -> None:
+        if not incoming or self._report is None:
+            return
+        combined = incoming + self._report.raw_events
+        self._report = Analyzer().analyze(
+            events=combined,
+            hotfixes=self._report.hotfixes,
+            dump_result=self._report.dump_result,
+            days=self._report.days,
+            is_demo=False,
+        )
+        self._refresh_badges()
+        self._refresh_icons()
+        self._render_report()
+        self.status_label.setText(self._tr.t("status.live_new", count=len(incoming)))
+
+    # ------------------------------------------------------------------
+    # Rendering Views
+    # ------------------------------------------------------------------
+    def _sev_color(self, severity: str, is_noise: bool = False) -> QColor:
+        p = get_palette(self._theme)
+        if is_noise:
+            return QColor(p["noise"])
+        return QColor(p.get(severity, p["low"]))
+
+    def _sev_tint(self, severity: str, is_noise: bool = False) -> QColor:
+        c = self._sev_color(severity, is_noise)
+        c.setAlpha(28 if self._theme == "dark" else 22)
+        return c
+
+    def _make_sev_item(self, label: str, severity: str, is_noise: bool = False) -> QTableWidgetItem:
+        item = QTableWidgetItem(label)
+        item.setForeground(self._sev_color(severity, is_noise))
+        item.setBackground(self._sev_tint(severity, is_noise))
+        item.setFont(self._bold_font)
+        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        return item
+
+    def _render_report(self) -> None:
+        rep = self._report
+        if rep is None:
+            return
+        tr = self._tr
+        p = get_palette(self._theme)
+
+        self._update_nav_labels()
+
+        # KPI Cards
+        hc = (
+            p["healthy"]
+            if rep.health_status == "healthy"
+            else (p["warning"] if rep.health_status == "attention" else p["critical"])
+        )
+        self.kpi_health_val.setText(f"{rep.health_score}/100")
+        self.kpi_health_val.setStyleSheet(f"color: {hc}; font-size: 26px; font-weight: 700;")
+        self.kpi_health_sub.setText(tr.t(f"kpi.health_sub_{rep.health_status}"))
+
+        self.kpi_crit_val.setText(f"{rep.critical_event_count} / {len(rep.dump_findings)}")
+        self.kpi_crit_sub.setText(
+            tr.t("kpi.critical_sub", bsods=len(rep.dump_findings), critical=rep.critical_event_count)
+        )
+
+        self.kpi_act_val.setText(str(len(rep.actionable_findings)))
+        self.kpi_act_sub.setText(tr.t("kpi.actionable_sub", noise=rep.noise_event_count))
+
+        self.kpi_upd_val.setText(f"{len(rep.hotfixes)} ({rep.correlated_count})")
+        self.kpi_upd_sub.setText(tr.t("kpi.updates_sub", correlated=rep.correlated_count))
+
+        # Refresh KPI icon badge color for updated health state
+        self._refresh_icons()
+
+        # Noise checkbox count
+        self.hide_noise_check.setText(tr.t("filter.hide_noise", count=rep.noise_event_count))
+
+        # Chart
+        trends = compute_daily_trends(
+            rep.raw_events,
+            days=rep.days,
+            hide_noise=self.hide_noise_check.isChecked(),
+            noise_keys=rep.noise_keys,
+        )
+        self.chart.set_data(trends)
+
+        link_icon = make_icon("link", p["warning"], 15)
+
+        # Top Actionable Issues Table
+        top = rep.actionable_findings[:12]
+        self.top_issues_table.setRowCount(len(top))
+        for row, f in enumerate(top):
+            sev_item = self._make_sev_item(tr.t(f"sev.{f.severity}").upper(), f.severity)
+            cnt_item = QTableWidgetItem(str(f.group.count))
+            cnt_item.setFont(self._mono_font)
+            cnt_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            id_item = QTableWidgetItem(str(f.group.event_id))
+            id_item.setFont(self._mono_font)
+            id_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            title = str(tr.pick(f.kb_entry["title"])) if f.kb_entry else f.group.provider
+            title_item = QTableWidgetItem(title)
+            title_item.setData(Qt.ItemDataRole.UserRole, f.finding_id)
+            if f.correlations:
+                title_item.setIcon(link_icon)
+                title_item.setToolTip(tr.t("inspector.kb_tag"))
+            ts_item = QTableWidgetItem(f.group.last_seen.strftime("%Y-%m-%d %H:%M"))
+            ts_item.setForeground(QColor(p["text_muted"]))
+
+            self.top_issues_table.setItem(row, 0, sev_item)
+            self.top_issues_table.setItem(row, 1, cnt_item)
+            self.top_issues_table.setItem(row, 2, id_item)
+            self.top_issues_table.setItem(row, 3, title_item)
+            self.top_issues_table.setItem(row, 4, ts_item)
+        self.top_issues_table.resizeColumnsToContents()
+        self.top_issues_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+
+        # Recent Windows Updates Table
+        self.updates_table.setRowCount(len(rep.hotfixes))
+        for row, hf in enumerate(rep.hotfixes):
+            kb_item = QTableWidgetItem(hf.hotfix_id)
+            kb_item.setFont(self._mono_font)
+            kb_item.setForeground(QColor(p["accent"]))
+            desc_item = QTableWidgetItem(hf.description)
+            dt_str = hf.installed_on.strftime("%Y-%m-%d") if hf.installed_on else "N/A"
+            dt_item = QTableWidgetItem(dt_str)
+            dt_item.setForeground(QColor(p["text_muted"]))
+            self.updates_table.setItem(row, 0, kb_item)
+            self.updates_table.setItem(row, 1, desc_item)
+            self.updates_table.setItem(row, 2, dt_item)
+        self.updates_table.resizeColumnsToContents()
+        self.updates_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+
+        # Events & Dumps Views
+        self._apply_event_filters()
+        self._render_dumps_table()
+
+    def _on_top_issue_clicked(self, row: int, _col: int) -> None:
+        item = self.top_issues_table.item(row, 3)
+        if not item:
+            return
+        fid = item.data(Qt.ItemDataRole.UserRole)
+        self.switch_view(1)
+        for r, f in enumerate(self._filtered_findings):
+            if f.finding_id == fid:
+                self.events_table.selectRow(r)
+                return
+
+    def _apply_event_filters(self) -> None:
+        rep = self._report
+        if rep is None:
+            return
+        p = get_palette(self._theme)
+        tr = self._tr
+        query = self.search_edit.text().strip().lower()
+        sev = self.sev_filter.currentData() or "all"
+        log_name = self.log_filter.currentData() or "all"
+        hide_noise = self.hide_noise_check.isChecked()
+
+        # Keep trend chart synced with noise filter
+        self.chart.set_data(
+            compute_daily_trends(rep.raw_events, days=rep.days, hide_noise=hide_noise, noise_keys=rep.noise_keys)
+        )
+
+        filtered: list[DiagnosticFinding] = []
+        for f in rep.findings:
+            if hide_noise and f.is_noise:
+                continue
+            if sev != "all" and f.severity != sev:
+                continue
+            if log_name != "all" and f.group.log_name != log_name:
+                continue
+            if query:
+                haystack = " ".join(
+                    [
+                        f.group.provider,
+                        str(f.group.event_id),
+                        f.group.sample_message,
+                        " ".join(f.detected_drivers),
+                        str(tr.pick(f.kb_entry["title"])) if f.kb_entry else "",
+                    ]
+                ).lower()
+                if query not in haystack:
+                    continue
+            filtered.append(f)
+
+        prev_id = self._selected_finding.finding_id if self._selected_finding else None
+        self._filtered_findings = filtered
+        link_icon = make_icon("link", p["warning"], 15)
+
+        self.events_table.blockSignals(True)
+        self.events_table.setRowCount(len(filtered))
+        restore_row = -1
+        for row, f in enumerate(filtered):
+            label = tr.t("sev.noise" if f.is_noise else f"sev.{f.severity}").upper()
+            sev_item = self._make_sev_item(label, f.severity, f.is_noise)
+            cnt_item = QTableWidgetItem(str(f.group.count))
+            cnt_item.setFont(self._mono_font)
+            cnt_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            id_item = QTableWidgetItem(str(f.group.event_id))
+            id_item.setFont(self._mono_font)
+            id_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            prov_item = QTableWidgetItem(f.group.provider)
+            if f.correlations:
+                prov_item.setIcon(link_icon)
+                prov_item.setToolTip(tr.t("inspector.kb_tag"))
+            log_item = QTableWidgetItem(f.group.log_name)
+            log_item.setForeground(QColor(p["text_muted"]))
+            ts_item = QTableWidgetItem(f.group.last_seen.strftime("%Y-%m-%d %H:%M"))
+            ts_item.setForeground(QColor(p["text_muted"]))
+
+            self.events_table.setItem(row, 0, sev_item)
+            self.events_table.setItem(row, 1, cnt_item)
+            self.events_table.setItem(row, 2, id_item)
+            self.events_table.setItem(row, 3, prov_item)
+            self.events_table.setItem(row, 4, log_item)
+            self.events_table.setItem(row, 5, ts_item)
+            if prev_id and f.finding_id == prev_id:
+                restore_row = row
+        self.events_table.resizeColumnsToContents()
+        self.events_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.events_table.blockSignals(False)
+
+        if restore_row >= 0:
+            self.events_table.selectRow(restore_row)
+            self._show_event_detail(filtered[restore_row])
+        elif filtered:
+            self.events_table.selectRow(0)
+            self._show_event_detail(filtered[0])
+        else:
+            self._selected_finding = None
+            self.evt_badge_lbl.setVisible(False)
+            self.evt_match_lbl.setVisible(False)
+            self.evt_title_lbl.setText(tr.t("overview.no_issues"))
+            self.evt_summary_lbl.setText("")
+            self.evt_meta_lbl.setText("")
+            self.evt_corr_box.setVisible(False)
+            self.evt_drivers_lbl.setText(f"<span style='color:{p['text_muted']};'>—</span>")
+            self.evt_causes_lbl.setText("—")
+            self.evt_fixes_lbl.setText("—")
+            self.evt_raw_edit.setPlainText("")
+
+    def _on_event_selected(self) -> None:
+        rows = self.events_table.selectionModel().selectedRows()
+        if not rows:
+            return
+        idx = rows[0].row()
+        if 0 <= idx < len(self._filtered_findings):
+            self._show_event_detail(self._filtered_findings[idx])
+
+    def _format_meta_pills(self, items: list[tuple[str, str]]) -> str:
+        p = get_palette(self._theme)
+        chips: list[str] = []
+        for k, v in items:
+            chips.append(
+                f"<span style='background:{p['input_bg']}; border:1px solid {p['border']}; "
+                f"border-radius:5px; padding:1px 6px; color:{p['text_muted']}; font-size:11px;'>"
+                f"{html.escape(k)}: <b style='color:{p['text']};'>{html.escape(v)}</b></span>"
+            )
+        return " ".join(chips)
+
+    def _format_driver_chips(self, drivers: list[str]) -> str:
+        p = get_palette(self._theme)
+        if not drivers:
+            return f"<span style='color:{p['text_muted']};'>{html.escape(self._tr.t('inspector.no_drivers'))}</span>"
+        chips = [
+            f"<span style='background:{p['input_bg']}; border:1px solid {p['border']}; "
+            f"border-radius:6px; padding:1px 7px; font-family:Consolas, monospace; "
+            f"font-size:12px; color:{p['accent']};'>{html.escape(d)}</span>"
+            for d in drivers
+        ]
+        return " ".join(chips)
+
+    def _show_event_detail(self, f: DiagnosticFinding) -> None:
+        self._selected_finding = f
+        tr = self._tr
+        p = get_palette(self._theme)
+        col = self._sev_color(f.severity, f.is_noise).name()
+        sev_txt = tr.t("sev.noise" if f.is_noise else f"sev.{f.severity}").upper()
+
+        self.evt_badge_lbl.setVisible(True)
+        self.evt_badge_lbl.setText(sev_txt)
+        soft_map = {
+            "critical": p.get("critical_soft", p["accent_soft"]),
+            "high": p.get("high_soft", p["accent_soft"]),
+            "medium": p.get("medium_soft", p["accent_soft"]),
+            "low": p.get("low_soft", p["accent_soft"]),
+        }
+        soft_bg = p["card_alt"] if f.is_noise else soft_map.get(f.severity, p["accent_soft"])
+        self.evt_badge_lbl.setStyleSheet(
+            f"background-color: {soft_bg}; color: {col}; border: 1px solid {col}; "
+            f"border-radius: 10px; padding: 3px 10px; font-size: 11px; font-weight: 700;"
+        )
+
+        self.evt_match_lbl.setVisible(True)
+        if f.kb_entry:
+            self.evt_match_lbl.setText(tr.t("inspector.kb_matched"))
+            self.evt_match_lbl.setStyleSheet(
+                f"background-color: {p.get('primary_soft', p['accent_soft'])}; "
+                f"color: {p.get('primary', p['accent'])}; border-radius: 10px; "
+                f"padding: 3px 10px; font-size: 11px; font-weight: 600;"
+            )
+            self.evt_title_lbl.setText(str(tr.pick(f.kb_entry.get("title", ""))))
+            self.evt_summary_lbl.setText(str(tr.pick(f.kb_entry.get("summary", ""))))
+            causes = tr.pick(f.kb_entry.get("causes", []))
+            fixes = tr.pick(f.kb_entry.get("fixes", []))
+            self.evt_causes_lbl.setText("\n".join(f"•  {c}" for c in causes) if causes else "—")
+            self.evt_fixes_lbl.setText("\n".join(f"{i}.  {x}" for i, x in enumerate(fixes, 1)) if fixes else "—")
+        else:
+            self.evt_match_lbl.setText(tr.t("inspector.unmatched"))
+            self.evt_match_lbl.setStyleSheet(
+                f"background-color: {p['card_alt']}; color: {p['text_muted']}; "
+                f"border-radius: 10px; padding: 3px 10px; font-size: 11px; font-weight: 600;"
+            )
+            self.evt_title_lbl.setText(f"{f.group.provider} (Event {f.group.event_id})")
+            self.evt_summary_lbl.setText(tr.t("inspector.unmatched_summary"))
+            self.evt_causes_lbl.setText("—")
+            self.evt_fixes_lbl.setText("—")
+
+        self.evt_meta_lbl.setText(
+            self._format_meta_pills(
+                [
+                    (tr.t("col.provider"), f.group.provider),
+                    (tr.t("col.event_id"), str(f.group.event_id)),
+                    (tr.t("col.log"), f.group.log_name),
+                    (tr.t("inspector.occurrences"), str(f.group.count)),
+                    (tr.t("inspector.first_seen"), f.group.first_seen.strftime("%Y-%m-%d %H:%M")),
+                    (tr.t("inspector.last_seen"), f.group.last_seen.strftime("%Y-%m-%d %H:%M")),
+                ]
+            )
+        )
+
+        if f.correlations:
+            lines = [
+                tr.t(
+                    "inspector.correlation_body",
+                    hours=c.hours_after,
+                    kb=c.hotfix.hotfix_id,
+                    desc=c.hotfix.description,
+                )
+                for c in f.correlations
+            ]
+            self.evt_corr_body.setText("\n".join(lines))
+            self.evt_corr_box.setVisible(True)
+        else:
+            self.evt_corr_box.setVisible(False)
+
+        self.evt_drivers_lbl.setText(self._format_driver_chips(f.detected_drivers))
+        self.evt_raw_edit.setPlainText(f.group.sample_message or "")
+
+        if self._ai_target_id != f.finding_id:
+            self.evt_ai_out.setPlainText(self._ai_notes.get(f.finding_id, ""))
+
+    def _render_dumps_table(self) -> None:
+        rep = self._report
+        if rep is None:
+            return
+        p = get_palette(self._theme)
+        self.access_banner.setVisible(rep.dump_result.access_denied and not rep.is_demo)
+        dumps = rep.dump_findings
+        prev_id = self._selected_dump.finding_id if self._selected_dump else None
+
+        self.dumps_table.blockSignals(True)
+        self.dumps_table.setRowCount(len(dumps))
+        restore_row = -1
+        for row, df in enumerate(dumps):
+            d = df.dump
+            file_item = QTableWidgetItem(d.filename)
+            file_item.setFont(self._mono_font)
+            dt_item = QTableWidgetItem(d.timestamp.strftime("%Y-%m-%d %H:%M"))
+            dt_item.setForeground(QColor(p["text_muted"]))
+            code_txt = f"{d.bugcheck_code} {d.bugcheck_name}".strip()
+            code_item = QTableWidgetItem(code_txt or "Unknown")
+            code_item.setForeground(QColor(p["critical"]))
+            code_item.setFont(self._bold_font)
+            drv_item = QTableWidgetItem(d.suspected_driver or "—")
+            drv_item.setFont(self._mono_font)
+            drv_item.setForeground(QColor(p["accent"] if d.suspected_driver else p["text_muted"]))
+            sz_item = QTableWidgetItem(format_bytes(d.size_bytes))
+            sz_item.setForeground(QColor(p["text_muted"]))
+            sz_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+            self.dumps_table.setItem(row, 0, file_item)
+            self.dumps_table.setItem(row, 1, dt_item)
+            self.dumps_table.setItem(row, 2, code_item)
+            self.dumps_table.setItem(row, 3, drv_item)
+            self.dumps_table.setItem(row, 4, sz_item)
+            if prev_id and df.finding_id == prev_id:
+                restore_row = row
+        self.dumps_table.resizeColumnsToContents()
+        self.dumps_table.setColumnWidth(0, min(max(self.dumps_table.columnWidth(0), 148), 166))
+        self.dumps_table.setColumnWidth(1, min(max(self.dumps_table.columnWidth(1), 118), 128))
+        self.dumps_table.setColumnWidth(3, max(self.dumps_table.columnWidth(3), 112))
+        self.dumps_table.setColumnWidth(4, min(max(self.dumps_table.columnWidth(4), 60), 72))
+        self.dumps_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.dumps_table.blockSignals(False)
+
+        if restore_row >= 0:
+            self.dumps_table.selectRow(restore_row)
+            self._show_dump_detail(dumps[restore_row])
+        elif dumps:
+            self.dumps_table.selectRow(0)
+            self._show_dump_detail(dumps[0])
+        else:
+            self._selected_dump = None
+            self.dmp_badge_lbl.setVisible(False)
+            self.dmp_title_lbl.setText(self._tr.t("dumps.empty"))
+            self.dmp_summary_lbl.setText("")
+            self.dmp_corr_box.setVisible(False)
+            self.dmp_meta_table.setRowCount(0)
+            self.dmp_fixes_lbl.setText("—")
+            self.dmp_mod_edit.setPlainText("")
+
+    def _on_dump_selected(self) -> None:
+        if self._report is None:
+            return
+        rows = self.dumps_table.selectionModel().selectedRows()
+        if not rows:
+            return
+        idx = rows[0].row()
+        if 0 <= idx < len(self._report.dump_findings):
+            self._show_dump_detail(self._report.dump_findings[idx])
+
+    def _show_dump_detail(self, df: DumpFinding) -> None:
+        self._selected_dump = df
+        tr = self._tr
+        p = get_palette(self._theme)
+        d = df.dump
+
+        self.dmp_badge_lbl.setVisible(True)
+        self.dmp_badge_lbl.setText(f"{d.bugcheck_code or 'DUMP'} • {d.dump_format}")
+        self.dmp_badge_lbl.setStyleSheet(
+            f"background-color: {p.get('critical_soft', p['accent_soft'])}; color: {p['critical']}; "
+            f"border: 1px solid {p['critical']}; border-radius: 10px; padding: 3px 10px; "
+            f"font-size: 11px; font-weight: 700;"
+        )
+
+        if df.kb_entry:
+            self.dmp_title_lbl.setText(str(tr.pick(df.kb_entry.get("title", ""))))
+            self.dmp_summary_lbl.setText(str(tr.pick(df.kb_entry.get("summary", ""))))
+            fixes = tr.pick(df.kb_entry.get("fixes", []))
+            self.dmp_fixes_lbl.setText("\n".join(f"{i}.  {x}" for i, x in enumerate(fixes, 1)) if fixes else "—")
+        else:
+            self.dmp_title_lbl.setText(f"{d.bugcheck_code or 'DUMP'} — {d.bugcheck_name or d.filename}")
+            self.dmp_summary_lbl.setText(d.parse_error or tr.t("inspector.unmatched_summary"))
+            self.dmp_fixes_lbl.setText("—")
+
+        if df.correlations:
+            lines = [
+                tr.t(
+                    "inspector.correlation_body",
+                    hours=c.hours_after,
+                    kb=c.hotfix.hotfix_id,
+                    desc=c.hotfix.description,
+                )
+                for c in df.correlations
+            ]
+            self.dmp_corr_body.setText("\n".join(lines))
+            self.dmp_corr_box.setVisible(True)
+        else:
+            self.dmp_corr_box.setVisible(False)
+
+        meta_rows = [
+            (tr.t("dumps.meta_type"), d.dump_format),
+            (tr.t("dumps.meta_arch"), d.architecture),
+            (tr.t("dumps.meta_os"), d.os_version),
+            (tr.t("dumps.meta_code"), f"{d.bugcheck_code} ({d.bugcheck_name})"),
+            (tr.t("dumps.meta_params"), ", ".join(d.parameters) or d.exception_address or "—"),
+            (tr.t("col.driver"), d.suspected_driver or "—"),
+            (tr.t("dumps.meta_size"), format_bytes(d.size_bytes)),
+            (tr.t("dumps.meta_path"), d.path),
+        ]
+        self.dmp_meta_table.setRowCount(len(meta_rows))
+        for r, (k, v) in enumerate(meta_rows):
+            key_item = QTableWidgetItem(k)
+            key_item.setForeground(QColor(p["text_muted"]))
+            val_item = QTableWidgetItem(v)
+            if r in (3, 4, 5, 7):
+                val_item.setFont(self._mono_font)
+            self.dmp_meta_table.setItem(r, 0, key_item)
+            self.dmp_meta_table.setItem(r, 1, val_item)
+        self.dmp_meta_table.resizeColumnsToContents()
+        self.dmp_meta_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+
+        self.dmp_mod_edit.setPlainText(", ".join(d.modules) if d.modules else tr.t("dumps.no_drivers"))
+        if self._ai_target_id != df.finding_id:
+            self.dmp_ai_out.setPlainText(self._ai_notes.get(df.finding_id, ""))
+
+    def _open_manual_dump(self) -> None:
+        path_str, _ = QFileDialog.getOpenFileName(
+            self,
+            self._tr.t("dumps.dialog_title"),
+            "",
+            self._tr.t("dumps.dialog_filter"),
+        )
+        if not path_str:
+            return
+        try:
+            info = parse_minidump(Path(path_str))
+        except Exception as exc:
+            QMessageBox.warning(self, APP_NAME, self._tr.t("dumps.parse_error", error=str(exc)))
+            return
+
+        if self._report is None:
+            empty_result = DumpScanResult(dumps=[info])
+            self._report = Analyzer().analyze(
+                events=[],
+                hotfixes=[],
+                dump_result=empty_result,
+                days=self._selected_days(),
+                is_demo=False,
+            )
+        else:
+            analyzer = Analyzer()
+            kb_match = analyzer.kb.match_bugcheck(info.bugcheck_code, info.bugcheck_name)
+            corrs = correlate_hotfixes(info.timestamp, self._report.hotfixes, window_hours=72)
+            self._report.dump_result.dumps.insert(0, info)
+            self._report.dump_findings.insert(0, DumpFinding(dump=info, kb_entry=kb_match, correlations=corrs))
+
+        self._render_report()
+        self.dumps_table.selectRow(0)
+
+    # ------------------------------------------------------------------
+    # Local AI Integration
+    # ------------------------------------------------------------------
+    def _open_ai_settings(self) -> None:
+        dlg = AISettingsDialog(self._ai_config, self._tr, self)
+        if dlg.exec() == AISettingsDialog.DialogCode.Accepted:
+            self._ai_config = dlg.get_config()
+            self._refresh_badges()
+            self._refresh_icons()
+
+    def _start_ai_request(
+        self,
+        finding_id: str,
+        sys_prompt: str,
+        user_prompt: str,
+        output_widget: QTextEdit,
+        ask_btn: QPushButton,
+        cancel_btn: QPushButton,
+    ) -> None:
+        if not self._ai_config.is_configured:
+            output_widget.setPlainText(self._tr.t("ai.not_configured"))
+            self._open_ai_settings()
+            return
+        self._cancel_ai()
+
+        self._ai_target_id = finding_id
+        self._ai_target_widget = output_widget
+        self._ai_stream_buf = []
+        output_widget.setPlainText(self._tr.t("ai.thinking"))
+        ask_btn.setEnabled(False)
+        cancel_btn.setVisible(True)
+
+        self._ai_worker = LocalAIWorker(self._ai_config, sys_prompt, user_prompt, self)
+        self._ai_worker.chunk_received.connect(self._on_ai_chunk)
+        self._ai_worker.finished_text.connect(lambda full: self._on_ai_finished(full, ask_btn, cancel_btn))
+        self._ai_worker.failed.connect(lambda err: self._on_ai_failed(err, ask_btn, cancel_btn))
+        self._ai_worker.start()
+
+    def _ask_ai_for_event(self) -> None:
+        if not self._selected_finding:
+            return
+        sys_info = get_system_info(anonymize=self._ai_config.anonymize)
+        sp, up = build_event_prompt(
+            self._selected_finding,
+            sys_info,
+            self._tr.language,
+            anonymize=self._ai_config.anonymize,
+        )
+        self._start_ai_request(
+            self._selected_finding.finding_id,
+            sp,
+            up,
+            self.evt_ai_out,
+            self.evt_ai_ask_btn,
+            self.evt_ai_cancel_btn,
+        )
+
+    def _ask_ai_for_dump(self) -> None:
+        if not self._selected_dump:
+            return
+        sys_info = get_system_info(anonymize=self._ai_config.anonymize)
+        sp, up = build_dump_prompt(
+            self._selected_dump,
+            sys_info,
+            self._tr.language,
+            anonymize=self._ai_config.anonymize,
+        )
+        self._start_ai_request(
+            self._selected_dump.finding_id,
+            sp,
+            up,
+            self.dmp_ai_out,
+            self.dmp_ai_ask_btn,
+            self.dmp_ai_cancel_btn,
+        )
+
+    def _on_ai_chunk(self, chunk: str) -> None:
+        if self._ai_target_widget is None:
+            return
+        if not self._ai_stream_buf:
+            self._ai_target_widget.clear()
+        self._ai_stream_buf.append(chunk)
+        self._ai_target_widget.setPlainText("".join(self._ai_stream_buf))
+        sb = self._ai_target_widget.verticalScrollBar()
+        sb.setValue(sb.maximum())
+
+    def _on_ai_finished(self, full_text: str, ask_btn: QPushButton, cancel_btn: QPushButton) -> None:
+        ask_btn.setEnabled(True)
+        cancel_btn.setVisible(False)
+        if self._ai_target_id and full_text.strip():
+            self._ai_notes[self._ai_target_id] = full_text.strip()
+        self._ai_worker = None
+
+    def _on_ai_failed(self, error: str, ask_btn: QPushButton, cancel_btn: QPushButton) -> None:
+        ask_btn.setEnabled(True)
+        cancel_btn.setVisible(False)
+        if self._ai_target_widget is not None:
+            self._ai_target_widget.setPlainText(f"{self._tr.t('ai.error_prefix')} {error}")
+        self._ai_worker = None
+
+    def _cancel_ai(self) -> None:
+        if self._ai_worker and self._ai_worker.isRunning():
+            self._ai_worker.cancel()
+            self._ai_worker.wait(2000)
+            if self._ai_target_widget is not None and not self._ai_stream_buf:
+                self._ai_target_widget.setPlainText(self._tr.t("ai.cancelled"))
+        self.evt_ai_ask_btn.setEnabled(True)
+        self.evt_ai_cancel_btn.setVisible(False)
+        self.dmp_ai_ask_btn.setEnabled(True)
+        self.dmp_ai_cancel_btn.setVisible(False)
+        self._ai_worker = None
+
+    # ------------------------------------------------------------------
+    # Clipboard & Report Export
+    # ------------------------------------------------------------------
+    def _copy_text(self, text: str) -> None:
+        if text:
+            QGuiApplication.clipboard().setText(text)
+            self.status_label.setText(self._tr.t("inspector.copied"))
+
+    def _copy_event_anonymized(self) -> None:
+        if not self._selected_finding:
+            return
+        f = self._selected_finding
+        payload = (
+            f"Provider: {f.group.provider}\n"
+            f"Event ID: {f.group.event_id}\n"
+            f"Log: {f.group.log_name}\n"
+            f"Count: {f.group.count}\n"
+            f"Message:\n{anonymize_text(f.group.sample_message)}"
+        )
+        self._copy_text(payload)
+
+    def _export_report(self, fmt: str) -> None:
+        if self._report is None:
+            QMessageBox.information(self, APP_NAME, self._tr.t("export.no_data"))
+            return
+        ext = "html" if fmt == "html" else "md"
+        title_key = "export.save_html_title" if fmt == "html" else "export.save_md_title"
+        default_name = f"WhyCrash_Report_{self._report.generated_at.strftime('%Y%m%d_%H%M')}.{ext}"
+        file_filter = "HTML (*.html)" if fmt == "html" else "Markdown (*.md)"
+        out_path, _ = QFileDialog.getSaveFileName(self, self._tr.t(title_key), default_name, file_filter)
+        if not out_path:
+            return
+        try:
+            hide_noise = self.hide_noise_check.isChecked()
+            if fmt == "html":
+                content = generate_html_report(
+                    self._report,
+                    self._tr,
+                    anonymize=self._export_anonymize,
+                    hide_noise=hide_noise,
+                    ai_notes=self._ai_notes,
+                )
+            else:
+                content = generate_markdown_report(
+                    self._report,
+                    self._tr,
+                    anonymize=self._export_anonymize,
+                    hide_noise=hide_noise,
+                    ai_notes=self._ai_notes,
+                )
+            Path(out_path).write_text(content, encoding="utf-8")
+            self.status_label.setText(self._tr.t("export.done", path=out_path))
+        except Exception as exc:
+            QMessageBox.warning(self, APP_NAME, self._tr.t("export.failed", error=str(exc)))
+
+    # ------------------------------------------------------------------
+    # Clean Shutdown
+    # ------------------------------------------------------------------
+    def closeEvent(self, event) -> None:  # noqa: N802
+        self._stop_live_worker()
+        self._cancel_ai()
+        if self._scan_worker and self._scan_worker.isRunning():
+            self._scan_worker.wait(2500)
+        super().closeEvent(event)
