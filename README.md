@@ -12,26 +12,49 @@
 [![License: MIT](https://img.shields.io/badge/Lisans-MIT-6366f1?style=flat-square)](./LICENSE)
 [![Developer](https://img.shields.io/badge/Geli%C5%9Ftirici-f0rlinux-181717?style=flat-square&logo=github)](https://github.com/f0rlinux-git)
 
-**[Türkçe](#-türkçe)** · **[English](#-english)** · **[İndir / Releases](https://github.com/f0rlinux-git/WhyCrash/releases)**
+**[Türkçe](#turkce)** · **[English](#english)** · **[Ekran Görüntüleri / Screenshots](#screenshots)** · **[İndir / Releases](https://github.com/f0rlinux-git/WhyCrash/releases)**
 
 </div>
 
-<p align="center">
-  <img src="docs/screenshots/overview-dark.png" alt="WhyCrash Dark Mode Overview" width="49%">
-  <img src="docs/screenshots/overview-light.png" alt="WhyCrash Light Mode Overview" width="49%">
-</p>
+<a id="screenshots"></a>
+<h2 align="center">Ekran Görüntüleri · Screenshots</h2>
+
+<table>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <strong>Genel Bakış (Koyu Tema) · Overview (Dark Theme)</strong><br><br>
+      <img src="docs/screenshots/overview-dark.png" alt="WhyCrash Genel Bakış - Koyu Tema" width="100%"><br>
+      <sub><b>TR:</b> Sistem sağlık puanı, kritik olay/BSOD sayaçları, günlük trend grafiği, öne çıkan sorunlar ve son Windows güncellemeleri.<br><b>EN:</b> System health score, critical &amp; BSOD counters, daily trend chart, top issues, and recent Windows updates.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>Genel Bakış (Açık Tema) · Overview (Light Theme)</strong><br><br>
+      <img src="docs/screenshots/overview-light.png" alt="WhyCrash Genel Bakış - Açık Tema" width="100%"><br>
+      <sub><b>TR:</b> Sol alt menüden tek tıkla geçilebilen yüksek kontrastlı açık tema, Canlı İzleme ve anlık TR/EN dil geçişi.<br><b>EN:</b> High-contrast light theme toggled from the sidebar, alongside Live Watch and instant EN/TR switching.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <strong>Olaylar ve Tanı Paneli · Events &amp; Diagnostic Inspector</strong><br><br>
+      <img src="docs/screenshots/events-dark.png" alt="WhyCrash Olaylar ve Tanı Paneli" width="100%"><br>
+      <sub><b>TR:</b> Gruplanmış Sistem/Uygulama olayları, gürültü gizleme filtresi, yerleşik bilgi bankası çözümleri, ham log ve yerel YZ yorumu.<br><b>EN:</b> Grouped System &amp; Application events, noise filter, built-in KB steps, raw details, and offline Local AI output.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>BSOD ve Minidump Analizi · BSOD &amp; Minidump Parser</strong><br><br>
+      <img src="docs/screenshots/bsod-minidumps.png" alt="WhyCrash BSOD ve Minidump Analizi" width="100%"><br>
+      <sub><b>TR:</b> <code>MDMP</code> ve çekirdek minidump dosyalarından okunan durdurma kodu, şüpheli sürücü/modül, OS yapısı, yüklü modüller ve YZ analizi.<br><b>EN:</b> Stop code, suspected driver/module, OS build, loaded modules, and Local AI triage parsed directly from <code>.dmp</code> files.</sub>
+    </td>
+  </tr>
+</table>
 
 <p align="center">
-  <img src="docs/screenshots/events-dark.png" alt="WhyCrash Events & Local AI Inspector" width="49%">
-  <img src="docs/screenshots/bsod-minidumps.png" alt="WhyCrash BSOD & Minidump Parser" width="49%">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/local-ai-settings.png" alt="WhyCrash Local AI Settings" width="520">
+  <strong>Yerel YZ Ayarları · Local AI Settings</strong><br><br>
+  <img src="docs/screenshots/local-ai-settings.png" alt="WhyCrash Yerel YZ Ayarları" width="520"><br>
+  <sub><b>TR:</b> Ollama veya LM Studio bağlantısı, tek tıkla model yükleme, önerilen hafif model çipleri ve veri anonimleştirme ayarı.<br><b>EN:</b> Ollama or LM Studio setup, one-click model discovery, recommended lightweight model chips, and prompt anonymization.</sub>
 </p>
 
 ---
 
+<a id="turkce"></a>
 ## 🇹🇷 Türkçe
 
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'ye girip `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi onlarca karmaşık kayıt arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
@@ -72,6 +95,8 @@ Kurulum bitince çalıştığını kontrol etmek için:
 ```powershell
 ollama --version
 ```
+
+> Kurulumdan hemen sonra `ollama` komutu tanınmazsa PowerShell penceresini kapatıp yeniden açman yeterli (`PATH` yenilenir).
 
 #### 2. Önerdiğim hafif ve analizde başarılı modeller
 
@@ -185,6 +210,7 @@ WhyCrash/
 
 ---
 
+<a id="english"></a>
 ## 🇬🇧 English
 
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (English and Turkish).
@@ -225,6 +251,8 @@ Verify it's installed:
 ```powershell
 ollama --version
 ```
+
+> If `ollama` isn't recognized right after running `winget install`, close and reopen PowerShell so `PATH` refreshes.
 
 #### 2. Recommended Lightweight Models
 
