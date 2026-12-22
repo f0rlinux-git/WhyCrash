@@ -387,6 +387,46 @@ def _draw_heart(p: QPainter, color: QColor) -> None:
     p.drawPath(path)
 
 
+def _draw_camera(p: QPainter, color: QColor) -> None:
+    """Minimal camera silhouette (Lucide camera)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    body = QPainterPath()
+    body.moveTo(4.0, 8.0)
+    body.lineTo(7.4, 8.0)
+    body.lineTo(9.0, 5.5)
+    body.lineTo(15.0, 5.5)
+    body.lineTo(16.6, 8.0)
+    body.lineTo(20.0, 8.0)
+    body.quadTo(21.5, 8.0, 21.5, 9.6)
+    body.lineTo(21.5, 18.0)
+    body.quadTo(21.5, 19.6, 19.9, 19.6)
+    body.lineTo(4.1, 19.6)
+    body.quadTo(2.5, 19.6, 2.5, 18.0)
+    body.lineTo(2.5, 9.6)
+    body.quadTo(2.5, 8.0, 4.0, 8.0)
+    body.closeSubpath()
+    p.drawPath(body)
+    p.drawEllipse(QPointF(12.0, 13.5), 3.3, 3.3)
+
+
+def _draw_cloud(p: QPainter, color: QColor) -> None:
+    """Soft cloud outline (Lucide cloud)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(6.5, 18.5)
+    path.lineTo(17.8, 18.5)
+    path.cubicTo(20.5, 18.5, 22.0, 16.7, 22.0, 14.4)
+    path.cubicTo(22.0, 12.2, 20.4, 10.6, 18.3, 10.4)
+    path.cubicTo(17.8, 7.2, 15.1, 5.0, 12.0, 5.0)
+    path.cubicTo(8.5, 5.0, 5.8, 7.7, 5.7, 11.1)
+    path.cubicTo(3.5, 11.5, 2.0, 13.1, 2.0, 15.0)
+    path.cubicTo(2.0, 17.0, 3.9, 18.5, 6.5, 18.5)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
 def _draw_fallback(p: QPainter, color: QColor) -> None:
     """Minimal circular indicator for unknown icon names."""
     p.setPen(_make_pen(color))
@@ -420,6 +460,8 @@ _ICON_DRAWERS: dict[str, Callable[[QPainter, QColor], None]] = {
     "chevron_down": _draw_chevron_down,
     "x": _draw_x,
     "heart": _draw_heart,
+    "camera": _draw_camera,
+    "cloud": _draw_cloud,
 }
 
 

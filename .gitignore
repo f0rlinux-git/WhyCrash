@@ -16,6 +16,7 @@ dist/
 
 # Logs & local data
 *.log
+GEMINI.md
 
 # IDE / OS
 .vscode/

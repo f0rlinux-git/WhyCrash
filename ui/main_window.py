@@ -6,7 +6,7 @@ import html
 from pathlib import Path
 
 from PyQt6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
-from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QGuiApplication, QIcon
+from PyQt6.QtGui import QAction, QColor, QDesktopServices, QDragEnterEvent, QDropEvent, QFont, QGuiApplication, QIcon
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -42,9 +42,18 @@ from core.analyzer import (
     compute_daily_trends,
     correlate_hotfixes,
 )
+from core.bsod_photo import SUPPORTED_IMAGE_SUFFIXES
 from core.demo_data import generate_demo_dataset
-from core.dump_scanner import DumpScanResult, parse_minidump
+from core.dump_scanner import (
+    WINDBG_DOWNLOAD_URL,
+    DumpScanResult,
+    WinDbgInstallWorker,
+    WinDbgWorker,
+    find_cdb_exe,
+    parse_minidump,
+)
 from core.event_reader import EventRecord, LiveWatchWorker
+from core.event_translator import translate_event_message
 from core.i18n import Translator
 from core.local_ai import (
     AIConfig,
@@ -52,7 +61,7 @@ from core.local_ai import (
     build_dump_prompt,
     build_event_prompt,
 )
-from core.reporter import generate_html_report, generate_markdown_report
+from core.reporter import export_pdf_report, generate_html_report, generate_markdown_report
 from core.utils import (
     APP_AUTHOR,
     APP_AUTHOR_URL,
@@ -66,6 +75,7 @@ from core.utils import (
 )
 
 from .ai_dialog import AISettingsDialog
+from .bsod_photo_dialog import BSODPhotoDialog
 from .chart_widget import DailyTrendChart
 from .icons import make_brand_pixmap, make_icon, make_pixmap
 from .styles import get_palette, get_stylesheet
@@ -91,7 +101,7 @@ class MainWindow(QMainWindow):
         self._filtered_findings: list[DiagnosticFinding] = []
         self._selected_finding: DiagnosticFinding | None = None
         self._selected_dump: DumpFinding | None = None
-        self._ai_notes: dict[str, str] = {}
+        self._ai_notes: dict[tuple[str, str], str] = {}
         self._uac_dismissed = False
         self._export_anonymize = True
         self._current_view = 0
@@ -99,7 +109,10 @@ class MainWindow(QMainWindow):
         self._scan_worker: FullScanWorker | None = None
         self._live_worker: LiveWatchWorker | None = None
         self._ai_worker: LocalAIWorker | None = None
+        self._windbg_worker: WinDbgWorker | None = None
+        self._windbg_install_worker: WinDbgInstallWorker | None = None
         self._ai_target_id: str = ""
+        self._ai_target_lang: str = ""
         self._ai_target_widget: QTextEdit | None = None
         self._ai_stream_buf: list[str] = []
 
@@ -113,6 +126,7 @@ class MainWindow(QMainWindow):
             self.setWindowIcon(icon)
         self.resize(1340, 840)
         self.setMinimumSize(1040, 690)
+        self.setAcceptDrops(True)
 
         self._build_ui()
         self._tr.language_changed.connect(self.retranslate_ui)
@@ -352,7 +366,15 @@ class MainWindow(QMainWindow):
         self.lang_btn.setIconSize(QSize(15, 15))
         self.lang_btn.setProperty("variant", "ghost")
         self.lang_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.lang_btn.clicked.connect(self._tr.toggle_language)
+        self.lang_menu = QMenu(self)
+        self.lang_actions: dict[str, QAction] = {}
+        for code, label in (("en", "English (EN)"), ("tr", "Türkçe (TR)"), ("es", "Español (ES)")):
+            act = QAction(label, self)
+            act.setCheckable(True)
+            act.triggered.connect(lambda _checked=False, lang_code=code: self._tr.set_language(lang_code))
+            self.lang_menu.addAction(act)
+            self.lang_actions[code] = act
+        self.lang_btn.setMenu(self.lang_menu)
         seg_lay.addWidget(self.lang_btn, 0)
         lay.addWidget(seg)
 
@@ -427,12 +449,15 @@ class MainWindow(QMainWindow):
         self.export_html_action.triggered.connect(lambda: self._export_report("html"))
         self.export_md_action = QAction(self)
         self.export_md_action.triggered.connect(lambda: self._export_report("md"))
+        self.export_pdf_action = QAction(self)
+        self.export_pdf_action.triggered.connect(lambda: self._export_report("pdf"))
         self.export_anon_action = QAction(self)
         self.export_anon_action.setCheckable(True)
         self.export_anon_action.setChecked(True)
         self.export_anon_action.toggled.connect(lambda val: setattr(self, "_export_anonymize", val))
         self.export_menu.addAction(self.export_html_action)
         self.export_menu.addAction(self.export_md_action)
+        self.export_menu.addAction(self.export_pdf_action)
         self.export_menu.addSeparator()
         self.export_menu.addAction(self.export_anon_action)
         self.export_btn.setMenu(self.export_menu)
@@ -775,12 +800,23 @@ class MainWindow(QMainWindow):
         self.evt_raw_icon.setFixedSize(16, 16)
         self.evt_raw_hdr = QLabel()
         self.evt_raw_hdr.setObjectName("sectionTitle")
+        self.evt_raw_lang_lbl = QLabel()
+        self.evt_raw_lang_lbl.setObjectName("mutedLabel")
+        self.evt_raw_lang_lbl.setStyleSheet("font-size: 11px;")
+        self.evt_raw_lang_lbl.setVisible(False)
+        self.evt_raw_orig_btn = QPushButton()
+        self.evt_raw_orig_btn.setCheckable(True)
+        self.evt_raw_orig_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.evt_raw_orig_btn.setVisible(False)
+        self.evt_raw_orig_btn.toggled.connect(lambda _v: self._refresh_raw_event_display())
         self.evt_copy_anon_btn = QPushButton()
         self.evt_copy_anon_btn.setIconSize(QSize(14, 14))
         self.evt_copy_anon_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.evt_copy_anon_btn.clicked.connect(self._copy_event_anonymized)
         raw_hdr.addWidget(self.evt_raw_icon)
         raw_hdr.addWidget(self.evt_raw_hdr, 1)
+        raw_hdr.addWidget(self.evt_raw_lang_lbl)
+        raw_hdr.addWidget(self.evt_raw_orig_btn)
         raw_hdr.addWidget(self.evt_copy_anon_btn)
         rc_lay.addLayout(raw_hdr)
 
@@ -814,6 +850,10 @@ class MainWindow(QMainWindow):
         self.dumps_hdr_icon.setFixedSize(16, 16)
         self.dumps_hdr_lbl = QLabel()
         self.dumps_hdr_lbl.setObjectName("mutedLabel")
+        self.photo_bsod_btn = QPushButton()
+        self.photo_bsod_btn.setIconSize(QSize(15, 15))
+        self.photo_bsod_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.photo_bsod_btn.clicked.connect(lambda: self._open_bsod_photo_dialog(None))
         self.inspect_dmp_btn = QPushButton()
         self.inspect_dmp_btn.setProperty("variant", "primary")
         self.inspect_dmp_btn.setIconSize(QSize(15, 15))
@@ -821,6 +861,7 @@ class MainWindow(QMainWindow):
         self.inspect_dmp_btn.clicked.connect(self._open_manual_dump)
         hl.addWidget(self.dumps_hdr_icon)
         hl.addWidget(self.dumps_hdr_lbl, 1)
+        hl.addWidget(self.photo_bsod_btn)
         hl.addWidget(self.inspect_dmp_btn)
         lay.addWidget(hdr)
 
@@ -877,7 +918,12 @@ class MainWindow(QMainWindow):
         self.dmp_badge_lbl.setObjectName("badgePill")
         self.dmp_badge_lbl.setMinimumHeight(24)
         self.dmp_badge_lbl.setVisible(False)
+        self.dmp_ext_badge_lbl = QLabel()
+        self.dmp_ext_badge_lbl.setObjectName("badgePill")
+        self.dmp_ext_badge_lbl.setMinimumHeight(24)
+        self.dmp_ext_badge_lbl.setVisible(False)
         dmp_pill_row.addWidget(self.dmp_badge_lbl)
+        dmp_pill_row.addWidget(self.dmp_ext_badge_lbl)
         dmp_pill_row.addStretch(1)
         hc_lay.addLayout(dmp_pill_row)
 
@@ -963,6 +1009,36 @@ class MainWindow(QMainWindow):
         mod_lay.addWidget(self.dmp_mod_hdr)
         mod_lay.addWidget(self.dmp_mod_edit)
         il.addWidget(mod_card)
+
+        # 5b. Optional WinDbg Stack Analysis Card
+        windbg_card = QFrame()
+        windbg_card.setObjectName("inspectorCard")
+        wd_lay = QVBoxLayout(windbg_card)
+        wd_lay.setContentsMargins(16, 14, 16, 14)
+        wd_lay.setSpacing(8)
+        wd_hdr_row = QHBoxLayout()
+        wd_hdr_row.setSpacing(8)
+        self.dmp_windbg_hdr = QLabel()
+        self.dmp_windbg_hdr.setObjectName("sectionTitle")
+        self.dmp_windbg_install_btn = QPushButton()
+        self.dmp_windbg_install_btn.setProperty("variant", "primary")
+        self.dmp_windbg_install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dmp_windbg_install_btn.clicked.connect(self._install_windbg)
+        self.dmp_windbg_install_btn.setVisible(find_cdb_exe() is None)
+        self.dmp_windbg_btn = QPushButton()
+        self.dmp_windbg_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dmp_windbg_btn.clicked.connect(self._run_windbg_for_selected)
+        wd_hdr_row.addWidget(self.dmp_windbg_hdr, 1)
+        wd_hdr_row.addWidget(self.dmp_windbg_install_btn)
+        wd_hdr_row.addWidget(self.dmp_windbg_btn)
+        wd_lay.addLayout(wd_hdr_row)
+        self.dmp_windbg_out = QTextEdit()
+        self.dmp_windbg_out.setReadOnly(True)
+        self.dmp_windbg_out.setMinimumHeight(68)
+        self.dmp_windbg_out.setMaximumHeight(160)
+        self.dmp_windbg_out.setFont(self._mono_font)
+        wd_lay.addWidget(self.dmp_windbg_out)
+        il.addWidget(windbg_card)
 
         # 6. Local AI Card
         ai_card = QFrame()
@@ -1105,7 +1181,8 @@ class MainWindow(QMainWindow):
         ai_col = p["accent"] if self._ai_config.is_configured else muted
         self.live_btn.setIcon(make_icon("live", live_col, 16))
         self.demo_btn.setIcon(make_icon("demo", demo_col, 16))
-        self.ai_btn.setIcon(make_icon("ai", ai_col, 16))
+        ai_col = p["accent"] if self._ai_config.is_configured else text
+        self.ai_btn.setIcon(make_icon("cloud" if self._ai_config.is_cloud else "ai", ai_col, 16))
 
         # Sidebar Bottom Controls
         if self._theme == "dark":
@@ -1148,7 +1225,7 @@ class MainWindow(QMainWindow):
         # Events Tab Icons
         self.search_icon_lbl.setPixmap(make_pixmap("search", muted, 15))
         self.evt_corr_icon.setPixmap(make_pixmap("link", p["banner_border"], 16))
-        self.evt_ai_icon.setPixmap(make_pixmap("ai", primary, 16))
+        self.evt_ai_icon.setPixmap(make_pixmap("cloud" if self._ai_config.is_cloud else "ai", primary, 16))
         self.evt_ai_ask_btn.setIcon(make_icon("ai", "#ffffff", 15))
         self.evt_ai_cancel_btn.setIcon(make_icon("x", text, 14))
         self.evt_ai_copy_btn.setIcon(make_icon("copy", text, 14))
@@ -1159,10 +1236,11 @@ class MainWindow(QMainWindow):
         self.dumps_hdr_icon.setPixmap(make_pixmap("folder", p["accent"], 16))
         self.inspect_dmp_btn.setIcon(make_icon("folder", "#ffffff", 15))
         self.dmp_corr_icon.setPixmap(make_pixmap("link", p["banner_border"], 16))
-        self.dmp_ai_icon.setPixmap(make_pixmap("ai", primary, 16))
+        self.dmp_ai_icon.setPixmap(make_pixmap("cloud" if self._ai_config.is_cloud else "ai", primary, 16))
         self.dmp_ai_ask_btn.setIcon(make_icon("ai", "#ffffff", 15))
         self.dmp_ai_cancel_btn.setIcon(make_icon("x", text, 14))
         self.dmp_ai_copy_btn.setIcon(make_icon("copy", text, 14))
+        self.photo_bsod_btn.setIcon(make_icon("camera", text, 15))
 
     def _style_kpi_icon(self, lbl: QLabel, icon_name: str, fg: str, bg: str) -> None:
         lbl.setPixmap(make_pixmap(icon_name, fg, 16))
@@ -1199,9 +1277,12 @@ class MainWindow(QMainWindow):
         self.export_btn.setText(tr.t("toolbar.export"))
         self.export_html_action.setText(tr.t("toolbar.export_html"))
         self.export_md_action.setText(tr.t("toolbar.export_md"))
+        self.export_pdf_action.setText(tr.t("toolbar.export_pdf"))
         self.export_anon_action.setText(tr.t("toolbar.export_anonymize"))
         self.ai_btn.setText(tr.t("toolbar.ai_settings"))
         self.lang_btn.setText(tr.t("toolbar.lang_toggle"))
+        for code, act in self.lang_actions.items():
+            act.setChecked(code == tr.language)
         self._update_theme_button()
 
         self.uac_label.setText(tr.t("uac.banner_text"))
@@ -1277,16 +1358,20 @@ class MainWindow(QMainWindow):
         self.evt_drivers_hdr.setText(tr.t("inspector.drivers"))
         self.evt_causes_hdr.setText(tr.t("inspector.causes"))
         self.evt_fixes_hdr.setText(tr.t("inspector.fixes"))
-        self.evt_ai_hdr.setText(tr.t("ai.section_title"))
+        ai_sec_key = "ai.section_title_cloud" if self._ai_config.is_cloud else "ai.section_title"
+        self.evt_ai_hdr.setText(tr.t(ai_sec_key))
         self.evt_ai_ask_btn.setText(tr.t("ai.ask_btn"))
         self.evt_ai_cancel_btn.setText(tr.t("ai.cancel_btn"))
         self.evt_ai_copy_btn.setText(tr.t("ai.copy_btn"))
         self.evt_ai_out.setPlaceholderText(tr.t("inspector.ai_placeholder"))
         self.evt_raw_hdr.setText(tr.t("inspector.raw"))
+        self.evt_raw_orig_btn.setText(tr.t("inspector.raw_show_original"))
+        self.evt_raw_lang_lbl.setText(tr.t("inspector.raw_auto_translated"))
         self.evt_raw_edit.setPlaceholderText(tr.t("inspector.raw_empty"))
         self.evt_copy_anon_btn.setText(tr.t("inspector.copy_anon"))
 
         self.dumps_hdr_lbl.setText(tr.t("dumps.header"))
+        self.photo_bsod_btn.setText(tr.t("dumps.photo_btn"))
         self.inspect_dmp_btn.setText(tr.t("dumps.inspect_btn"))
         self.dumps_table.setHorizontalHeaderLabels(
             [
@@ -1301,7 +1386,11 @@ class MainWindow(QMainWindow):
         self.dmp_meta_hdr.setText(tr.t("inspector.metadata"))
         self.dmp_fixes_hdr.setText(tr.t("inspector.fixes"))
         self.dmp_mod_hdr.setText(tr.t("inspector.modules"))
-        self.dmp_ai_hdr.setText(tr.t("ai.section_title"))
+        self.dmp_windbg_hdr.setText(tr.t("dumps.windbg_hdr"))
+        self.dmp_windbg_install_btn.setText(tr.t("dumps.windbg_install_btn"))
+        self.dmp_windbg_btn.setText(tr.t("dumps.windbg_btn"))
+        self.dmp_windbg_out.setPlaceholderText(tr.t("dumps.windbg_placeholder"))
+        self.dmp_ai_hdr.setText(tr.t(ai_sec_key))
         self.dmp_ai_ask_btn.setText(tr.t("ai.ask_btn"))
         self.dmp_ai_cancel_btn.setText(tr.t("ai.cancel_btn"))
         self.dmp_ai_copy_btn.setText(tr.t("ai.copy_btn"))
@@ -1363,14 +1452,16 @@ class MainWindow(QMainWindow):
 
         # AI badge (status bar + sidebar caption)
         if self._ai_config.is_configured:
-            self.ai_badge.setText(tr.t("ai.badge_active", model=self._ai_config.model))
+            badge_key = "ai.badge_cloud" if self._ai_config.is_cloud else "ai.badge_active"
+            self.ai_badge.setText(tr.t(badge_key, model=self._ai_config.model))
+            badge_col = "#0284c7" if (self._ai_config.is_cloud and self._theme == "light") else ("#38bdf8" if self._ai_config.is_cloud else p["accent"])
             self.ai_badge.setStyleSheet(
-                f"background-color: {p['accent_soft']}; color: {p['accent']}; "
+                f"background-color: {p['accent_soft']}; color: {badge_col}; "
                 f"border-radius: 8px; padding: 2px 9px; font-size: 11px; font-weight: 700;"
             )
             self.sidebar_ai_model_lbl.setText(self._ai_config.model)
             self.sidebar_ai_model_lbl.setStyleSheet(
-                f"color: {p['accent']}; font-family: Consolas, monospace; font-size: 11px; padding-left: 6px;"
+                f"color: {badge_col}; font-family: Consolas, monospace; font-size: 11px; padding-left: 6px;"
             )
         else:
             self.ai_badge.setText(tr.t("ai.badge_none"))
@@ -1752,8 +1843,10 @@ class MainWindow(QMainWindow):
             self.evt_meta_lbl.setText("")
             self.evt_corr_box.setVisible(False)
             self.evt_drivers_lbl.setText(f"<span style='color:{p['text_muted']};'>—</span>")
-            self.evt_causes_lbl.setText("—")
-            self.evt_fixes_lbl.setText("—")
+            self.evt_causes_lbl.setText(tr.t("inspector.unmatched_cause_fallback"))
+            self.evt_fixes_lbl.setText(
+                tr.t("inspector.event_fallback_fixes", provider=f.group.provider, event_id=f.group.event_id)
+            )
             self.evt_raw_edit.setPlainText("")
 
     def _on_event_selected(self) -> None:
@@ -1830,8 +1923,10 @@ class MainWindow(QMainWindow):
             )
             self.evt_title_lbl.setText(f"{f.group.provider} (Event {f.group.event_id})")
             self.evt_summary_lbl.setText(tr.t("inspector.unmatched_summary"))
-            self.evt_causes_lbl.setText("—")
-            self.evt_fixes_lbl.setText("—")
+            self.evt_causes_lbl.setText(tr.t("inspector.unmatched_cause_fallback"))
+            self.evt_fixes_lbl.setText(
+                tr.t("inspector.event_fallback_fixes", provider=f.group.provider, event_id=f.group.event_id)
+            )
 
         self.evt_meta_lbl.setText(
             self._format_meta_pills(
@@ -1862,10 +1957,22 @@ class MainWindow(QMainWindow):
             self.evt_corr_box.setVisible(False)
 
         self.evt_drivers_lbl.setText(self._format_driver_chips(f.detected_drivers))
-        self.evt_raw_edit.setPlainText(f.group.sample_message or "")
+        self._refresh_raw_event_display()
 
-        if self._ai_target_id != f.finding_id:
-            self.evt_ai_out.setPlainText(self._ai_notes.get(f.finding_id, ""))
+        if self._ai_target_id != f.finding_id or self._ai_target_lang != self._tr.language:
+            self.evt_ai_out.setPlainText(self._ai_note_for(f.finding_id))
+
+    def _refresh_raw_event_display(self) -> None:
+        if self._selected_finding is None:
+            return
+        raw_msg = self._selected_finding.group.sample_message or ""
+        translated, was_translated = translate_event_message(raw_msg, self._tr.language)
+        self.evt_raw_orig_btn.setVisible(was_translated)
+        self.evt_raw_lang_lbl.setVisible(was_translated and not self.evt_raw_orig_btn.isChecked())
+        if was_translated and not self.evt_raw_orig_btn.isChecked():
+            self.evt_raw_edit.setPlainText(translated)
+        else:
+            self.evt_raw_edit.setPlainText(raw_msg)
 
     def _render_dumps_table(self) -> None:
         rep = self._report
@@ -1881,7 +1988,8 @@ class MainWindow(QMainWindow):
         restore_row = -1
         for row, df in enumerate(dumps):
             d = df.dump
-            file_item = QTableWidgetItem(d.filename)
+            display_name = f"{self._tr.t('dumps.external_tag')} {d.filename}" if df.is_external else d.filename
+            file_item = QTableWidgetItem(display_name)
             file_item.setFont(self._mono_font)
             dt_item = QTableWidgetItem(d.timestamp.strftime("%Y-%m-%d %H:%M"))
             dt_item.setForeground(QColor(p["text_muted"]))
@@ -1920,12 +2028,14 @@ class MainWindow(QMainWindow):
         else:
             self._selected_dump = None
             self.dmp_badge_lbl.setVisible(False)
+            self.dmp_ext_badge_lbl.setVisible(False)
             self.dmp_title_lbl.setText(self._tr.t("dumps.empty"))
             self.dmp_summary_lbl.setText("")
             self.dmp_corr_box.setVisible(False)
             self.dmp_meta_table.setRowCount(0)
             self.dmp_fixes_lbl.setText("—")
             self.dmp_mod_edit.setPlainText("")
+            self.dmp_windbg_out.setPlainText("")
 
     def _on_dump_selected(self) -> None:
         if self._report is None:
@@ -1950,6 +2060,16 @@ class MainWindow(QMainWindow):
             f"border: 1px solid {p['critical']}; border-radius: 10px; padding: 3px 10px; "
             f"font-size: 11px; font-weight: 700;"
         )
+        if df.is_external:
+            self.dmp_ext_badge_lbl.setText(tr.t("dumps.external_badge"))
+            self.dmp_ext_badge_lbl.setStyleSheet(
+                "background-color: rgba(139, 92, 246, 0.16); color: #8b5cf6; "
+                "border: 1px solid #8b5cf6; border-radius: 10px; padding: 3px 10px; "
+                "font-size: 11px; font-weight: 700;"
+            )
+            self.dmp_ext_badge_lbl.setVisible(True)
+        else:
+            self.dmp_ext_badge_lbl.setVisible(False)
 
         if df.kb_entry:
             self.dmp_title_lbl.setText(str(tr.pick(df.kb_entry.get("title", ""))))
@@ -1959,7 +2079,13 @@ class MainWindow(QMainWindow):
         else:
             self.dmp_title_lbl.setText(f"{d.bugcheck_code or 'DUMP'} — {d.bugcheck_name or d.filename}")
             self.dmp_summary_lbl.setText(d.parse_error or tr.t("inspector.unmatched_summary"))
-            self.dmp_fixes_lbl.setText("—")
+            driver_hint = d.suspected_driver or "—"
+            fallback_key = (
+                "inspector.dump_fallback_fixes_mdmp"
+                if "MDMP" in (d.dump_format or "").upper()
+                else "inspector.dump_fallback_fixes_kernel"
+            )
+            self.dmp_fixes_lbl.setText(tr.t(fallback_key, driver=driver_hint))
 
         if df.correlations:
             lines = [
@@ -1999,52 +2125,202 @@ class MainWindow(QMainWindow):
         self.dmp_meta_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
 
         self.dmp_mod_edit.setPlainText(", ".join(d.modules) if d.modules else tr.t("dumps.no_drivers"))
-        if self._ai_target_id != df.finding_id:
-            self.dmp_ai_out.setPlainText(self._ai_notes.get(df.finding_id, ""))
+        self.dmp_windbg_out.setPlainText(d.windbg_output or "")
+        if self._ai_target_id != df.finding_id or self._ai_target_lang != tr.language:
+            self.dmp_ai_out.setPlainText(self._ai_note_for(df.finding_id))
 
     def _open_manual_dump(self) -> None:
-        path_str, _ = QFileDialog.getOpenFileName(
+        paths, _ = QFileDialog.getOpenFileNames(
             self,
             self._tr.t("dumps.dialog_title"),
             "",
             self._tr.t("dumps.dialog_filter"),
         )
-        if not path_str:
+        if not paths:
             return
-        try:
-            info = parse_minidump(Path(path_str))
-        except Exception as exc:
-            QMessageBox.warning(self, APP_NAME, self._tr.t("dumps.parse_error", error=str(exc)))
+        self._load_external_dumps([Path(p) for p in paths])
+
+    def _load_external_dumps(self, paths: list[Path]) -> None:
+        loaded: list = []
+        for path in paths:
+            try:
+                info = parse_minidump(path)
+                info.is_external = True
+                loaded.append(info)
+            except Exception as exc:
+                QMessageBox.warning(self, APP_NAME, self._tr.t("dumps.parse_error", error=str(exc)))
+        if not loaded:
             return
 
         if self._report is None:
-            empty_result = DumpScanResult(dumps=[info])
             self._report = Analyzer().analyze(
                 events=[],
                 hotfixes=[],
-                dump_result=empty_result,
+                dump_result=DumpScanResult(dumps=loaded),
                 days=self._selected_days(),
                 is_demo=False,
             )
         else:
             analyzer = Analyzer()
-            kb_match = analyzer.kb.match_bugcheck(info.bugcheck_code, info.bugcheck_name)
-            corrs = correlate_hotfixes(info.timestamp, self._report.hotfixes, window_hours=72)
-            self._report.dump_result.dumps.insert(0, info)
-            self._report.dump_findings.insert(0, DumpFinding(dump=info, kb_entry=kb_match, correlations=corrs))
+            for info in reversed(loaded):
+                existing = {d.path for d in self._report.dump_result.dumps}
+                if info.path in existing:
+                    continue
+                kb_match = analyzer.kb.match_bugcheck(info.bugcheck_code, info.bugcheck_name)
+                self._report.dump_result.dumps.insert(0, info)
+                self._report.dump_findings.insert(0, DumpFinding(dump=info, kb_entry=kb_match, correlations=[]))
 
+        self.switch_view(2)
         self._render_report()
         self.dumps_table.selectRow(0)
+
+    def _open_bsod_photo_dialog(self, initial_image: Path | None = None) -> None:
+        def _open_settings_and_return() -> AIConfig:
+            self._open_ai_settings()
+            return self._ai_config
+
+        dlg = BSODPhotoDialog(
+            ai_config=self._ai_config,
+            translator=self._tr,
+            kb=Analyzer().kb,
+            initial_image=initial_image,
+            on_open_ai_settings=_open_settings_and_return,
+            parent=self,
+        )
+        dlg.exec()
+
+    def _install_windbg(self) -> None:
+        if self._windbg_install_worker and self._windbg_install_worker.isRunning():
+            return
+        self.dmp_windbg_install_btn.setEnabled(False)
+        self.dmp_windbg_btn.setEnabled(False)
+        self.dmp_windbg_out.setPlainText(self._tr.t("dumps.windbg_installing"))
+        self._windbg_install_worker = WinDbgInstallWorker(parent=self)
+        self._windbg_install_worker.progress_line.connect(self._on_windbg_install_progress)
+        self._windbg_install_worker.finished_install.connect(self._on_windbg_install_finished)
+        self._windbg_install_worker.start()
+
+    def _on_windbg_install_progress(self, line: str) -> None:
+        cur = self.dmp_windbg_out.toPlainText()
+        lines = cur.splitlines() if cur else []
+        lines.append(line)
+        self.dmp_windbg_out.setPlainText("\n".join(lines[-14:]))
+        sb = self.dmp_windbg_out.verticalScrollBar()
+        sb.setValue(sb.maximum())
+
+    def _on_windbg_install_finished(self, ok: bool, msg: str) -> None:
+        self._windbg_install_worker = None
+        self.dmp_windbg_install_btn.setEnabled(True)
+        self.dmp_windbg_btn.setEnabled(True)
+        if ok:
+            self.dmp_windbg_install_btn.setVisible(False)
+            self.dmp_windbg_out.setPlainText(self._tr.t("dumps.windbg_installed_ok"))
+            if self._selected_dump is not None and find_cdb_exe() is not None:
+                self._run_windbg_for_selected()
+            return
+        if msg == "winget_missing":
+            self.dmp_windbg_out.setPlainText(self._tr.t("dumps.windbg_no_winget"))
+            ans = QMessageBox.question(
+                self,
+                APP_NAME,
+                self._tr.t("dumps.windbg_no_winget_prompt"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if ans == QMessageBox.StandardButton.Yes:
+                QDesktopServices.openUrl(QUrl(WINDBG_DOWNLOAD_URL))
+            return
+        self.dmp_windbg_out.setPlainText(self._tr.t("dumps.windbg_install_failed", error=msg))
+
+    def _run_windbg_for_selected(self) -> None:
+        if self._selected_dump is None:
+            return
+        if find_cdb_exe() is None:
+            self.dmp_windbg_install_btn.setVisible(True)
+            ans = QMessageBox.question(
+                self,
+                APP_NAME,
+                self._tr.t("dumps.windbg_auto_install_prompt"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if ans == QMessageBox.StandardButton.Yes:
+                self._install_windbg()
+            else:
+                self.dmp_windbg_out.setPlainText(self._tr.t("dumps.windbg_missing"))
+            return
+        self.dmp_windbg_install_btn.setVisible(False)
+        if self._windbg_worker and self._windbg_worker.isRunning():
+            return
+        dump_path = Path(self._selected_dump.dump.path)
+        self.dmp_windbg_btn.setEnabled(False)
+        self.dmp_windbg_out.setPlainText(self._tr.t("dumps.windbg_running"))
+        self._windbg_worker = WinDbgWorker(dump_path, parent=self)
+        self._windbg_worker.finished_analysis.connect(self._on_windbg_finished)
+        self._windbg_worker.start()
+
+    def _on_windbg_finished(self, dump_path: str, ok: bool, output: str) -> None:
+        self.dmp_windbg_btn.setEnabled(True)
+        self._windbg_worker = None
+        if self._report is not None:
+            for df in self._report.dump_findings:
+                if df.dump.path == dump_path and ok:
+                    df.dump.windbg_output = output
+        if self._selected_dump and self._selected_dump.dump.path == dump_path:
+            self.dmp_windbg_out.setPlainText(output)
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
+        if event.mimeData().hasUrls():
+            for url in event.mimeData().urls():
+                if url.isLocalFile():
+                    suf = Path(url.toLocalFile()).suffix.lower()
+                    if suf == ".dmp" or suf in SUPPORTED_IMAGE_SUFFIXES:
+                        event.acceptProposedAction()
+                        return
+        event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
+        dmp_paths: list[Path] = []
+        img_paths: list[Path] = []
+        for url in event.mimeData().urls():
+            if not url.isLocalFile():
+                continue
+            p = Path(url.toLocalFile())
+            suf = p.suffix.lower()
+            if suf == ".dmp":
+                dmp_paths.append(p)
+            elif suf in SUPPORTED_IMAGE_SUFFIXES:
+                img_paths.append(p)
+
+        if dmp_paths:
+            self._load_external_dumps(dmp_paths)
+            event.acceptProposedAction()
+            return
+        if img_paths:
+            self.switch_view(2)
+            self._open_bsod_photo_dialog(img_paths[0])
+            event.acceptProposedAction()
+            return
+        event.ignore()
 
     # ------------------------------------------------------------------
     # Local AI Integration
     # ------------------------------------------------------------------
+    def _ai_note_for(self, finding_id: str, lang: str | None = None) -> str:
+        target_lang = lang or self._tr.language
+        return self._ai_notes.get((finding_id, target_lang), "")
+
+    def _current_lang_ai_notes(self) -> dict[str, str]:
+        lang = self._tr.language
+        return {fid: text for (fid, l), text in self._ai_notes.items() if l == lang}
+
     def _open_ai_settings(self) -> None:
         dlg = AISettingsDialog(self._ai_config, self._tr, self)
         if dlg.exec() == AISettingsDialog.DialogCode.Accepted:
             self._ai_config = dlg.get_config()
             self._refresh_badges()
             self._refresh_icons()
+            sec_key = "ai.section_title_cloud" if self._ai_config.is_cloud else "ai.section_title"
+            self.evt_ai_hdr.setText(self._tr.t(sec_key))
+            self.dmp_ai_hdr.setText(self._tr.t(sec_key))
 
     def _start_ai_request(
         self,
@@ -2062,13 +2338,16 @@ class MainWindow(QMainWindow):
         self._cancel_ai()
 
         self._ai_target_id = finding_id
+        self._ai_target_lang = self._tr.language
         self._ai_target_widget = output_widget
         self._ai_stream_buf = []
-        output_widget.setPlainText(self._tr.t("ai.thinking"))
+        output_widget.setPlainText(
+            self._tr.t("ai.thinking_cloud" if self._ai_config.is_cloud else "ai.thinking")
+        )
         ask_btn.setEnabled(False)
         cancel_btn.setVisible(True)
 
-        self._ai_worker = LocalAIWorker(self._ai_config, sys_prompt, user_prompt, self)
+        self._ai_worker = LocalAIWorker(self._ai_config, sys_prompt, user_prompt, parent=self)
         self._ai_worker.chunk_received.connect(self._on_ai_chunk)
         self._ai_worker.finished_text.connect(lambda full: self._on_ai_finished(full, ask_btn, cancel_btn))
         self._ai_worker.failed.connect(lambda err: self._on_ai_failed(err, ask_btn, cancel_btn))
@@ -2125,15 +2404,16 @@ class MainWindow(QMainWindow):
     def _on_ai_finished(self, full_text: str, ask_btn: QPushButton, cancel_btn: QPushButton) -> None:
         ask_btn.setEnabled(True)
         cancel_btn.setVisible(False)
-        if self._ai_target_id and full_text.strip():
-            self._ai_notes[self._ai_target_id] = full_text.strip()
+        if self._ai_target_id and self._ai_target_lang and full_text.strip():
+            self._ai_notes[(self._ai_target_id, self._ai_target_lang)] = full_text.strip()
         self._ai_worker = None
 
     def _on_ai_failed(self, error: str, ask_btn: QPushButton, cancel_btn: QPushButton) -> None:
         ask_btn.setEnabled(True)
         cancel_btn.setVisible(False)
         if self._ai_target_widget is not None:
-            self._ai_target_widget.setPlainText(f"{self._tr.t('ai.error_prefix')} {error}")
+            prefix = self._tr.t("ai.error_prefix_cloud" if self._ai_config.is_cloud else "ai.error_prefix")
+            self._ai_target_widget.setPlainText(f"{prefix} {error}")
         self._ai_worker = None
 
     def _cancel_ai(self) -> None:
@@ -2173,32 +2453,57 @@ class MainWindow(QMainWindow):
         if self._report is None:
             QMessageBox.information(self, APP_NAME, self._tr.t("export.no_data"))
             return
-        ext = "html" if fmt == "html" else "md"
-        title_key = "export.save_html_title" if fmt == "html" else "export.save_md_title"
+        ext_map = {"html": "html", "md": "md", "pdf": "pdf"}
+        title_map = {
+            "html": "export.save_html_title",
+            "md": "export.save_md_title",
+            "pdf": "export.save_pdf_title",
+        }
+        filter_map = {
+            "html": "HTML (*.html)",
+            "md": "Markdown (*.md)",
+            "pdf": "PDF (*.pdf)",
+        }
+        ext = ext_map.get(fmt, "html")
         default_name = f"WhyCrash_Report_{self._report.generated_at.strftime('%Y%m%d_%H%M')}.{ext}"
-        file_filter = "HTML (*.html)" if fmt == "html" else "Markdown (*.md)"
-        out_path, _ = QFileDialog.getSaveFileName(self, self._tr.t(title_key), default_name, file_filter)
+        out_path, _ = QFileDialog.getSaveFileName(
+            self,
+            self._tr.t(title_map.get(fmt, "export.save_html_title")),
+            default_name,
+            filter_map.get(fmt, "HTML (*.html)"),
+        )
         if not out_path:
             return
         try:
             hide_noise = self.hide_noise_check.isChecked()
-            if fmt == "html":
+            lang_notes = self._current_lang_ai_notes()
+            if fmt == "pdf":
+                export_pdf_report(
+                    self._report,
+                    self._tr,
+                    out_path,
+                    anonymize=self._export_anonymize,
+                    hide_noise=hide_noise,
+                    ai_notes=lang_notes,
+                )
+            elif fmt == "html":
                 content = generate_html_report(
                     self._report,
                     self._tr,
                     anonymize=self._export_anonymize,
                     hide_noise=hide_noise,
-                    ai_notes=self._ai_notes,
+                    ai_notes=lang_notes,
                 )
+                Path(out_path).write_text(content, encoding="utf-8")
             else:
                 content = generate_markdown_report(
                     self._report,
                     self._tr,
                     anonymize=self._export_anonymize,
                     hide_noise=hide_noise,
-                    ai_notes=self._ai_notes,
+                    ai_notes=lang_notes,
                 )
-            Path(out_path).write_text(content, encoding="utf-8")
+                Path(out_path).write_text(content, encoding="utf-8")
             self.status_label.setText(self._tr.t("export.done", path=out_path))
         except Exception as exc:
             QMessageBox.warning(self, APP_NAME, self._tr.t("export.failed", error=str(exc)))
@@ -2209,6 +2514,10 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:  # noqa: N802
         self._stop_live_worker()
         self._cancel_ai()
+        if self._windbg_install_worker and self._windbg_install_worker.isRunning():
+            self._windbg_install_worker.wait(1500)
+        if self._windbg_worker and self._windbg_worker.isRunning():
+            self._windbg_worker.wait(1500)
         if self._scan_worker and self._scan_worker.isRunning():
             self._scan_worker.wait(2500)
         super().closeEvent(event)

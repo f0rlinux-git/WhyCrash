@@ -3,53 +3,68 @@
 # WhyCrash
 
 **Windows 10 / 11 için yerel çalışan Olay Günlüğü ve Mavi Ekran (BSOD) analiz aracı**  
-*Local-first Windows 10 / 11 Event Log & BSOD Minidump analyzer*
+*Local-first Windows 10 / 11 Event Log & BSOD Minidump analyzer (EN / TR / ES)*  
+*Analizador local de Registros de Eventos y Minidump BSOD para Windows 10 / 11*
 
+[![Version](https://img.shields.io/badge/Version-v1.1.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.1.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
-[![Privacy](https://img.shields.io/badge/Veri%20%7C%20Privacy-100%25%20Yerel-22c55e?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash)
+[![Languages](https://img.shields.io/badge/Diller%20%7C%20Languages-EN%20%7C%20TR%20%7C%20ES-0ea5e9?style=flat-square)](./locales)
+[![Privacy](https://img.shields.io/badge/Veri%20%7C%20Privacy-Local--First-22c55e?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash)
 [![License: MIT](https://img.shields.io/badge/Lisans-MIT-6366f1?style=flat-square)](./LICENSE)
 [![Developer](https://img.shields.io/badge/Geli%C5%9Ftirici-f0rlinux-181717?style=flat-square&logo=github)](https://github.com/f0rlinux-git)
 
-**[Türkçe](#turkce)** · **[English](#english)** · **[Ekran Görüntüleri / Screenshots](#screenshots)** · **[İndir / Releases](https://github.com/f0rlinux-git/WhyCrash/releases)**
+**[Türkçe](#turkce)** · **[English](#english)** · **[Español](#espanol)** · **[Ekran Görüntüleri / Screenshots / Capturas](#screenshots)** · **[İndir / Releases](https://github.com/f0rlinux-git/WhyCrash/releases)**
 
 </div>
 
 <a id="screenshots"></a>
-<h2 align="center">Ekran Görüntüleri · Screenshots</h2>
+<h2 align="center">Ekran Görüntüleri · Screenshots · Capturas</h2>
 
 <table>
   <tr>
     <td align="center" width="50%" valign="top">
-      <strong>Genel Bakış (Koyu Tema) · Overview (Dark Theme)</strong><br><br>
-      <img src="docs/screenshots/overview-dark.png" alt="WhyCrash Genel Bakış - Koyu Tema" width="100%"><br>
-      <sub><b>TR:</b> Sistem sağlık puanı, kritik olay/BSOD sayaçları, günlük trend grafiği, öne çıkan sorunlar ve son Windows güncellemeleri.<br><b>EN:</b> System health score, critical &amp; BSOD counters, daily trend chart, top issues, and recent Windows updates.</sub>
+      <strong>Genel Bakış (Koyu Tema) · Overview (Dark) · Resumen (Oscuro)</strong><br><br>
+      <img src="docs/screenshots/overview-dark.png" alt="WhyCrash Overview Dark" width="100%"><br>
+      <sub><b>TR:</b> Sistem sağlık puanı, kritik olay/BSOD sayaçları, günlük trend grafiği ve son Windows güncellemeleri.<br><b>EN:</b> System health score, critical &amp; BSOD counters, daily trend chart, and recent Windows updates.<br><b>ES:</b> Puntuación de salud, contadores críticos/BSOD, tendencia diaria y actualizaciones recientes.</sub>
     </td>
     <td align="center" width="50%" valign="top">
-      <strong>Genel Bakış (Açık Tema) · Overview (Light Theme)</strong><br><br>
-      <img src="docs/screenshots/overview-light.png" alt="WhyCrash Genel Bakış - Açık Tema" width="100%"><br>
-      <sub><b>TR:</b> Sol alt menüden tek tıkla geçilebilen yüksek kontrastlı açık tema, Canlı İzleme ve anlık TR/EN dil geçişi.<br><b>EN:</b> High-contrast light theme toggled from the sidebar, alongside Live Watch and instant EN/TR switching.</sub>
+      <strong>Genel Bakış (Açık Tema) · Overview (Light) · Resumen (Claro)</strong><br><br>
+      <img src="docs/screenshots/overview-light.png" alt="WhyCrash Overview Light" width="100%"><br>
+      <sub><b>TR:</b> Tek tıkla açık tema, Canlı İzleme ve anlık EN / TR / ES dil menüsü.<br><b>EN:</b> One-click light theme, Live Watch, and instant EN / TR / ES language menu.<br><b>ES:</b> Tema claro con un clic, monitor en vivo y menú instantáneo EN / TR / ES.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
-      <strong>Olaylar ve Tanı Paneli · Events &amp; Diagnostic Inspector</strong><br><br>
-      <img src="docs/screenshots/events-dark.png" alt="WhyCrash Olaylar ve Tanı Paneli" width="100%"><br>
-      <sub><b>TR:</b> Gruplanmış Sistem/Uygulama olayları, gürültü gizleme filtresi, yerleşik bilgi bankası çözümleri, ham log ve yerel YZ yorumu.<br><b>EN:</b> Grouped System &amp; Application events, noise filter, built-in KB steps, raw details, and offline Local AI output.</sub>
+      <strong>Olaylar ve Tanı Paneli · Events &amp; Inspector · Eventos y Diagnóstico</strong><br><br>
+      <img src="docs/screenshots/events-dark.png" alt="WhyCrash Events Inspector" width="100%"><br>
+      <sub><b>TR:</b> Gruplanmış olaylar, gürültü filtresi, 65 kayıtlı bilgi bankası, çevrimdışı ham olay çevirisi ve YZ analizi.<br><b>EN:</b> Grouped events, noise filter, 65-entry KB, offline raw event translation, and AI analysis.<br><b>ES:</b> Eventos agrupados, filtro de ruido, base de 65 reglas, traducción sin conexión y análisis IA.</sub>
     </td>
     <td align="center" width="50%" valign="top">
-      <strong>BSOD ve Minidump Analizi · BSOD &amp; Minidump Parser</strong><br><br>
-      <img src="docs/screenshots/bsod-minidumps.png" alt="WhyCrash BSOD ve Minidump Analizi" width="100%"><br>
-      <sub><b>TR:</b> <code>MDMP</code> ve çekirdek minidump dosyalarından okunan durdurma kodu, şüpheli sürücü/modül, OS yapısı, yüklü modüller ve YZ analizi.<br><b>EN:</b> Stop code, suspected driver/module, OS build, loaded modules, and Local AI triage parsed directly from <code>.dmp</code> files.</sub>
+      <strong>BSOD ve Minidump · BSOD &amp; Minidump Parser</strong><br><br>
+      <img src="docs/screenshots/bsod-minidumps.png" alt="WhyCrash BSOD Minidumps" width="100%"><br>
+      <sub><b>TR:</b> <code>MDMP</code> ve çekirdek dökümlerden durdurma kodu, şüpheli sürücü, harici <code>.dmp</code> desteği ve WinDbg.<br><b>EN:</b> Stop code, suspected driver, external <code>.dmp</code> drag-and-drop, and optional WinDbg stack trace.<br><b>ES:</b> Código de detención, controlador sospechoso, volcados <code>.dmp</code> externos y WinDbg opcional.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <strong>Gemini API Ayarları · Gemini API Settings (BYOK)</strong><br><br>
+      <img src="docs/screenshots/ai-settings-gemini.png" alt="WhyCrash Gemini API Settings" width="100%"><br>
+      <sub><b>TR:</b> İsteğe bağlı Gemini API bağlantısı, kayıtlı/düzenlenebilir anahtar, doğrulama ve Vision destekli önerilen modeller.<br><b>EN:</b> Optional BYOK Gemini API setup, saved/editable key, verification, and Vision-ready model chips.<br><b>ES:</b> Configuración opcional de Gemini API (BYOK), clave guardada/editable y modelos con visión.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>OpenRouter Ayarları · OpenRouter Settings (BYOK)</strong><br><br>
+      <img src="docs/screenshots/ai-settings-openrouter.png" alt="WhyCrash OpenRouter Settings" width="100%"><br>
+      <sub><b>TR:</b> Gerçek <code>/auth/key</code> doğrulaması ve canlı katalogdan seçilmiş ücretsiz teknik OpenRouter modelleri.<br><b>EN:</b> Real <code>/auth/key</code> verification and live-verified free technical OpenRouter model chips.<br><b>ES:</b> Verificación real <code>/auth/key</code> y modelos técnicos gratuitos verificados de OpenRouter.</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <strong>Yerel YZ Ayarları · Local AI Settings</strong><br><br>
-  <img src="docs/screenshots/local-ai-settings.png" alt="WhyCrash Yerel YZ Ayarları" width="520"><br>
-  <sub><b>TR:</b> Ollama veya LM Studio bağlantısı, tek tıkla model yükleme, önerilen hafif model çipleri ve veri anonimleştirme ayarı.<br><b>EN:</b> Ollama or LM Studio setup, one-click model discovery, recommended lightweight model chips, and prompt anonymization.</sub>
+  <strong>BSOD Fotoğraf Analizörü · BSOD Photo Analyzer · Analizador de fotos BSOD</strong><br><br>
+  <img src="docs/screenshots/bsod-photo-analyzer.png" alt="WhyCrash BSOD Photo Analyzer" width="760"><br>
+  <sub><b>TR:</b> Yerel Windows OCR ile mavi ekran fotoğrafından Stop Code ve sürücü okuma + düzenlenebilir KB eşleştirme + isteğe bağlı Vision YZ analizi.<br><b>EN:</b> Local Windows OCR reads Stop Code &amp; driver from BSOD photos with editable KB re-matching + optional Vision AI analysis.<br><b>ES:</b> Windows OCR local extrae el código y controlador de fotos BSOD con edición manual + análisis opcional con IA de visión.</sub>
 </p>
 
 ---
@@ -57,277 +72,173 @@
 <a id="turkce"></a>
 ## 🇹🇷 Türkçe
 
-Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'ye girip `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi onlarca karmaşık kayıt arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
+Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
-Her şey doğrudan kendi bilgisayarında çalışır. Dışarıya, buluta veya herhangi bir telemetri sunucusuna veri gönderilmez.
+WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.1.0 Büyük Güncellemede Neler Değişti?
+
+İlk sürümün (`v1.0.0`) ardından kendi bilgisayarımda ve gerçek günlükler üzerinde test ederek gelen eksikleri tek seferde toparladım ve büyük bir güncelleme olarak yayınladım:
+
+- **Tam İspanyolca (`ES`) desteği eklendi:** Arayüz, raporlar, 65 kayıtlı bilgi bankası, YZ istemleri ve çevrimdışı ham olay çevirmeni artık **English (EN) / Türkçe (TR) / Español (ES)** olarak 3 dilli çalışıyor. Sol alttan açılır dil menüsüyle anında geçebiliyorsun.
+- **YZ yanıtlarında kesin dil uyumu + Türkçe karakter düzeltmesi:** Program **TR** ise YZ çıktısı tamamen Türkçe, **EN** ise tamamen İngilizce, **ES** ise tamamen İspanyolca geliyor (ham log farklı dilde olsa bile). SSE akışındaki `ISO-8859-1` kaynaklı Türkçe karakter bozulması (`Ä°`, `Ã¼`, `ÅŸ`) tamamen düzeltildi; her dilin YZ notu ayrı saklanıyor.
+- **PDF Rapor Çıktısı:** Ekstra bir kütüphane eklemeden PyQt6'nın yerleşik PDF motoruyla (`QPrinter` + `QTextDocument`) temiz, yazdırmaya uygun anonim `.pdf` raporu alabilirsin.
+- **İsteğe bağlı Bulut YZ (OpenRouter & Gemini API — BYOK):** Yerel Ollama / LM Studio yanına kendi anahtarınla kullanabileceğin **OpenRouter** ve **Gemini API** eklendi.
+  - API anahtarların sağlayıcıya özel olarak yalnızca kendi Windows kullanıcı profilinde (`QSettings`) saklanır; uygulama içinden sonradan düzenleyip silebilirsin (**`✓ Kayıtlı`** / **Göster** / **Temizle**).
+  - OpenRouter için gerçek `/auth/key` doğrulaması ve canlı katalogdan test edilmiş ücretsiz teknik model önerileri eklendi (`openrouter/free`, `google/gemma-4-31b-it:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-super-vl:free`, `z-ai/glm-5.3:free`, `prime-intellect/intellect-4:free` vb.).
+  - Bulut sağlayıcı seçildiğinde anonimleştirme otomatik işaretlenir ve dış sunucuya veri gideceğine dair açık uyarı gösterilir.
+- **BSOD Fotoğraf Analizörü (Yerel Windows OCR + Vision YZ):** Telefonla çektiğin mavi ekran fotoğrafını sürükleyip bırakabilirsin. Önce Windows'un kendi yerleşik `Windows.Media.Ocr` motoruyla tamamen çevrimdışı okuyup bilgi bankasıyla eşleştirir (yazım hatası olursa metni düzeltip *KB Yeniden Eşleştir* diyebilirsin). İstersen görseli doğrudan Vision destekli YZ modeline de yorumlatabilirsin.
+- **Gelişmiş Harici `.dmp` İnceleme, Sürükle-Bırak ve Otomatik WinDbg Kurulumu:** Arkadaşının `.dmp` dosyasını pencereye sürükleyip bırakabilirsin. Harici dökümler `[HARİCİ]` etiketi alır, kendi bilgisayarının Windows Update geçmişiyle karışmaz ve yerel sağlık puanını düşürmez. Bilgisayarında WinDbg (`cdb.exe`) kurulu değilse tek tıkla **`winget`** üzerinden otomatik kurup `!analyze -v` çalıştırır.
+- **65 Kayıtlı Denetlenmiş Bilgi Bankası (34 → 65):** Tüm **26 çekirdek BSOD** durdurma kodu, **6 kullanıcı modu MDMP istisnası** (`0x80000003`, `0xC0000409`, `0xC0000005`, `0xC00000FD`, `0xC0000374`, `0xE0434352`) ve gerçek sistem taramasında karşılaştığım olaylar eklendi. Yanlış yönlendirme riskine karşı `volmgr 161/162` ayrımı (`161` = başarısız, `162` = başarılı), `live-kernel-141-117` kısa anahtar kelime çakışması ve `match_bugcheck()` öncelik sırası düzeltildi. Kural eşleşmeyen kayıtlarda bile bağlama göre yedek çözüm adımları gösteriliyor.
+- **Çevrimdışı Ham Olay Çevirisi (`TR ↔ EN ↔ ES`):** Windows'un Türkçe döndürdüğü yaygın ham olay metinleri (`6008`, `41`, `1001`, `1000`, `1002`, `7000`, `7009`, `7023`, `7038`, `20`, `1014`, `8193`, `1017`, `264`, `31`, `5` vb.) uygulama diline çevrimdışı çevriliyor; üstteki **Orijinal** düğmesiyle tek tıkla ham metne dönebilirsin.
 
 ### Yapay zeka olmadan da çalışır
 
-WhyCrash'i kullanmak için herhangi bir yapay zeka kurmak zorunda değilsin. Program kutudan çıktığı haliyle tek başına işini görür:
+WhyCrash'i kullanmak için herhangi bir yapay zeka kurman veya API anahtarı girmen gerekmez:
 
-- **Yerleşik Bilgi Bankası:** 34 adet sık karşılaşılan Windows hatası ve mavi ekran kodu (`Kernel-Power 41`, `Display 4101`, `nvlddmkm`, `WHEA-Logger`, `disk/NTFS`, `volmgr`, `MEMORY_MANAGEMENT`, `VIDEO_TDR_FAILURE`, `DRIVER_IRQL_NOT_LESS_OR_EQUAL` vb.) Türkçe ve İngilizce açıklamaları, olası nedenleri ve çözüm adımlarıyla birlikte gömülü gelir.
-- **Gereksiz Windows gürültüsünü ayıklar:** Her sağlıklı Windows PC'de çıkan `DCOM 10016`, `DeviceSetupManager 131`, `Kernel-EventTracing` gibi zararsız uyarıları tek tıkla gizleyebilirsin.
-- **BSOD ve Minidump okuyucu:** `C:\Windows\Minidump` ve `%LOCALAPPDATA%\CrashDumps` klasörlerindeki `.dmp` dosyalarını harici araç gerektirmeden doğrudan Python ile okur (hem `MDMP` hem çekirdek `PAGEDU64` / `PAGEDUMP` formatlarını destekler).
-- **Windows Update ilişkisi:** Bir hata, son 72 saat içinde kurulan bir Windows güncellemesinden (`Get-HotFix`) sonra ortaya çıktıysa bunu ayrıca işaretler.
-- **Canlı İzleme & Demo Modu:** Arka planda 5 saniyede bir yeni hata düşüp düşmediğini kontrol eder. İstersen kendi loglarını taratmadan örnek veriyle arayüzü denemek için Demo Modu da var.
-- **Koyu / Açık tema & anlık TR/EN geçiş:** Sol alttan tek tıkla dil ve tema değişir.
-- **Anonim rapor çıkarma:** Forumlarda veya teknik destekte paylaşmadan önce kullanıcı adı, bilgisayar adı, `C:\Users\...` yolları, SID, e-posta, MAC ve IP adreslerini gizleyerek HTML ya da Markdown rapor alabilirsin.
-- **Yönetici izni:** Program normal kullanıcı olarak da açılır. `C:\Windows\Minidump` kilitliyse üstte çıkan uyarıdan tek tıkla *Yönetici Olarak Başlat* diyebilirsin.
+- **65 kayıtlı EN/TR/ES Bilgi Bankası** ve akıllı gürültü filtresi (`DCOM 10016/10010`, `DSM 131`, `Kernel-EventTracing`, `Schannel`, `Kernel-PnP 219`, `WMI 63`)
+- **Saf Python Minidump okuyucu** (`MDMP`, `PAGEDU64`, `PAGEDUMP`) + sürükle-bırak harici `.dmp` inceleme + opsiyonel WinDbg
+- **Windows OCR ile çevrimdışı BSOD fotoğrafı okuma**
+- **72 saatlik Windows Update korelasyonu** (`Get-HotFix`)
+- **Canlı İzleme (5 sn) & Demo Modu**, Koyu/Açık tema, anlık **EN / TR / ES** geçişi
+- **Anonim HTML, Markdown ve PDF rapor çıktısı**
 
----
+### İsteğe Bağlı Yerel & Bulut YZ Kurulumu
 
-### İsteğe bağlı Yerel LLM (Ollama / LM Studio) desteği
-
-Yerleşik bilgi bankası yetmediğinde veya spesifik bir ham log kaydını daha detaylı yorumlatmak istediğinde kendi bilgisayarında çalışan bir yerel yapay zeka modelini bağlayabilirsin. İstekler yalnızca `localhost` üzerinden gider.
-
-#### 1. Windows 10/11'de Ollama kurulumu
-
-En kolay yolu Windows Terminal veya PowerShell açıp şu komutu yazmak:
-
-```powershell
-winget install Ollama.Ollama
-```
-
-İstersen doğrudan [ollama.com/download](https://ollama.com/download) adresinden kurulum dosyasını indirip normal program gibi de kurabilirsin.
-
-Kurulum bitince çalıştığını kontrol etmek için:
-
-```powershell
-ollama --version
-```
-
-> Kurulumdan hemen sonra `ollama` komutu tanınmazsa PowerShell penceresini kapatıp yeniden açman yeterli (`PATH` yenilenir).
-
-#### 2. Önerdiğim hafif ve analizde başarılı modeller
-
-Log ve mavi ekran analizi için dev modellere gerek yok. Donanımına göre şu modeller gayet hızlı ve düzgün sonuç veriyor:
-
-| Model | Yaklaşık Boyut | İndirme Komutu | Ne zaman tercih etmeli? |
-| :--- | :---: | :--- | :--- |
-| **`qwen2.5:3b`** | ~2.0 GB | `ollama pull qwen2.5:3b` | **Düşük RAM/VRAM için ilk önerim.** Hızlı açılır, Türkçe ve İngilizce teknik özetlerde gayet dengeli. |
-| **`gemma3:4b`** | ~3.3 GB | `ollama pull gemma3:4b` | 4–6 GB VRAM / 8–16 GB RAM varsa çok temiz ve akıcı Türkçe açıklamalar verir. |
-| **`phi4-mini`** | ~2.5 GB | `ollama pull phi4-mini` | Microsoft'un hafif modeli; Windows hata kodları ve adım adım çözüm listelerinde net cevap verir. |
-| **`qwen2.5:7b`** | ~4.7 GB | `ollama pull qwen2.5:7b` | 8 GB+ VRAM (veya 16 GB+ RAM) varsa daha derin kök neden yorumları için ideal. |
-| **`llama3.2:3b`** | ~2.0 GB | `ollama pull llama3.2:3b` | Çoğunlukla İngilizce kullanıyorsan hafif ve hızlı bir alternatif. |
-
-Örneğin `qwen2.5:3b` indirmek için PowerShell'e şunu yazman yeterli:
-
-```powershell
-ollama pull qwen2.5:3b
-```
-
-#### 3. WhyCrash'e bağlama
-
-1. Sol menüdeki **Yerel YZ** butonuna tıkla (Ollama veya LM Studio seçebilirsin).
-2. **Bağlan ve Modelleri Yükle** butonuna bas. İstersen alttaki önerilen model çiplerinden birine tıklayarak model adını hızlıca doldurabilirsin.
-3. **Kişisel verileri anonimleştir** seçeneğini açık bırakmanı öneririm.
-4. **Kaydet** dedikten sonra Olaylar ve BSOD ekranındaki **Yerel YZ'ye Sor** butonları aktif olur.
-
-> LM Studio kullanıyorsan uygulamanın **Local Server** sekmesinden sunucuyu başlatıp (varsayılan `http://localhost:1234/v1`) WhyCrash'te sağlayıcı olarak **LM Studio** seçmen yeterli.
-
----
+- **Yerel (Varsayılan — %100 Çevrimdışı):** PowerShell'de `winget install Ollama.Ollama` ile Ollama kurup hafif modellerden birini çekebilirsin (`ollama pull qwen2.5:3b`, `gemma3:4b`, `qwen2.5vl:3b`, `qwen2.5:7b`) ya da LM Studio Local Server (`http://localhost:1234/v1`) bağlayabilirsin.
+- **Bulut (İsteğe Bağlı — BYOK):** Sol menüden **YZ Ayarları** → **OpenRouter** veya **Gemini API** seç, kendi anahtarını yapıştır ve **Doğrula ve Modelleri Yükle**'ye bas. Anahtarın yalnızca kendi bilgisayarındaki `QSettings` altında saklanır, `.exe` veya GitHub'a asla dahil edilmez.
 
 ### İndirme ve Sürümler
 
-Hazır Windows 10/11 paketlerini iki farklı yerden alabilirsin:
-
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **Repo içindeki sürüm klasörü:** [`releases/v1.0.0/`](./releases/v1.0.0/)
-  - `WhyCrash-v1.0.0-win64.zip` (`WhyCrash.exe`, `LICENSE`, `README.md`)
-  - `WhyCrash-v1.0.0-win64.rar` (`WhyCrash.exe`, `LICENSE`, `README.md`)
-  - `SHA256SUMS.txt`
-
-Yeni sürüm çıkardığımda `releases/` altında yeni versiyon klasörüyle birlikte paylaşacağım.
-
----
+- **v1.1.0 paket içeriği (`releases/v1.1.0/`):** `WhyCrash.exe`, `WhyCrash-v1.1.0-win64.zip`, `WhyCrash-v1.1.0-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
-> **Not:** İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. İndirdiğin dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da istersen doğrudan kaynak koddan kendin derleyebilirsin.
+> İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.0.0 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.1.0 (`WhyCrash.exe`) SHA-256:**
 ```text
-e20124a3f50abfa8a3c705a78263a32174fc390dace8752cede50c2037533cc6
+e614cc17bc9efcddb2e786dd42bff79d41e299944ce9b032387e95710fea644d
 ```
-
-İndirdiğin dosyanın bütünlüğünü PowerShell'de şu komutla doğrulayabilirsin:
 
 ```powershell
 Get-FileHash .\WhyCrash.exe -Algorithm SHA256
 ```
 
-İstersen hazır `.exe` yerine doğrudan kaynak koddan da çalıştırabilir veya kendi `.exe` dosyanı kendin derleyebilirsin:
+Kaynak koddan çalıştırmak veya kendi `.exe` dosyanı derlemek için:
 
 ```powershell
 git clone https://github.com/f0rlinux-git/WhyCrash.git
 cd WhyCrash
 pip install -r requirements.txt
 
-# Doğrudan Python ile çalıştırmak için:
-python main.py
-
-# Demo verisiyle denemek için:
-python main.py --demo
-
-# Kendi taşınabilir dist/WhyCrash.exe dosyanı derlemek için:
-python build_exe.py
+python main.py          # Çalıştır
+python main.py --demo   # Demo verisiyle dene
+python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 ```
-
----
-
-### Proje Yapısı
-
-```text
-WhyCrash/
-├── main.py                     # Giriş noktası, High-DPI ve hata yakalayıcı
-├── core/
-│   ├── utils.py                # PyInstaller uyumlu path, UAC, anonimleştirme
-│   ├── i18n.py                 # Canlı TR/EN çeviri yöneticisi
-│   ├── event_reader.py         # Gizli PowerShell Get-WinEvent / Get-HotFix + canlı izleme
-│   ├── dump_scanner.py         # Saf Python MDMP ve çekirdek PAGEDU64/PAGEDUMP okuyucu
-│   ├── analyzer.py             # Bilgi bankası eşleştirme, gürültü filtresi, KB ilişkisi
-│   ├── local_ai.py             # Ollama ve LM Studio yerel istemcisi
-│   ├── reporter.py             # Anonim HTML & Markdown rapor üreticisi
-│   └── demo_data.py            # Demo modu için örnek veri seti
-├── ui/
-│   ├── main_window.py          # Sol menülü ana pencere (Genel Bakış, Olaylar, BSOD)
-│   ├── icons.py                # Özel QPainter vektör ikon seti
-│   ├── chart_widget.py         # QPainter ile günlük trend grafiği
-│   ├── ai_dialog.py            # Yerel YZ ayarları ve hızlı model seçici
-│   └── styles.py               # Koyu ve Açık QSS temaları
-├── data/error_kb.json          # 34 adet Türkçe/İngilizce Windows hata kuralı
-├── locales/{tr,en}.json        # Arayüz çeviri dosyaları
-├── docs/screenshots/           # Ekran görüntüleri
-├── releases/v1.0.0/            # Sürümlü .zip / .rar paketleri ve SHA256SUMS.txt
-├── build_exe.py                # İkon üretici ve tek dosya PyInstaller derleyici
-└── LICENSE                     # MIT Lisansı
-```
-
-### Geliştirici & Lisans
-
-- **Geliştirici:** [f0rlinux](https://github.com/f0rlinux-git)
-- **Lisans:** [MIT License](./LICENSE)
 
 ---
 
 <a id="english"></a>
 ## 🇬🇧 English
 
-I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (English and Turkish).
+I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
-Everything runs locally on your machine — no cloud services, no accounts, and no telemetry.
+By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
 
-### Works completely without AI
+### 🎉 What's New & Fixed in v1.1.0 (Major Update)
 
-You don't need to install any LLM to use WhyCrash. It works out of the box on Windows 10 and 11:
+Following `v1.0.0`, I tested WhyCrash thoroughly on real Windows logs and crash dumps, fixed every bug I caught, and shipped the features I wanted most:
 
-- **Built-in Knowledge Base:** Ships with 34 common Windows errors and BSOD stop codes (`Kernel-Power 41`, `Display 4101`, `nvlddmkm`, `WHEA-Logger`, `disk/NTFS`, `volmgr`, `MEMORY_MANAGEMENT`, `VIDEO_TDR_FAILURE`, `DRIVER_IRQL_NOT_LESS_OR_EQUAL`, etc.) with plain explanations, likely causes, and ordered steps to try.
-- **Noise Filtering:** Hides harmless spam that shows up on nearly every healthy Windows PC (`DCOM 10016`, `DeviceSetupManager 131`, `Kernel-EventTracing`, `Schannel`).
-- **Pure-Python Minidump Parser:** Reads `.dmp` files from `C:\Windows\Minidump` and `%LOCALAPPDATA%\CrashDumps` without needing WinDbg (supports both user-mode `MDMP` and kernel `PAGEDU64` / `PAGEDUMP` headers).
-- **Windows Update Correlation:** Flags crashes and errors that showed up within 72 hours after a Windows Update (`Get-HotFix`).
-- **Live Watch & Demo Mode:** Optionally polls for new events every 5 seconds in the background. Demo Mode loads realistic sample crashes so you can explore the app without touching real logs.
-- **Dark / Light Themes & Live EN/TR Switching:** Toggle theme or language anytime from the bottom of the sidebar.
-- **Anonymized Reports:** Export self-contained HTML or Markdown reports with optional redaction for usernames, hostnames, `C:\Users\...` paths, SIDs, emails, MACs, and IP addresses.
-- **Smart UAC Handling:** Starts fine without admin privileges and shows a one-click *Relaunch as Admin* banner if `C:\Windows\Minidump` is locked.
+- **Full Spanish (`ES`) Support:** The entire UI, reports, all 65 KB entries, AI prompts, and offline raw event translator now run in **English (EN) / Turkish (TR) / Spanish (ES)** via the new sidebar language menu.
+- **Strict AI Language Sync + UTF-8 Fix:** AI outputs strictly match your active UI language (`EN`, `TR`, or `ES`), even when raw OS logs are in another language. Fixed the SSE `ISO-8859-1` mojibake bug affecting Turkish characters, and cached AI outputs per `(finding_id, language)`.
+- **Vector PDF Report Export:** Export clean, print-ready anonymized `.pdf` reports using PyQt6's built-in `QPrinter` + `QTextDocument` (zero extra dependencies or bloat).
+- **Optional BYOK Cloud AI (OpenRouter & Gemini API):** Alongside local Ollama / LM Studio, you can connect **OpenRouter** or **Gemini API** with your own key.
+  - Keys are stored locally per provider in `QSettings` and can be viewed, edited, or cleared anytime (**`✓ Saved`** / **Show** / **Clear**).
+  - OpenRouter now performs real `/auth/key` verification and suggests live-verified free technical models (`openrouter/free`, `google/gemma-4-31b-it:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-super-vl:free`, `z-ai/glm-5.3:free`, `prime-intellect/intellect-4:free`, etc.).
+  - Switching to a cloud provider auto-enables anonymization and shows a clear privacy notice.
+- **BSOD Photo Analyzer (Local Windows OCR + Optional Vision AI):** Drop a phone photo of a Blue Screen. Native `Windows.Media.Ocr` extracts the Stop Code and failed driver offline and matches the built-in KB (with editable text + *Re-match KB*). You can also send the photo to a Vision-capable LLM for a deeper breakdown.
+- **Enhanced External `.dmp` Support, Drag & Drop & Auto WinDbg Installer:** Drag and drop a friend's `.dmp` file straight onto the window. External dumps get `[EXT]` badges, skip local Windows Update correlation, and do not penalize your local health score. If WinDbg (`cdb.exe`) is missing, WhyCrash can automatically install `Microsoft.WinDbg` via `winget` and immediately run `!analyze -v`.
+- **65-Entry Audited Knowledge Base (34 → 65):** Added all **26 kernel BSOD** stop codes, **6 user-mode MDMP exceptions** (`0x80000003`, `0xC0000409`, `0xC0000005`, `0xC00000FD`, `0xC0000374`, `0xE0434352`), and real-world Windows Event rules. Fixed `volmgr 161` vs `162` (`161` = failed, `162` = succeeded), removed ambiguous short keywords (`141`, `117`), upgraded `match_bugcheck()` to exact-hex + longest-keyword priority, and added context-aware fallback steps for unmatched entries.
+- **Offline Trilingual Raw Event Translation (`TR ↔ EN ↔ ES`):** Common OS Event Log messages (`6008`, `41`, `1001`, `1000`, `1002`, `7000`, `7009`, `7023`, `7038`, `20`, `1014`, `8193`, `1017`, `264`, `31`, `5`, etc.) are automatically translated offline to match your UI language, with a one-click **Original** toggle.
 
----
-
-### Optional Local LLM Support (Ollama / LM Studio)
-
-If you want deeper commentary on a raw error message or crash dump, you can connect a local model running on your own PC. Prompts only hit `localhost`.
-
-#### 1. Installing Ollama on Windows 10/11
-
-Open Windows Terminal or PowerShell and run:
-
-```powershell
-winget install Ollama.Ollama
-```
-
-Or download the installer directly from [ollama.com/download](https://ollama.com/download).
-
-Verify it's installed:
-
-```powershell
-ollama --version
-```
-
-> If `ollama` isn't recognized right after running `winget install`, close and reopen PowerShell so `PATH` refreshes.
-
-#### 2. Recommended Lightweight Models
-
-You don't need massive models for event logs and BSOD triage. These work fast and give practical answers:
-
-| Model | Approx. Size | Pull Command | Best For |
-| :--- | :---: | :--- | :--- |
-| **`qwen2.5:3b`** | ~2.0 GB | `ollama pull qwen2.5:3b` | **Best lightweight starting point.** Fast on modest hardware, solid in both English and Turkish. |
-| **`gemma3:4b`** | ~3.3 GB | `ollama pull gemma3:4b` | Very clear explanations if you have 4–6 GB VRAM or 8–16 GB RAM. |
-| **`phi4-mini`** | ~2.5 GB | `ollama pull phi4-mini` | Strong at structured troubleshooting steps and Windows error codes. |
-| **`qwen2.5:7b`** | ~4.7 GB | `ollama pull qwen2.5:7b` | Deeper root-cause analysis when you have 8 GB+ VRAM or 16 GB+ RAM. |
-| **`llama3.2:3b`** | ~2.0 GB | `ollama pull llama3.2:3b` | Fast, lightweight English-first alternative. |
-
-Example download:
-
-```powershell
-ollama pull qwen2.5:3b
-```
-
-#### 3. Connecting Inside WhyCrash
-
-1. Click **Local AI** in the sidebar and choose **Ollama** or **LM Studio**.
-2. Click **Test & Load Models** (or tap one of the recommended model chips to fill it in).
-3. Keep **Anonymize username, hostname, paths, SIDs, and IPs** checked.
-4. Hit **Save**, then use **Ask Local AI** inside the Events or BSOD inspector.
-
-> For LM Studio, start the server under **Local Server** (default `http://localhost:1234/v1`) and select **LM Studio** inside WhyCrash.
-
----
-
-### Downloads & Releases
+### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **Versioned Archive Folder:** [`releases/v1.0.0/`](./releases/v1.0.0/)
-  - `WhyCrash-v1.0.0-win64.zip` (`WhyCrash.exe`, `LICENSE`, `README.md`)
-  - `WhyCrash-v1.0.0-win64.rar` (`WhyCrash.exe`, `LICENSE`, `README.md`)
-  - `SHA256SUMS.txt`
-
----
-
-### Windows Defender / Unsigned `.exe` Note
-
-> **Note:** Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. You can verify the downloaded binary against the SHA-256 hash below, or build it yourself directly from source.
-
-**WhyCrash v1.0.0 (`WhyCrash.exe`) SHA-256:**
+- **SHA-256 (`WhyCrash.exe` v1.1.0):**
 ```text
-e20124a3f50abfa8a3c705a78263a32174fc390dace8752cede50c2037533cc6
+e614cc17bc9efcddb2e786dd42bff79d41e299944ce9b032387e95710fea644d
 ```
-
-Verify in PowerShell:
-
-```powershell
-Get-FileHash .\WhyCrash.exe -Algorithm SHA256
-```
-
-Or run / build from source:
-
-```powershell
-git clone https://github.com/f0rlinux-git/WhyCrash.git
-cd WhyCrash
-pip install -r requirements.txt
-
-# Run from source
-python main.py
-
-# Try with synthetic demo data
-python main.py --demo
-
-# Build portable dist/WhyCrash.exe
-python build_exe.py
-```
+> Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
 ---
 
-### Developer & License
+<a id="espanol"></a>
+## 🇪🇸 Español
 
-- **Developer:** [f0rlinux](https://github.com/f0rlinux-git)
-- **License:** [MIT License](./LICENSE)
+Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
+
+Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades y correcciones en v1.1.0 (Gran Actualización)
+
+Después de `v1.0.0`, probé WhyCrash con registros y volcados reales de Windows, corregí cada fallo detectado y añadí las funciones principales:
+
+- **Soporte completo en Español (`ES`):** Toda la interfaz, informes, las 65 reglas de la base de conocimientos, prompts de IA y el traductor sin conexión de eventos funcionan ahora en **EN / TR / ES** desde el menú de idioma de la barra lateral.
+- **Sincronización estricta del idioma de IA + corrección UTF-8:** La IA responde estrictamente en el idioma activo de la app (`EN`, `TR` o `ES`), incluso si el registro del sistema está en otro idioma. Se corrigió el problema de codificación `ISO-8859-1` en streaming SSE y las respuestas se guardan por idioma.
+- **Exportación de informes en PDF:** Genera informes `.pdf` limpios, vectoriales y anonimizados usando el motor integrado de PyQt6 (`QPrinter` + `QTextDocument`), sin dependencias adicionales.
+- **IA opcional en la nube (OpenRouter y Gemini API — BYOK):** Además de Ollama / LM Studio locales, puedes conectar **OpenRouter** o **Gemini API** con tu propia clave.
+  - Las claves se guardan localmente por proveedor en `QSettings` y pueden verse, editarse o borrarse (**`✓ Guardada`** / **Mostrar** / **Borrar**).
+  - OpenRouter verifica realmente la clave mediante `/auth/key` y recomienda modelos técnicos gratuitos verificados (`openrouter/free`, `google/gemma-4-31b-it:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-super-vl:free`, `z-ai/glm-5.3:free`, `prime-intellect/intellect-4:free`, etc.).
+  - Al cambiar a un proveedor en la nube, la anonimización se activa automáticamente y se muestra un aviso de privacidad claro.
+- **Analizador de fotos BSOD (Windows OCR local + IA con visión opcional):** Arrastra una foto de pantalla azul tomada con el móvil. `Windows.Media.Ocr` extrae el código y controlador sin conexión y los cruza con la base de conocimientos (texto editable + *Reemparejar KB*), o puedes enviar la imagen a un modelo con visión.
+- **Volcados `.dmp` externos, arrastrar y soltar e instalación automática de WinDbg:** Arrastra un `.dmp` de otro equipo directamente a la ventana. Se etiqueta como `[EXTERNO]`, no se mezcla con tus actualizaciones locales y no afecta tu puntuación de salud. Si falta WinDbg (`cdb.exe`), WhyCrash puede instalar `Microsoft.WinDbg` automáticamente mediante `winget` y ejecutar `!analyze -v`.
+- **Base de conocimientos auditada de 65 reglas (34 → 65):** Incluye los **26 códigos BSOD** de núcleo, **6 excepciones MDMP** de usuario (`0x80000003`, `0xC0000409`, `0xC0000005`, `0xC00000FD`, `0xC0000374`, `0xE0434352`) y reglas reales de eventos. Se corrigió la distinción `volmgr 161/162` (`161` = fallo, `162` = éxito), se eliminaron palabras clave ambiguas (`141`, `117`) y se añadieron pasos de solución de respaldo para eventos sin regla específica.
+- **Traducción sin conexión de eventos sin procesar (`TR ↔ EN ↔ ES`):** Los mensajes habituales de Windows se traducen automáticamente sin conexión al idioma activo, con un botón **Original** para alternar al texto nativo.
+
+### Descargas e Integridad
+
+- **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
+- **SHA-256 (`WhyCrash.exe` v1.1.0):**
+```text
+e614cc17bc9efcddb2e786dd42bff79d41e299944ce9b032387e95710fea644d
+```
+> Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
+
+---
+
+### Proje Yapısı · Project Structure · Estructura
+
+```text
+WhyCrash/
+├── main.py                     # Entry point, High-DPI, crash logger
+├── core/
+│   ├── utils.py                # PyInstaller paths, UAC, anonymizer
+│   ├── i18n.py                 # Live EN / TR / ES translator
+│   ├── event_reader.py         # Hidden PowerShell Get-WinEvent / Get-HotFix + Live Watch
+│   ├── event_translator.py     # Offline TR <-> EN <-> ES raw event translator
+│   ├── dump_scanner.py         # Pure-Python MDMP/PAGEDU64 parser + WinDbg & winget installer
+│   ├── bsod_photo.py           # Native Windows.Media.Ocr BSOD photo parser
+│   ├── analyzer.py             # Two-pass KB matcher, noise filter, update correlation
+│   ├── local_ai.py             # Ollama, LM Studio, OpenRouter & Gemini streaming/vision client
+│   ├── reporter.py             # Anonymized HTML, Markdown & vector PDF exporter
+│   └── demo_data.py            # Synthetic demo dataset
+├── ui/
+│   ├── main_window.py          # App shell (Overview, Events, BSOD & Minidumps, Drag & Drop)
+│   ├── ai_dialog.py            # Local & BYOK Cloud AI settings dialog
+│   ├── bsod_photo_dialog.py    # BSOD Photo Analyzer modal
+│   ├── chart_widget.py         # QPainter daily trend chart
+│   ├── icons.py                # Custom QPainter vector icon set
+│   └── styles.py               # Dark & Light QSS themes
+├── data/error_kb.json          # 65 audited trilingual (EN/TR/ES) diagnostic rules
+├── locales/{en,tr,es}.json     # UI catalogs (232 keys x 3 languages)
+├── docs/screenshots/           # Screenshots gallery
+├── build_exe.py                # Icon generator & PyInstaller --onefile builder
+└── LICENSE                     # MIT License
+```
+
+### Geliştirici & Lisans · Developer & License
+
+- **Geliştirici / Developer / Desarrollador:** [f0rlinux](https://github.com/f0rlinux-git)
+- **Lisans / License / Licencia:** [MIT License](./LICENSE)

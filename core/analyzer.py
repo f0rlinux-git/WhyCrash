@@ -76,7 +76,13 @@ class DumpFinding:
     correlations: list[UpdateCorrelation] = field(default_factory=list)
 
     @property
+    def is_external(self) -> bool:
+        return self.dump.is_external
+
+    @property
     def finding_id(self) -> str:
+        if self.dump.is_external:
+            return f"dmp:ext:{self.dump.path}"
         return f"dmp:{self.dump.filename}"
 
 
@@ -214,14 +220,26 @@ class KnowledgeBase:
     def match_bugcheck(self, code: str, extra_text: str = "") -> dict | None:
         norm_code = _normalize_hex(code)
         low_text = (extra_text or "").lower()
-        for entry in self.entries:
-            rule = entry.get("match", {})
-            bugchecks = [_normalize_hex(b) for b in rule.get("bugchecks", [])]
-            if norm_code and norm_code in bugchecks:
-                return entry
-            keywords = [k.lower() for k in rule.get("keywords", [])]
-            if low_text and keywords and any(k in low_text for k in keywords):
-                return entry
+        # Pass 1: exact BugCheck / NTSTATUS hex match across all entries
+        if norm_code:
+            for entry in self.entries:
+                rule = entry.get("match", {})
+                bugchecks = [_normalize_hex(b) for b in rule.get("bugchecks", [])]
+                if norm_code in bugchecks:
+                    return entry
+        # Pass 2: keyword fallback (prefer longest/most specific matching keyword)
+        if low_text:
+            best_entry: dict | None = None
+            best_len = 0
+            for entry in self.entries:
+                rule = entry.get("match", {})
+                keywords = [k.lower() for k in rule.get("keywords", [])]
+                for kw in keywords:
+                    if kw and kw in low_text and len(kw) > best_len:
+                        best_len = len(kw)
+                        best_entry = entry
+            if best_entry is not None:
+                return best_entry
         return None
 
 
@@ -338,7 +356,7 @@ class Analyzer:
         dump_findings: list[DumpFinding] = []
         for dmp in dump_result.dumps:
             kb_match = self.kb.match_bugcheck(dmp.bugcheck_code, dmp.bugcheck_name)
-            corrs = correlate_hotfixes(dmp.timestamp, hotfixes, window_hours=72)
+            corrs = [] if dmp.is_external else correlate_hotfixes(dmp.timestamp, hotfixes, window_hours=72)
             dump_findings.append(DumpFinding(dump=dmp, kb_entry=kb_match, correlations=corrs))
 
         health_score = self._compute_health_score(findings, dump_findings)
@@ -373,7 +391,8 @@ class Analyzer:
         dump_findings: list[DumpFinding],
     ) -> int:
         penalty = 0
-        penalty += min(36, len(dump_findings) * 14)
+        local_dumps = [df for df in dump_findings if not df.is_external]
+        penalty += min(36, len(local_dumps) * 14)
 
         for f in findings:
             if f.is_noise:

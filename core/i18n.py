@@ -10,7 +10,7 @@ from PyQt6.QtCore import QLocale, QObject, QSettings, pyqtSignal
 
 from .utils import APP_NAME, resource_path
 
-SUPPORTED_LANGUAGES = ("en", "tr")
+SUPPORTED_LANGUAGES = ("en", "tr", "es")
 
 
 def _detect_default_language() -> str:
@@ -18,12 +18,16 @@ def _detect_default_language() -> str:
         qt_name = QLocale.system().name().lower()
         if qt_name.startswith("tr"):
             return "tr"
+        if qt_name.startswith("es"):
+            return "es"
     except Exception:
         pass
     try:
         sys_loc = (locale.getdefaultlocale()[0] or "").lower()
         if sys_loc.startswith("tr"):
             return "tr"
+        if sys_loc.startswith("es"):
+            return "es"
     except Exception:
         pass
     return "en"
@@ -70,7 +74,8 @@ class Translator(QObject):
         self.language_changed.emit(lang)
 
     def toggle_language(self) -> str:
-        new_lang = "tr" if self._language == "en" else "en"
+        idx = SUPPORTED_LANGUAGES.index(self._language) if self._language in SUPPORTED_LANGUAGES else 0
+        new_lang = SUPPORTED_LANGUAGES[(idx + 1) % len(SUPPORTED_LANGUAGES)]
         self.set_language(new_lang)
         return new_lang
 

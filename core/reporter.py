@@ -1,9 +1,14 @@
-"""Anonymized HTML and Markdown diagnostic report exporter (100% self-contained)."""
+"""Anonymized HTML, Markdown, and PDF diagnostic report exporter."""
 
 from __future__ import annotations
 
 import html
+from pathlib import Path
 from typing import Mapping
+
+from PyQt6.QtCore import QMarginsF
+from PyQt6.QtGui import QFont, QPageLayout, QPageSize, QTextDocument
+from PyQt6.QtPrintSupport import QPrinter
 
 from .analyzer import AnalysisReport, DiagnosticFinding
 from .i18n import Translator
@@ -20,6 +25,14 @@ def _finding_title(finding: DiagnosticFinding, translator: Translator) -> str:
     return f"{finding.group.provider} (Event {finding.group.event_id})"
 
 
+def _external_tag(translator: Translator) -> str:
+    if translator.language == "tr":
+        return "[HARİCİ]"
+    if translator.language == "es":
+        return "[EXTERNO]"
+    return "[EXTERNAL]"
+
+
 def generate_markdown_report(
     report: AnalysisReport,
     translator: Translator,
@@ -31,6 +44,7 @@ def generate_markdown_report(
     sys_info = get_system_info(anonymize=anonymize)
     findings = report.actionable_findings if hide_noise else report.findings
     yes_no = translator.t("report.yes") if anonymize else translator.t("report.no")
+    ext_tag = _external_tag(translator)
 
     lines = [
         f"# {translator.t('report.title')}",
@@ -124,7 +138,8 @@ def generate_markdown_report(
     else:
         for df in report.dump_findings:
             d = df.dump
-            lines.append(f"### `{d.filename}` — {d.bugcheck_code} ({d.bugcheck_name})")
+            tag = f"{ext_tag} " if df.is_external else ""
+            lines.append(f"### {tag}`{d.filename}` — {d.bugcheck_code} ({d.bugcheck_name})")
             lines.append(
                 f"- **Date:** {d.timestamp.strftime('%Y-%m-%d %H:%M')} | "
                 f"**Format:** {d.dump_format} | **Arch:** {d.architecture} | "
@@ -134,6 +149,12 @@ def generate_markdown_report(
             if df.kb_entry:
                 lines.append("")
                 lines.append(str(translator.pick(df.kb_entry.get("summary", ""))))
+            if d.windbg_output.strip():
+                lines.append("")
+                lines.append("**WinDbg (`!analyze -v`):**")
+                lines.append("```text")
+                lines.append(_maybe_anon(d.windbg_output.strip()[:2000], anonymize))
+                lines.append("```")
             if df.finding_id in notes and notes[df.finding_id].strip():
                 lines.append("")
                 lines.append(f"**{translator.t('report.ai_note')}:**")
@@ -171,6 +192,7 @@ def generate_html_report(
     sys_info = get_system_info(anonymize=anonymize)
     findings = report.actionable_findings if hide_noise else report.findings
     yes_no = translator.t("report.yes") if anonymize else translator.t("report.no")
+    ext_tag = _external_tag(translator)
     esc = html.escape
 
     badge_colors = {
@@ -236,16 +258,23 @@ def generate_html_report(
         )
 
     dump_rows: list[str] = []
+    dump_notes_html: list[str] = []
     for df in report.dump_findings:
         d = df.dump
+        ext_badge = f' <span class="ext-pill">{esc(ext_tag)}</span>' if df.is_external else ""
         dump_rows.append(
-            f"<tr><td><code>{esc(d.filename)}</code></td>"
+            f"<tr><td><code>{esc(d.filename)}</code>{ext_badge}</td>"
             f"<td>{d.timestamp.strftime('%Y-%m-%d %H:%M')}</td>"
             f"<td><code>{esc(d.bugcheck_code)}</code> {esc(d.bugcheck_name)}</td>"
             f"<td><code>{esc(d.suspected_driver or 'Unknown')}</code></td>"
             f"<td>{esc(d.dump_format)}</td>"
             f"<td>{esc(format_bytes(d.size_bytes))}</td></tr>"
         )
+        if df.finding_id in notes and notes[df.finding_id].strip():
+            dump_notes_html.append(
+                f'<div class="ai-box"><strong>{esc(translator.t("report.ai_note"))} — {esc(d.filename)}:</strong>'
+                f'<p>{esc(_maybe_anon(notes[df.finding_id].strip(), anonymize))}</p></div>'
+            )
 
     hf_rows = "".join(
         f"<tr><td><code>{esc(h.hotfix_id)}</code></td>"
@@ -276,6 +305,7 @@ def generate_html_report(
   .card {{ background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }}
   .card-head {{ display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }}
   .badge {{ font-size: 11px; font-weight: 700; color: #fff; padding: 3px 8px; border-radius: 6px; }}
+  .ext-pill {{ font-size: 10px; font-weight: 700; color: #c4b5fd; background: rgba(139, 92, 246, 0.22); border: 1px solid #8b5cf6; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }}
   .meta {{ font-size: 12px; color: #94a3b8; margin-bottom: 8px; }}
   .pill {{ display: inline-block; background: #0f172a; border: 1px solid #475569; border-radius: 5px; padding: 1px 6px; margin-right: 4px; font-family: Consolas, monospace; font-size: 11px; color: #7dd3fc; }}
   .alert {{ background: rgba(245, 158, 11, 0.14); border-left: 3px solid #f59e0b; padding: 8px 12px; border-radius: 4px; margin: 8px 0; font-size: 13px; color: #fde68a; }}
@@ -312,10 +342,253 @@ def generate_html_report(
   <h2>{esc(translator.t('report.findings'))}</h2>
   {"".join(finding_cards) if finding_cards else f'<div class="card">{esc(translator.t("overview.no_issues"))}</div>'}
   <h2>{esc(translator.t('report.bsod_section'))}</h2>
-  {"<table><tr><th>File</th><th>Date</th><th>Stop Code</th><th>Driver</th><th>Format</th><th>Size</th></tr>" + "".join(dump_rows) + "</table>" if dump_rows else f'<div class="card">{esc(translator.t("dumps.empty"))}</div>'}
+  {"<table><tr><th>File</th><th>Date</th><th>Stop Code</th><th>Driver</th><th>Format</th><th>Size</th></tr>" + "".join(dump_rows) + "</table>" + "".join(dump_notes_html) if dump_rows else f'<div class="card">{esc(translator.t("dumps.empty"))}</div>'}
   <h2>{esc(translator.t('report.updates_section'))}</h2>
   {"<table><tr><th>KB ID</th><th>Description</th><th>Installed On</th></tr>" + hf_rows + "</table>" if hf_rows else f'<div class="card">{esc(translator.t("overview.no_updates"))}</div>'}
   <div class="footer">{esc(translator.t('report.footer'))} &bull; {esc(APP_NAME)} v{APP_VERSION} &bull; <a href="{APP_AUTHOR_URL}" style="color:#38bdf8;text-decoration:none">{esc(translator.t('app.developer', author=APP_AUTHOR))}</a></div>
 </div>
 </body>
 </html>"""
+
+
+def generate_pdf_html_report(
+    report: AnalysisReport,
+    translator: Translator,
+    anonymize: bool = True,
+    hide_noise: bool = True,
+    ai_notes: Mapping[str, str] | None = None,
+) -> str:
+    """Build print-friendly HTML4/CSS2.1 markup compatible with Qt QTextDocument (no Grid/Flexbox)."""
+    notes = ai_notes or {}
+    sys_info = get_system_info(anonymize=anonymize)
+    findings = report.actionable_findings if hide_noise else report.findings
+    yes_no = translator.t("report.yes") if anonymize else translator.t("report.no")
+    ext_tag = _external_tag(translator)
+    esc = html.escape
+
+    badge_colors = {
+        "critical": "#dc2626",
+        "high": "#ea580c",
+        "medium": "#ca8a04",
+        "low": "#0284c7",
+    }
+    health_color = "#15803d" if report.health_score >= 80 else ("#b45309" if report.health_score >= 55 else "#dc2626")
+
+    finding_blocks: list[str] = []
+    for f in findings:
+        color = badge_colors.get(f.severity, "#475569")
+        title = _finding_title(f, translator)
+        sev_label = translator.t(f"sev.{f.severity}").upper()
+
+        parts: list[str] = [
+            f'<table width="100%" cellspacing="0" cellpadding="6" style="border:1px solid #cbd5e1;background:#ffffff;margin-bottom:10px;">',
+            f'<tr><td style="background:#f8fafc;border-bottom:1px solid #e2e8f0;">'
+            f'<span style="color:{color};font-weight:bold;font-size:8.5pt;">[{esc(sev_label)}]</span> '
+            f'<span style="color:#0f172a;font-weight:bold;font-size:10pt;">{esc(title)}</span><br/>'
+            f'<span style="color:#475569;font-size:8pt;">'
+            f'Provider: <code>{esc(f.group.provider)}</code> &bull; '
+            f'Event ID: <code>{f.group.event_id}</code> &bull; '
+            f'Log: <code>{esc(f.group.log_name)}</code> &bull; '
+            f'Count: <b>{f.group.count}</b> &bull; '
+            f'Last Seen: {f.group.last_seen.strftime("%Y-%m-%d %H:%M")}'
+            f"</span></td></tr>",
+            '<tr><td style="padding:7px 9px;font-size:8.5pt;color:#1e293b;">',
+        ]
+
+        if f.correlations:
+            corr_lines = "<br/>".join(
+                f"&#9888; {esc(translator.t('inspector.correlation_body', hours=c.hours_after, kb=c.hotfix.hotfix_id, desc=c.hotfix.description))}"
+                for c in f.correlations
+            )
+            parts.append(
+                f'<table width="100%" cellspacing="0" cellpadding="5" style="background:#fef3c7;border-left:3px solid #d97706;margin-bottom:6px;">'
+                f'<tr><td style="color:#92400e;font-size:8pt;">{corr_lines}</td></tr></table>'
+            )
+
+        if f.detected_drivers:
+            drv = ", ".join(esc(d) for d in f.detected_drivers)
+            parts.append(
+                f'<p style="margin:2px 0 5px 0;font-size:8pt;color:#334155;">'
+                f'<b>{esc(translator.t("inspector.drivers"))}:</b> <code>{drv}</code></p>'
+            )
+
+        if f.kb_entry:
+            summary = esc(str(translator.pick(f.kb_entry.get("summary", ""))))
+            causes = translator.pick(f.kb_entry.get("causes", []))
+            fixes = translator.pick(f.kb_entry.get("fixes", []))
+            parts.append(f'<p style="margin:3px 0 6px 0;">{summary}</p>')
+            if causes or fixes:
+                c_html = "".join(f"<li>{esc(str(c))}</li>" for c in causes) if causes else "<li>&mdash;</li>"
+                x_html = "".join(f"<li>{esc(str(x))}</li>" for x in fixes) if fixes else "<li>&mdash;</li>"
+                parts.append(
+                    f'<table width="100%" cellspacing="0" cellpadding="4" style="margin-bottom:5px;">'
+                    f'<tr>'
+                    f'<td width="50%" valign="top" style="font-size:8pt;"><b>{esc(translator.t("inspector.causes"))}</b><ul style="margin:3px 0 0 14px;">{c_html}</ul></td>'
+                    f'<td width="50%" valign="top" style="font-size:8pt;"><b>{esc(translator.t("inspector.fixes"))}</b><ol style="margin:3px 0 0 14px;">{x_html}</ol></td>'
+                    f'</tr></table>'
+                )
+
+        if f.finding_id in notes and notes[f.finding_id].strip():
+            ai_txt = esc(_maybe_anon(notes[f.finding_id].strip(), anonymize)).replace("\n", "<br/>")
+            parts.append(
+                f'<table width="100%" cellspacing="0" cellpadding="5" style="background:#eef2ff;border-left:3px solid #4f46e5;margin:5px 0;">'
+                f'<tr><td style="font-size:8pt;color:#1e1b4b;"><b>{esc(translator.t("report.ai_note"))}:</b><br/>{ai_txt}</td></tr></table>'
+            )
+
+        msg = _maybe_anon(f.group.sample_message.strip(), anonymize)
+        if msg:
+            safe_msg = esc(msg[:900]).replace("\n", "<br/>")
+            parts.append(
+                f'<table width="100%" cellspacing="0" cellpadding="5" style="background:#f1f5f9;border:1px solid #e2e8f0;margin-top:4px;">'
+                f'<tr><td style="font-family:Consolas,monospace;font-size:7pt;color:#334155;">{safe_msg}</td></tr></table>'
+            )
+
+        parts.append("</td></tr></table>")
+        finding_blocks.append("".join(parts))
+
+    dump_rows_html: list[str] = []
+    dump_notes_html: list[str] = []
+    for df in report.dump_findings:
+        d = df.dump
+        ext_txt = f' <span style="color:#6d28d9;font-weight:bold;">{esc(ext_tag)}</span>' if df.is_external else ""
+        dump_rows_html.append(
+            f'<tr>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(d.filename)}</code>{ext_txt}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{d.timestamp.strftime("%Y-%m-%d %H:%M")}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(d.bugcheck_code)}</code> {esc(d.bugcheck_name)}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(d.suspected_driver or "Unknown")}</code></td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(format_bytes(d.size_bytes))}</td>'
+            f'</tr>'
+        )
+        if d.windbg_output.strip():
+            wtxt = esc(_maybe_anon(d.windbg_output.strip()[:1400], anonymize)).replace("\n", "<br/>")
+            dump_notes_html.append(
+                f'<table width="100%" cellspacing="0" cellpadding="5" style="background:#f1f5f9;border:1px solid #cbd5e1;margin:6px 0;">'
+                f'<tr><td style="font-family:Consolas,monospace;font-size:7pt;color:#0f172a;"><b>WinDbg (!analyze -v) — {esc(d.filename)}:</b><br/>{wtxt}</td></tr></table>'
+            )
+        if df.finding_id in notes and notes[df.finding_id].strip():
+            ai_txt = esc(_maybe_anon(notes[df.finding_id].strip(), anonymize)).replace("\n", "<br/>")
+            dump_notes_html.append(
+                f'<table width="100%" cellspacing="0" cellpadding="5" style="background:#eef2ff;border-left:3px solid #4f46e5;margin:6px 0;">'
+                f'<tr><td style="font-size:8pt;color:#1e1b4b;"><b>{esc(translator.t("report.ai_note"))} — {esc(d.filename)}:</b><br/>{ai_txt}</td></tr></table>'
+            )
+
+    hf_rows_html = "".join(
+        f'<tr>'
+        f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(h.hotfix_id)}</code></td>'
+        f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(h.description)}</td>'
+        f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{h.installed_on.strftime("%Y-%m-%d") if h.installed_on else "N/A"}</td>'
+        f'</tr>'
+        for h in report.hotfixes
+    )
+
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{esc(translator.t('report.title'))}</title>
+</head>
+<body style="font-family:'Segoe UI',sans-serif;color:#0f172a;background:#ffffff;">
+<table width="100%" cellspacing="0" cellpadding="0" style="border-bottom:2px solid #4f46e5;margin-bottom:12px;">
+  <tr>
+    <td style="padding-bottom:6px;">
+      <span style="font-size:16pt;font-weight:bold;color:#0f172a;">{esc(translator.t('report.title'))}</span><br/>
+      <span style="font-size:8pt;color:#475569;">
+        {esc(translator.t('report.generated'))}: {report.generated_at.strftime('%Y-%m-%d %H:%M:%S')} &bull;
+        {esc(translator.t('report.anonymized'))}: {esc(yes_no)} &bull;
+        Window: {report.days} {esc(translator.t('toolbar.days_suffix'))} &bull;
+        {esc(APP_NAME)} v{APP_VERSION} ({esc(APP_AUTHOR)})
+      </span>
+    </td>
+  </tr>
+</table>
+
+<table width="100%" cellspacing="6" cellpadding="8" style="margin-bottom:12px;">
+  <tr>
+    <td width="25%" style="border:1px solid #cbd5e1;background:#f8fafc;">
+      <span style="font-size:7.5pt;color:#475569;">{esc(translator.t('kpi.health_score'))}</span><br/>
+      <span style="font-size:15pt;font-weight:bold;color:{health_color};">{report.health_score}/100</span>
+    </td>
+    <td width="25%" style="border:1px solid #cbd5e1;background:#f8fafc;">
+      <span style="font-size:7.5pt;color:#475569;">{esc(translator.t('kpi.critical_bsod'))}</span><br/>
+      <span style="font-size:15pt;font-weight:bold;color:#0f172a;">{len(report.dump_findings)} / {report.critical_event_count}</span>
+    </td>
+    <td width="25%" style="border:1px solid #cbd5e1;background:#f8fafc;">
+      <span style="font-size:7.5pt;color:#475569;">{esc(translator.t('kpi.actionable'))}</span><br/>
+      <span style="font-size:15pt;font-weight:bold;color:#0f172a;">{len(report.actionable_findings)}</span>
+    </td>
+    <td width="25%" style="border:1px solid #cbd5e1;background:#f8fafc;">
+      <span style="font-size:7.5pt;color:#475569;">{esc(translator.t('kpi.updates'))}</span><br/>
+      <span style="font-size:15pt;font-weight:bold;color:#0f172a;">{len(report.hotfixes)} ({report.correlated_count})</span>
+    </td>
+  </tr>
+</table>
+
+<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:12px 0 6px 0;">{esc(translator.t('report.system_info'))}</h2>
+<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:12px;font-size:8.5pt;">
+  <tr style="background:#f8fafc;">
+    <th align="left" width="18%" style="border-bottom:1px solid #e2e8f0;color:#475569;">OS</th>
+    <td width="32%" style="border-bottom:1px solid #e2e8f0;">{esc(sys_info['os'])} ({esc(sys_info['version'])})</td>
+    <th align="left" width="18%" style="border-bottom:1px solid #e2e8f0;color:#475569;">Architecture</th>
+    <td width="32%" style="border-bottom:1px solid #e2e8f0;">{esc(sys_info['architecture'])}</td>
+  </tr>
+  <tr>
+    <th align="left" style="color:#475569;">Hostname</th>
+    <td>{esc(sys_info['hostname'])}</td>
+    <th align="left" style="color:#475569;">User</th>
+    <td>{esc(sys_info['username'])}</td>
+  </tr>
+</table>
+
+<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:12px 0 6px 0;">{esc(translator.t('report.findings'))}</h2>
+{"".join(finding_blocks) if finding_blocks else f'<p style="font-size:8.5pt;color:#475569;">{esc(translator.t("overview.no_issues"))}</p>'}
+
+<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:12px 0 6px 0;">{esc(translator.t('report.bsod_section'))}</h2>
+{f'<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:8px;"><tr style="background:#f1f5f9;font-size:8pt;color:#334155;"><th align="left">File</th><th align="left">Date</th><th align="left">Stop Code</th><th align="left">Driver</th><th align="left">Size</th></tr>{"".join(dump_rows_html)}</table>' + "".join(dump_notes_html) if dump_rows_html else f'<p style="font-size:8.5pt;color:#475569;">{esc(translator.t("dumps.empty"))}</p>'}
+
+<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:12px 0 6px 0;">{esc(translator.t('report.updates_section'))}</h2>
+{f'<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:10px;"><tr style="background:#f1f5f9;font-size:8pt;color:#334155;"><th align="left">KB ID</th><th align="left">Description</th><th align="left">Installed On</th></tr>{hf_rows_html}</table>' if hf_rows_html else f'<p style="font-size:8.5pt;color:#475569;">{esc(translator.t("overview.no_updates"))}</p>'}
+
+<p style="font-size:7.5pt;color:#64748b;text-align:center;margin-top:16px;border-top:1px solid #e2e8f0;padding-top:6px;">
+  {esc(translator.t('report.footer'))} &bull; {esc(APP_NAME)} v{APP_VERSION} &bull; {esc(translator.t('app.developer', author=APP_AUTHOR))}
+</p>
+</body>
+</html>"""
+
+
+def export_pdf_report(
+    report: AnalysisReport,
+    translator: Translator,
+    out_path: str | Path,
+    anonymize: bool = True,
+    hide_noise: bool = True,
+    ai_notes: Mapping[str, str] | None = None,
+) -> Path:
+    """Render the diagnostic report directly to a vector PDF via PyQt6 QPrinter + QTextDocument."""
+    target = Path(out_path)
+    pdf_html = generate_pdf_html_report(
+        report=report,
+        translator=translator,
+        anonymize=anonymize,
+        hide_noise=hide_noise,
+        ai_notes=ai_notes,
+    )
+
+    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+    printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+    printer.setOutputFileName(str(target))
+    printer.setDocName(translator.t("report.title"))
+    printer.setCreator(f"{APP_NAME} v{APP_VERSION}")
+    layout = QPageLayout(
+        QPageSize(QPageSize.PageSizeId.A4),
+        QPageLayout.Orientation.Portrait,
+        QMarginsF(14.0, 14.0, 14.0, 14.0),
+        QPageLayout.Unit.Millimeter,
+    )
+    printer.setPageLayout(layout)
+
+    doc = QTextDocument()
+    doc.setDefaultFont(QFont("Segoe UI", 9))
+    doc.setHtml(pdf_html)
+    doc.print(printer)
+    return target

@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import struct
+import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable
+
+from PyQt6.QtCore import QThread, pyqtSignal
+
+from .utils import subprocess_flags
 
 BUGCHECK_NAMES: dict[str, str] = {
     "0x0000000A": "IRQL_NOT_LESS_OR_EQUAL",
@@ -133,6 +139,8 @@ class MinidumpInfo:
     suspected_driver: str = ""
     modules: list[str] = field(default_factory=list)
     parse_error: str = ""
+    is_external: bool = False
+    windbg_output: str = ""
 
 
 @dataclass(slots=True)
@@ -234,6 +242,14 @@ def _parse_mdmp(data: bytes, info: MinidumpInfo) -> None:
                 info.bugcheck_name = "BREAKPOINT"
             elif exc_code == 0xC0000409:
                 info.bugcheck_name = "STACK_BUFFER_OVERRUN"
+            elif exc_code == 0xC0000374:
+                info.bugcheck_name = "HEAP_CORRUPTION"
+            elif exc_code == 0xC000001D:
+                info.bugcheck_name = "ILLEGAL_INSTRUCTION"
+            elif exc_code == 0xC0000094:
+                info.bugcheck_name = "INTEGER_DIVIDE_BY_ZERO"
+            elif exc_code == 0xE0434352:
+                info.bugcheck_name = "CLR_DOTNET_EXCEPTION"
             info.bugcheck_code = info.exception_code
 
     # ModuleListStream (type 4)
@@ -389,3 +405,229 @@ def scan_minidumps(extra_dirs: Iterable[Path] | None = None) -> DumpScanResult:
 
     result.dumps.sort(key=lambda d: d.timestamp, reverse=True)
     return result
+
+
+_WINDBG_KEY_PREFIXES = (
+    "BUGCHECK_CODE:",
+    "BUGCHECK_STR:",
+    "BUGCHECK_P1:",
+    "BUGCHECK_P2:",
+    "BUGCHECK_P3:",
+    "BUGCHECK_P4:",
+    "PROCESS_NAME:",
+    "MODULE_NAME:",
+    "IMAGE_NAME:",
+    "SYMBOL_NAME:",
+    "FAULTING_MODULE:",
+    "DEFAULT_BUCKET_ID:",
+    "FAILURE_BUCKET_ID:",
+)
+
+
+WINDBG_DOWNLOAD_URL = "https://aka.ms/windbg/download"
+_WINGET_ALREADY_INSTALLED_CODES = {0x8A15002B, -1978335189}
+
+
+def find_cdb_exe() -> Path | None:
+    """Locate optional WinDbg / Windows SDK cdb.exe debugger if installed (including MSIX Store WinDbg)."""
+    for name in ("cdbX64.exe", "cdb.exe", "cdbX86.exe"):
+        found = shutil.which(name)
+        if found:
+            p = Path(found)
+            if p.exists():
+                return p
+
+    candidates: list[Path] = []
+    local_app = os.environ.get("LOCALAPPDATA")
+    if local_app:
+        win_apps = Path(local_app) / "Microsoft" / "WindowsApps"
+        candidates.extend([win_apps / "cdbX64.exe", win_apps / "cdb.exe"])
+        if win_apps.exists():
+            for pkg_dir in sorted(win_apps.glob("Microsoft.WinDbg_*")):
+                candidates.extend([pkg_dir / "cdbX64.exe", pkg_dir / "cdb.exe"])
+
+    candidates.extend([
+        Path(r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"),
+        Path(r"C:\Program Files\Windows Kits\10\Debuggers\x64\cdb.exe"),
+        Path(r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x86\cdb.exe"),
+        Path(r"C:\Program Files (x86)\Windows Kits\10\Debuggers\arm64\cdb.exe"),
+    ])
+
+    for cand in candidates:
+        if cand.exists():
+            return cand
+
+    # Fallback: resolve MSIX package InstallLocation via PowerShell in case execution alias isn't registered yet
+    if os.name == "nt":
+        try:
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "(Get-AppxPackage -Name 'Microsoft.WinDbg' -ErrorAction SilentlyContinue | Select-Object -First 1).InstallLocation",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=8,
+                creationflags=subprocess_flags(),
+            )
+            install_dir = (proc.stdout or "").strip()
+            if install_dir:
+                root = Path(install_dir)
+                for sub in ("amd64/cdb.exe", "x86/cdb.exe", "arm64/cdb.exe", "cdb.exe"):
+                    cand = root / sub
+                    if cand.exists():
+                        return cand
+        except Exception:
+            pass
+    return None
+
+
+def install_windbg(progress_cb=None, timeout: int = 300) -> tuple[bool, str]:
+    """Install Microsoft WinDbg (with cdb.exe) automatically via winget."""
+    if os.name != "nt":
+        return False, "Automatic WinDbg installation is only supported on Windows."
+    winget = shutil.which("winget")
+    if not winget:
+        return False, "winget_missing"
+
+    cmd = [
+        winget,
+        "install",
+        "--id",
+        "Microsoft.WinDbg",
+        "--exact",
+        "--source",
+        "winget",
+        "--accept-package-agreements",
+        "--accept-source-agreements",
+        "--disable-interactivity",
+    ]
+    lines: list[str] = []
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=subprocess_flags(),
+        )
+        assert proc.stdout is not None
+        for raw_line in proc.stdout:
+            clean = raw_line.strip().replace("\r", "")
+            if not clean or set(clean) <= {"-", "\\", "|", "/", " "}:
+                continue
+            lines.append(clean)
+            if progress_cb is not None:
+                progress_cb(clean)
+        rc = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return False, f"winget install timed out after {timeout}s."
+    except Exception as exc:
+        return False, str(exc)
+
+    cdb = find_cdb_exe()
+    if cdb is not None and (rc == 0 or rc in _WINGET_ALREADY_INSTALLED_CODES):
+        return True, str(cdb)
+    if rc == 0 or rc in _WINGET_ALREADY_INSTALLED_CODES:
+        return True, "Microsoft.WinDbg installed."
+    tail = "\n".join(lines[-8:]) or f"winget exited with code {rc}."
+    return False, tail
+
+
+class WinDbgInstallWorker(QThread):
+    """Background worker that installs Microsoft.WinDbg via winget."""
+
+    progress_line = pyqtSignal(str)
+    finished_install = pyqtSignal(bool, str)
+
+    def __init__(self, timeout: int = 300, parent=None) -> None:
+        super().__init__(parent)
+        self.timeout = timeout
+
+    def run(self) -> None:
+        ok, msg = install_windbg(progress_cb=self.progress_line.emit, timeout=self.timeout)
+        self.finished_install.emit(ok, msg)
+
+
+def _extract_windbg_summary(raw_output: str) -> str:
+    """Extract concise diagnostic fields and STACK_TEXT from WinDbg !analyze -v output."""
+    lines = raw_output.splitlines()
+    summary: list[str] = []
+    stack_lines: list[str] = []
+    in_stack = False
+
+    for line in lines:
+        stripped = line.strip()
+        if any(stripped.startswith(pref) for pref in _WINDBG_KEY_PREFIXES):
+            summary.append(stripped)
+            continue
+        if stripped.startswith("STACK_TEXT:"):
+            in_stack = True
+            stack_lines.append("STACK_TEXT:")
+            continue
+        if in_stack:
+            if not stripped or stripped.startswith(("SYMBOL_NAME:", "MODULE_NAME:", "IMAGE_NAME:", "STACK_COMMAND:", "FAILURE_BUCKET_ID:", "BUCKET_ID:", "Followup:")):
+                in_stack = False
+            elif len(stack_lines) < 28:
+                stack_lines.append(stripped)
+
+    combined = summary + ([""] + stack_lines if stack_lines else [])
+    if combined:
+        return "\n".join(combined).strip()
+    return "\n".join(lines[-50:]).strip()
+
+
+def run_windbg_analyze(dump_path: Path, timeout: int = 35) -> tuple[bool, str]:
+    """Run optional WinDbg cdb.exe '!analyze -v; q' against a .dmp file."""
+    cdb = find_cdb_exe()
+    if cdb is None:
+        return False, "WinDbg (cdb.exe) not found on this system."
+    if not dump_path.exists():
+        return False, f"Dump file not found: {dump_path}"
+
+    cmd = [str(cdb), "-z", str(dump_path), "-c", "!analyze -v; q"]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            creationflags=subprocess_flags(),
+        )
+        raw = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+        cleaned = _extract_windbg_summary(raw)
+        if not cleaned:
+            return False, f"cdb.exe returned no output (exit code {proc.returncode})."
+        return True, cleaned
+    except subprocess.TimeoutExpired:
+        return False, f"WinDbg analysis timed out after {timeout}s."
+    except Exception as exc:
+        return False, str(exc)
+
+
+class WinDbgWorker(QThread):
+    """Background worker for optional WinDbg !analyze -v dump inspection."""
+
+    finished_analysis = pyqtSignal(str, bool, str)
+
+    def __init__(self, dump_path: Path, timeout: int = 35, parent=None) -> None:
+        super().__init__(parent)
+        self.dump_path = dump_path
+        self.timeout = timeout
+
+    def run(self) -> None:
+        ok, output = run_windbg_analyze(self.dump_path, timeout=self.timeout)
+        self.finished_analysis.emit(str(self.dump_path), ok, output)
