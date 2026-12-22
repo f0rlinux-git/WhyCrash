@@ -105,8 +105,52 @@ WhyCrash'i kullanmak için herhangi bir yapay zeka kurman veya API anahtarı gir
 
 ### İsteğe Bağlı Yerel & Bulut YZ Kurulumu
 
-- **Yerel (Varsayılan — %100 Çevrimdışı):** PowerShell'de `winget install Ollama.Ollama` ile Ollama kurup hafif modellerden birini çekebilirsin (`ollama pull qwen2.5:3b`, `gemma3:4b`, `qwen2.5vl:3b`, `qwen2.5:7b`) ya da LM Studio Local Server (`http://localhost:1234/v1`) bağlayabilirsin.
-- **Bulut (İsteğe Bağlı — BYOK):** Sol menüden **YZ Ayarları** → **OpenRouter** veya **Gemini API** seç, kendi anahtarını yapıştır ve **Doğrula ve Modelleri Yükle**'ye bas. Anahtarın yalnızca kendi bilgisayarındaki `QSettings` altında saklanır, `.exe` veya GitHub'a asla dahil edilmez.
+#### 1. Yerel YZ — Ollama Kurulumu ve Önerilen Modeller (Varsayılan · %100 Çevrimdışı)
+
+PowerShell veya Windows Terminal'i açıp şu komutu çalıştırman yeterli:
+
+```powershell
+winget install Ollama.Ollama
+```
+
+İstersen doğrudan [ollama.com/download](https://ollama.com/download) adresinden kurulum dosyasını indirip kurabilirsin. Kurulumdan sonra doğrulamak için:
+
+```powershell
+ollama --version
+```
+
+> Kurulumdan hemen sonra `ollama` komutu tanınmazsa PowerShell penceresini kapatıp yeniden aç (`PATH` yenilenir).
+
+Donanımına göre önerdiğim modeller:
+
+| Model | Yaklaşık Boyut | İndirme Komutu | Kullanım Amacı |
+| :--- | :---: | :--- | :--- |
+| **`qwen2.5:3b`** | ~2.0 GB | `ollama pull qwen2.5:3b` | **Düşük RAM/VRAM için ilk önerim.** Hızlıdır, TR/EN/ES özetlerde dengeli. |
+| **`gemma3:4b`** | ~3.3 GB | `ollama pull gemma3:4b` | 4–6 GB VRAM / 8–16 GB RAM varsa çok akıcı ve net açıklamalar verir. |
+| **`qwen2.5vl:3b`** | ~3.2 GB | `ollama pull qwen2.5vl:3b` | **BSOD fotoğraf (Vision) analizi** için yerel görsel model. |
+| **`qwen2.5:7b`** | ~4.7 GB | `ollama pull qwen2.5:7b` | 8 GB+ VRAM veya 16 GB+ RAM varsa daha derin kök neden yorumları için ideal. |
+
+Kurduktan sonra sol menüden **YZ Ayarları** → **Ollama** seçip **Doğrula ve Modelleri Yükle**'ye basman yeterli.
+
+> **LM Studio kullanıyorsan:** Uygulamanın **Local Server** sekmesinden sunucuyu başlat (varsayılan `http://localhost:1234/v1`) ve WhyCrash'te sağlayıcı olarak **LM Studio** seç.
+
+#### 2. İsteğe Bağlı Bulut YZ (BYOK) — API Anahtarı Nasıl Alınır?
+
+Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API anahtarını bağlayabilirsin. Anahtarların yalnızca kendi bilgisayarındaki Windows kullanıcı profilinde (`QSettings`) saklanır; istediğin zaman **Göster / Düzenle / Temizle** yapabilirsin ve anonimleştirme varsayılan olarak açık kalır.
+
+##### Google Gemini API (Google AI Studio)
+1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) adresine git ve Google hesabınla giriş yap.
+2. **Create API key** düğmesine tıklayıp yeni bir anahtar oluştur ve kopyala.
+3. WhyCrash'te sol menüden **YZ Ayarları** → **Gemini API (Bulut · BYOK)** seç.
+4. Anahtarı **API Anahtarı** kutusuna yapıştır ve **Doğrula ve Modelleri Yükle**'ye bas.
+5. Önerilen modellerden birini seç (ör. `gemini-3.6-flash`, `gemini-3.5-flash-lite` veya `gemini-2.5-flash`) ve **Kaydet**'e bas. *(Hem metin hem BSOD fotoğraf analizini destekler.)*
+
+##### OpenRouter
+1. [openrouter.ai/keys](https://openrouter.ai/keys) adresine git ve hesabınla giriş yap.
+2. **Create Key** düğmesine tıklayarak bir API anahtarı oluştur ve kopyala.
+3. WhyCrash'te sol menüden **YZ Ayarları** → **OpenRouter (Bulut · BYOK)** seç.
+4. Anahtarı **API Anahtarı** kutusuna yapıştır ve **Doğrula ve Modelleri Yükle**'ye bas (anahtarın `/auth/key` üzerinden gerçekten doğrulanır).
+5. Ücretsiz ve teknik analizde güçlü modellerden birini seç (`openrouter/free`, `google/gemma-4-31b-it:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-super-vl:free`, `z-ai/glm-5.3:free` vb.) ve **Kaydet**'e bas.
 
 ### İndirme ve Sürümler
 
@@ -163,6 +207,55 @@ Following `v1.0.0`, I tested WhyCrash thoroughly on real Windows logs and crash 
 - **65-Entry Audited Knowledge Base (34 → 65):** Added all **26 kernel BSOD** stop codes, **6 user-mode MDMP exceptions** (`0x80000003`, `0xC0000409`, `0xC0000005`, `0xC00000FD`, `0xC0000374`, `0xE0434352`), and real-world Windows Event rules. Fixed `volmgr 161` vs `162` (`161` = failed, `162` = succeeded), removed ambiguous short keywords (`141`, `117`), upgraded `match_bugcheck()` to exact-hex + longest-keyword priority, and added context-aware fallback steps for unmatched entries.
 - **Offline Trilingual Raw Event Translation (`TR ↔ EN ↔ ES`):** Common OS Event Log messages (`6008`, `41`, `1001`, `1000`, `1002`, `7000`, `7009`, `7023`, `7038`, `20`, `1014`, `8193`, `1017`, `264`, `31`, `5`, etc.) are automatically translated offline to match your UI language, with a one-click **Original** toggle.
 
+### Optional Local & Cloud AI Setup
+
+#### 1. Local AI — Installing Ollama & Recommended Models (Default · 100% Offline)
+
+Open PowerShell or Windows Terminal and run:
+
+```powershell
+winget install Ollama.Ollama
+```
+
+Or download the installer directly from [ollama.com/download](https://ollama.com/download). Verify the installation:
+
+```powershell
+ollama --version
+```
+
+> If `ollama` isn't recognized right after installing, close and reopen PowerShell so `PATH` refreshes.
+
+Recommended models depending on your hardware:
+
+| Model | Approx. Size | Pull Command | Best For |
+| :--- | :---: | :--- | :--- |
+| **`qwen2.5:3b`** | ~2.0 GB | `ollama pull qwen2.5:3b` | **Best lightweight starting point.** Fast and balanced in EN/TR/ES. |
+| **`gemma3:4b`** | ~3.3 GB | `ollama pull gemma3:4b` | Smooth, clear explanations with 4–6 GB VRAM / 8–16 GB RAM. |
+| **`qwen2.5vl:3b`** | ~3.2 GB | `ollama pull qwen2.5vl:3b` | Local **Vision model for BSOD photo analysis**. |
+| **`qwen2.5:7b`** | ~4.7 GB | `ollama pull qwen2.5:7b` | Deeper root-cause analysis with 8 GB+ VRAM or 16 GB+ RAM. |
+
+After pulling a model, open **AI Settings** → **Ollama** in the sidebar and click **Verify & Load Models**.
+
+> **Using LM Studio?** Start the server from the **Local Server** tab (default `http://localhost:1234/v1`) and pick **LM Studio** inside WhyCrash.
+
+#### 2. Optional Cloud AI (BYOK) — How to Get Your API Keys
+
+If you don't have a strong local GPU or prefer cloud models, you can plug in your own API key. Keys are stored only on your PC inside Windows `QSettings` (editable/clearable anytime), and prompt anonymization stays enabled by default.
+
+##### Google Gemini API (Google AI Studio)
+1. Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and sign in with your Google account.
+2. Click **Create API key**, generate a key, and copy it.
+3. In WhyCrash, go to **AI Settings** → **Gemini API (Cloud · BYOK)**.
+4. Paste the key into **API Key** and click **Verify & Load Models**.
+5. Pick a recommended model (`gemini-3.6-flash`, `gemini-3.5-flash-lite`, or `gemini-2.5-flash`) and click **Save**. *(Supports both text and BSOD photo Vision analysis.)*
+
+##### OpenRouter
+1. Go to [openrouter.ai/keys](https://openrouter.ai/keys) and sign in.
+2. Click **Create Key**, generate an API key, and copy it.
+3. In WhyCrash, go to **AI Settings** → **OpenRouter (Cloud · BYOK)**.
+4. Paste the key into **API Key** and click **Verify & Load Models** (verified live against `/auth/key`).
+5. Pick a live free technical model (`openrouter/free`, `google/gemma-4-31b-it:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-super-vl:free`, `z-ai/glm-5.3:free`, etc.) and click **Save**.
+
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
@@ -196,6 +289,55 @@ Después de `v1.0.0`, probé WhyCrash con registros y volcados reales de Windows
 - **Volcados `.dmp` externos, arrastrar y soltar e instalación automática de WinDbg:** Arrastra un `.dmp` de otro equipo directamente a la ventana. Se etiqueta como `[EXTERNO]`, no se mezcla con tus actualizaciones locales y no afecta tu puntuación de salud. Si falta WinDbg (`cdb.exe`), WhyCrash puede instalar `Microsoft.WinDbg` automáticamente mediante `winget` y ejecutar `!analyze -v`.
 - **Base de conocimientos auditada de 65 reglas (34 → 65):** Incluye los **26 códigos BSOD** de núcleo, **6 excepciones MDMP** de usuario (`0x80000003`, `0xC0000409`, `0xC0000005`, `0xC00000FD`, `0xC0000374`, `0xE0434352`) y reglas reales de eventos. Se corrigió la distinción `volmgr 161/162` (`161` = fallo, `162` = éxito), se eliminaron palabras clave ambiguas (`141`, `117`) y se añadieron pasos de solución de respaldo para eventos sin regla específica.
 - **Traducción sin conexión de eventos sin procesar (`TR ↔ EN ↔ ES`):** Los mensajes habituales de Windows se traducen automáticamente sin conexión al idioma activo, con un botón **Original** para alternar al texto nativo.
+
+### Configuración opcional de IA local y en la nube
+
+#### 1. IA local — Instalación de Ollama y modelos recomendados (Por defecto · 100% sin conexión)
+
+Abre PowerShell o Windows Terminal y ejecuta:
+
+```powershell
+winget install Ollama.Ollama
+```
+
+También puedes descargarlo directamente desde [ollama.com/download](https://ollama.com/download). Para verificar la instalación:
+
+```powershell
+ollama --version
+```
+
+> Si PowerShell no reconoce `ollama` justo después de instalarlo, cierra y vuelve a abrir la ventana para refrescar el `PATH`.
+
+Modelos recomendados según tu hardware:
+
+| Modelo | Tamaño aprox. | Comando | Recomendado para |
+| :--- | :---: | :--- | :--- |
+| **`qwen2.5:3b`** | ~2.0 GB | `ollama pull qwen2.5:3b` | **La mejor opción ligera.** Rápido y equilibrado en EN/TR/ES. |
+| **`gemma3:4b`** | ~3.3 GB | `ollama pull gemma3:4b` | Explicaciones muy claras con 4–6 GB VRAM / 8–16 GB RAM. |
+| **`qwen2.5vl:3b`** | ~3.2 GB | `ollama pull qwen2.5vl:3b` | Modelo local de **visión para analizar fotos BSOD**. |
+| **`qwen2.5:7b`** | ~4.7 GB | `ollama pull qwen2.5:7b` | Análisis más profundo con 8 GB+ VRAM o 16 GB+ RAM. |
+
+Después de descargar un modelo, abre **Ajustes de IA** → **Ollama** en la barra lateral y pulsa **Verificar y cargar modelos**.
+
+> **¿Usas LM Studio?** Inicia el servidor en la pestaña **Local Server** (`http://localhost:1234/v1` por defecto) y selecciona **LM Studio** en WhyCrash.
+
+#### 2. IA opcional en la nube (BYOK) — Cómo obtener tus claves API
+
+Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu propia clave API. Las claves se guardan únicamente en tu PC dentro de `QSettings` (editables y borrables en cualquier momento) y la anonimización queda activada por defecto.
+
+##### Google Gemini API (Google AI Studio)
+1. Ve a [aistudio.google.com/apikey](https://aistudio.google.com/apikey) e inicia sesión con tu cuenta de Google.
+2. Pulsa **Create API key**, crea una clave nueva y cópiala.
+3. En WhyCrash, abre **Ajustes de IA** → **Gemini API (Nube · BYOK)**.
+4. Pega la clave en **Clave API** y pulsa **Verificar y cargar modelos**.
+5. Elige un modelo recomendado (`gemini-3.6-flash`, `gemini-3.5-flash-lite` o `gemini-2.5-flash`) y pulsa **Guardar**. *(Admite texto y análisis visual de fotos BSOD.)*
+
+##### OpenRouter
+1. Ve a [openrouter.ai/keys](https://openrouter.ai/keys) e inicia sesión.
+2. Pulsa **Create Key**, genera tu clave API y cópiala.
+3. En WhyCrash, abre **Ajustes de IA** → **OpenRouter (Nube · BYOK)**.
+4. Pega la clave en **Clave API** y pulsa **Verificar y cargar modelos** (se verifica en tiempo real con `/auth/key`).
+5. Elige un modelo técnico gratuito verificado (`openrouter/free`, `google/gemma-4-31b-it:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-super-vl:free`, `z-ai/glm-5.3:free`, etc.) y pulsa **Guardar**.
 
 ### Descargas e Integridad
 
