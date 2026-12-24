@@ -6,7 +6,7 @@
 *Local-first Windows 10 / 11 Event Log & BSOD Minidump analyzer (EN / TR / ES)*  
 *Analizador local de Registros de Eventos y Minidump BSOD para Windows 10 / 11*
 
-[![Version](https://img.shields.io/badge/Version-v1.1.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.1.0)
+[![Version](https://img.shields.io/badge/Version-v1.2.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.2.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -75,6 +75,21 @@
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.2.0'da Neler Yeni?
+
+`v1.1.0` sonrasında arkadaşlarımdan gelen gerçek geri bildirimler ve kendi bilgisayarımdaki canlı testler sonucunda uygulamayı gerçekten bir üst seviyeye taşıyan bu güncellemeyi hazırladım:
+
+- **Hata İlişkilendirme Motoru (İlişkili Olay Kümeleri):** Aynı donanım/sürücü ailesini ve `±15 dk` zaman penceresini paylaşan dağınık olaylarla son 30 gündeki gerçek BSOD dökümlerini tek bir kök-neden kartında topluyorum. Kartta **etkilenen donanım**, **olası neden**, **güven seviyesi**, **durum**, olası nedenler/çözümler ve çift tıklayarak ilgili olay veya BSOD satırına zıplayabileceğin bir **Olay Geçmişi / Zaman Çizelgesi** var.
+- **Sağlık Puanı v2 (4 Alt Kategori + Zaman Ağırlığı + Kernel/Uygulama Ayrımı):** Eski BSOD'ların ve çok sayıda orta seviye kaydın puanı `10/100`'e kilitlemesi benim de hoşuma gitmiyordu; sistemi baştan düzenledim:
+  - Artık **Sistem Kararlılığı**, **Sürücü ve Donanım**, **Ağ Sağlığı** ve **Uygulama ve Servisler** alt puanlarıyla gerçek tabloyu tek bakışta görebiliyorsun.
+  - Zaman ağırlığı eklendi (`>90 gün` eski BSOD puan kırmıyor).
+  - **Kritik düzeltme:** `AppData\Local\CrashDumps` içindeki kullanıcı modu (`MDMP (User-Mode)`) uygulama çökmeleri artık gerçek **Kernel BSOD** veya çekirdek sürücüsü (`.sys`) gibi cezalandırılmıyor; yalnızca *Uygulama ve Servisler*'e hafif/tavanlı etki ediyor ve *Kernel Çökme Kümesi*'ne karışmıyor.
+- **Ayrı Windows Güncellemeleri Sekmesi + 72 Saatlik Etki Analizi:** `Microsoft.Update.Session` geçmişini `Get-HotFix` ile birleştirdim. Güncellemeleri **Güvenlik / Sürücü / Normal / İsteğe Bağlı** şeklinde filtreleyebilir, her güncellemenin **öncesindeki ve sonrasındaki 72 saatlik** hata farkını (kesilen ve yeni başlayan hatalar) görebilirsin. Arka planda bekleyen güncellemeler kontrol ediliyor; **Güvenlik Güncellemesi** varsa Genel Bakış'ta öneri bandı çıkıyor.
+- **Birleşik Sürücüler ve GPU Sekmesi (NVIDIA / Intel / AMD):** Üstte ekran kartı kartlarında okunabilir sürüm numarası (ör. GeForce `582.78`), sürücü yaşı, GPU çökme/TDR sayısı ve resmi indirme sayfası bağlantısı yer alıyor; altta ise tüm PnP sürücü envanterini **Sorunlu / Eski / İmzasız / Sağlıklı** ve cihaz sınıfına göre filtreleyebiliyorsun.
+- **Tarih ve Arama Filtreleri (Olaylar & BSOD):** Her iki sekmeye hızlı tarih preset'leri (`Tümü / 24s / 7g / 30g / 90g / Özel Aralık`) ve BSOD sekmesine arama kutusu eklendi.
+- **Açılışta Yeni BSOD Bildirimi:** Son oturumundan sonra yeni bir **gerçek Kernel BSOD** dökümü oluştuysa açılışta tek tıkla inceleme önerisi çıkıyor (ilk açılışta eski kayıtlarla rahatsız etmez).
+- **Arayüz ve Rapor İyileştirmeleri:** Genel Bakış sekmesi küçük pencerelerde sıkışmaması için kaydırılabilir yapıldı, sol menü genişletildi ve HTML/Markdown/PDF raporlarına **kategori sağlık puanları**, **ilişkili olay kümeleri** ve **GPU sürücü özeti** eklendi.
 
 ### 🎉 v1.1.0 Büyük Güncellemede Neler Değişti?
 
@@ -155,15 +170,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.1.0 paket içeriği (`releases/v1.1.0/`):** `WhyCrash.exe`, `WhyCrash-v1.1.0-win64.zip`, `WhyCrash-v1.1.0-win64.rar`, `SHA256SUMS.txt`
+- **v1.2.0 paket içeriği (`releases/v1.2.0/`):** `WhyCrash.exe`, `WhyCrash-v1.2.0-win64.zip`, `WhyCrash-v1.2.0-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.1.0 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.2.0 (`WhyCrash.exe`) SHA-256:**
 ```text
-e614cc17bc9efcddb2e786dd42bff79d41e299944ce9b032387e95710fea644d
+df2ef1acd7c9cddbeee74077ad9e6a9f5bd3973b88e650ecbbbe023d01e02515
 ```
 
 ```powershell
@@ -190,6 +205,21 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🎉 What's New in v1.2.0
+
+After `v1.1.0`, I gathered real-world feedback from friends and ran live tests on my own PC, then built the features that make WhyCrash far more practical day to day:
+
+- **Incident Correlation Engine (Correlated Incidents):** Clusters scattered events and recent real Kernel BSODs (`<=30d`) that share a hardware/driver family or occur within `±15 min` into a single root-cause card showing **affected hardware**, **probable cause**, **confidence**, **status**, causes/fixes, and a clickable **Event Timeline** that jumps straight to the matching Event or BSOD row.
+- **Health Score v2 (4 Sub-Categories + Recency Decay + Kernel vs. App Separation):** Old BSODs and dozens of medium warnings used to pin the score to `10/100`. I rebuilt the scoring engine:
+  - Now displays **System Stability**, **Driver & Hardware**, **Network Health**, and **Apps & Services** sub-scores for a realistic picture.
+  - Added recency decay (`>90d` old BSODs carry zero penalty).
+  - **Key fix:** User-mode app crash dumps (`MDMP (User-Mode)` in `AppData\Local\CrashDumps`) are no longer penalized as real Kernel BSODs or `.sys` driver crashes — they only lightly affect *Apps & Services* (capped) and stay out of the *Kernel Crash Cluster*.
+- **Dedicated Windows Updates Tab + 72h Impact Analysis:** Merges `Microsoft.Update.Session` history with `Get-HotFix`. Filter updates by **Security / Driver / Normal / Optional**, inspect **72h before vs. after** error counts (resolved & new errors), check pending updates asynchronously, and get a dismissible **Pending Security Update** banner on Overview when needed.
+- **Unified Drivers & GPU Tab (NVIDIA / Intel / AMD):** Featured GPU cards show friendly driver versions (e.g. GeForce `582.78`), driver age, GPU crash/TDR count, and official vendor download links, paired with a searchable/filterable PnP driver inventory (**Problematic / Outdated / Unsigned / Healthy** + device class filter) and Device Manager error codes.
+- **Date & Search Filters (Events & BSOD):** Added quick presets (`All / 24h / 7d / 30d / 90d / Custom Range`) to both tabs plus a search box on BSOD & Minidumps.
+- **Startup New BSOD Notification:** Prompts with one-click inspection when a new real **Kernel BSOD** dump has appeared since your previous session (never spams you on first run).
+- **UI & Report Upgrades:** Wrapped Overview in a `QScrollArea` so cards never squish on smaller windows, widened the sidebar so labels fit cleanly in all languages, and added category health scores, correlated incidents, and GPU summaries to HTML/Markdown/PDF exports.
 
 ### 🎉 What's New & Fixed in v1.1.0 (Major Update)
 
@@ -259,9 +289,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.1.0):**
+- **SHA-256 (`WhyCrash.exe` v1.2.0):**
 ```text
-e614cc17bc9efcddb2e786dd42bff79d41e299944ce9b032387e95710fea644d
+df2ef1acd7c9cddbeee74077ad9e6a9f5bd3973b88e650ecbbbe023d01e02515
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -273,6 +303,21 @@ e614cc17bc9efcddb2e786dd42bff79d41e299944ce9b032387e95710fea644d
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades en v1.2.0
+
+Tras `v1.1.0`, recopilé comentarios reales de amigos y realicé pruebas en vivo en mi propio equipo para añadir las mejoras que más diferencia marcan en el uso diario:
+
+- **Motor de correlación de incidentes:** Agrupa eventos dispersos y volcados BSOD reales recientes (`<=30d`) que comparten familia de hardware/controlador o ventana de `±15 min` en una sola tarjeta de causa raíz con **hardware afectado**, **causa probable**, **confianza**, **estado**, soluciones y una **línea de tiempo** interactiva que te lleva directo al evento o BSOD correspondiente.
+- **Puntuación de salud v2 (4 subcategorías + decaimiento temporal + separación Kernel/App):** Corregí el problema por el que volcados antiguos o decenas de avisos medios dejaban la puntuación clavada en `10/100`:
+  - Ahora muestra subpuntuaciones de **Estabilidad del sistema**, **Controladores y hardware**, **Salud de red** y **Apps y servicios**.
+  - Los BSOD de más de 90 días ya no penalizan.
+  - **Corrección clave:** Los volcados de usuario (`MDMP (User-Mode)` en `AppData\Local\CrashDumps`) ya no cuentan como BSOD de kernel ni fallos de controlador `.sys`; solo aplican una penalización ligera en *Apps y servicios* y no contaminan el grupo de fallos de kernel.
+- **Pestaña dedicada de Actualizaciones + impacto 72h:** Combina `Microsoft.Update.Session` con `Get-HotFix`. Filtra por **Seguridad / Controlador / Normal / Opcional**, compara errores **72h antes y después** (errores resueltos y nuevos), comprueba actualizaciones pendientes en segundo plano y muestra un aviso en Resumen si hay actualizaciones de seguridad pendientes.
+- **Pestaña unificada de Controladores y GPU (NVIDIA / Intel / AMD):** Tarjetas destacadas de GPU con versión legible (p. ej. GeForce `582.78`), antigüedad, recuento de fallos/TDR y enlaces oficiales de descarga, más un inventario completo de controladores PnP filtrable por estado y clase.
+- **Filtros de fecha y búsqueda (Eventos y BSOD):** Añadidos accesos rápidos (`Todas / 24h / 7d / 30d / 90d / Rango personalizado`) en ambas pestañas y búsqueda en BSOD y Minidumps.
+- **Aviso al iniciar ante nuevos BSOD:** Si aparece un nuevo volcado **BSOD de kernel** desde tu última sesión, WhyCrash te propone inspeccionarlo en un clic (sin molestar en la primera ejecución).
+- **Mejoras de interfaz e informes:** La vista de Resumen ahora admite desplazamiento vertical para no comprimirse en ventanas pequeñas, amplié la barra lateral y añadí el desglose de salud, incidentes y resumen de GPU a los informes HTML/Markdown/PDF.
 
 ### 🎉 Novedades y correcciones en v1.1.0 (Gran Actualización)
 
@@ -342,9 +387,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.1.0):**
+- **SHA-256 (`WhyCrash.exe` v1.2.0):**
 ```text
-e614cc17bc9efcddb2e786dd42bff79d41e299944ce9b032387e95710fea644d
+df2ef1acd7c9cddbeee74077ad9e6a9f5bd3973b88e650ecbbbe023d01e02515
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -362,19 +407,25 @@ WhyCrash/
 │   ├── event_translator.py     # Offline TR <-> EN <-> ES raw event translator
 │   ├── dump_scanner.py         # Pure-Python MDMP/PAGEDU64 parser + WinDbg & winget installer
 │   ├── bsod_photo.py           # Native Windows.Media.Ocr BSOD photo parser
-│   ├── analyzer.py             # Two-pass KB matcher, noise filter, update correlation
+│   ├── analyzer.py             # Two-pass KB matcher, Health Score v2, kernel vs app dumps
+│   ├── incident_engine.py      # Root-cause clustering & trilingual incident timelines
+│   ├── update_analyzer.py      # WUA + HotFix merger, 72h impact & pending update checker
+│   ├── driver_scanner.py       # GPU (NVIDIA/AMD/Intel) & PnP driver health scanner
 │   ├── local_ai.py             # Ollama, LM Studio, OpenRouter & Gemini streaming/vision client
 │   ├── reporter.py             # Anonymized HTML, Markdown & vector PDF exporter
 │   └── demo_data.py            # Synthetic demo dataset
 ├── ui/
-│   ├── main_window.py          # App shell (Overview, Events, BSOD & Minidumps, Drag & Drop)
+│   ├── main_window.py          # 5-view app shell (Overview, Events, BSOD, Updates, Drivers)
+│   ├── incident_dialog.py      # Correlated incident details & clickable timeline modal
+│   ├── updates_tab.py          # Windows Updates tab with category filters & 72h impact
+│   ├── drivers_tab.py          # Featured GPU cards & searchable PnP driver inventory
 │   ├── ai_dialog.py            # Local & BYOK Cloud AI settings dialog
 │   ├── bsod_photo_dialog.py    # BSOD Photo Analyzer modal
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
 ├── data/error_kb.json          # 65 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (232 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (348 keys x 3 languages)
 ├── docs/screenshots/           # Screenshots gallery
 ├── build_exe.py                # Icon generator & PyInstaller --onefile builder
 └── LICENSE                     # MIT License

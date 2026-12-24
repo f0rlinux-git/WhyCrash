@@ -427,6 +427,68 @@ def _draw_cloud(p: QPainter, color: QColor) -> None:
     p.drawPath(path)
 
 
+def _draw_cluster(p: QPainter, color: QColor) -> None:
+    """Connected incident nodes icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawLine(QPointF(8.3, 10.6), QPointF(15.7, 6.8))
+    p.drawLine(QPointF(8.3, 13.4), QPointF(15.7, 17.2))
+    p.drawEllipse(QPointF(6.0, 12.0), 2.7, 2.7)
+    p.drawEllipse(QPointF(18.0, 5.8), 2.7, 2.7)
+    p.drawEllipse(QPointF(18.0, 18.2), 2.7, 2.7)
+
+
+def _draw_update(p: QPainter, color: QColor) -> None:
+    """Circular refresh/update arrows icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    rect = QRectF(4.2, 4.2, 15.6, 15.6)
+    p.drawArc(rect, 35 * 16, 130 * 16)
+    p.drawArc(rect, 215 * 16, 130 * 16)
+    top_arrow = QPainterPath()
+    top_arrow.moveTo(19.6, 5.6)
+    top_arrow.lineTo(19.6, 9.6)
+    top_arrow.lineTo(15.6, 9.6)
+    p.drawPath(top_arrow)
+    bot_arrow = QPainterPath()
+    bot_arrow.moveTo(4.4, 18.4)
+    bot_arrow.lineTo(4.4, 14.4)
+    bot_arrow.lineTo(8.4, 14.4)
+    p.drawPath(bot_arrow)
+
+
+def _draw_driver(p: QPainter, color: QColor) -> None:
+    """Microchip / hardware driver icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(6.5, 6.5, 11.0, 11.0), 2.0, 2.0)
+    p.drawRoundedRect(QRectF(9.5, 9.5, 5.0, 5.0), 0.8, 0.8)
+    for pos in (9.5, 14.5):
+        p.drawLine(QPointF(pos, 3.2), QPointF(pos, 6.5))
+        p.drawLine(QPointF(pos, 17.5), QPointF(pos, 20.8))
+        p.drawLine(QPointF(3.2, pos), QPointF(6.5, pos))
+        p.drawLine(QPointF(17.5, pos), QPointF(20.8, pos))
+
+
+def _draw_external_link(p: QPainter, color: QColor) -> None:
+    """Arrow exiting box icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    box = QPainterPath()
+    box.moveTo(14.5, 4.5)
+    box.lineTo(19.5, 4.5)
+    box.lineTo(19.5, 9.5)
+    p.drawPath(box)
+    p.drawLine(QPointF(10.5, 13.5), QPointF(19.5, 4.5))
+    frame = QPainterPath()
+    frame.moveTo(11.0, 6.0)
+    frame.lineTo(6.2, 6.0)
+    frame.lineTo(6.2, 18.0)
+    frame.lineTo(18.0, 18.0)
+    frame.lineTo(18.0, 13.0)
+    p.drawPath(frame)
+
+
 def _draw_fallback(p: QPainter, color: QColor) -> None:
     """Minimal circular indicator for unknown icon names."""
     p.setPen(_make_pen(color))
@@ -462,6 +524,10 @@ _ICON_DRAWERS: dict[str, Callable[[QPainter, QColor], None]] = {
     "heart": _draw_heart,
     "camera": _draw_camera,
     "cloud": _draw_cloud,
+    "cluster": _draw_cluster,
+    "update": _draw_update,
+    "driver": _draw_driver,
+    "external_link": _draw_external_link,
 }
 
 

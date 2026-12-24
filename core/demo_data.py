@@ -5,8 +5,10 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta
 
+from .driver_scanner import DriverRecord, DriverScanResult, GpuDriverInfo
 from .dump_scanner import DumpScanResult, MinidumpInfo
 from .event_reader import EventRecord, HotfixRecord
+from .update_analyzer import PendingUpdate, UpdateEntry
 
 
 def generate_demo_dataset(days: int = 7) -> tuple[list[EventRecord], list[HotfixRecord], DumpScanResult]:
@@ -227,6 +229,36 @@ def generate_demo_dataset(days: int = 7) -> tuple[list[EventRecord], list[Hotfix
             "Session 'CloudFilesDiagnosticEventListener' failed to start with the following error: 0xC0000022.",
         )
 
+    # Intel Wi-Fi 6 AX200 incident cluster (Netwtw10 + NDIS + DNS Client)
+    for hrs in (8.2, 22.4, 41.0):
+        if hrs <= span * 24:
+            _add(
+                hrs,
+                "System",
+                "Netwtw10",
+                5002,
+                2,
+                "Intel(R) Wi-Fi 6 AX200 160MHz : Has determined that the network adapter is not functioning properly (Netwtw10.sys).",
+            )
+    for hrs in (8.25, 22.45):
+        if hrs <= span * 24:
+            _add(
+                hrs,
+                "System",
+                "NDIS",
+                10317,
+                3,
+                "Miniport Intel(R) Wi-Fi 6 AX200 160MHz had event Fatal error: The miniport has failed a power transition.",
+            )
+    _add(
+        8.3,
+        "System",
+        "Microsoft-Windows-DNS-Client",
+        1014,
+        3,
+        "Name resolution for the name update.microsoft.com timed out after none of the configured DNS servers responded.",
+    )
+
     events.sort(key=lambda e: e.time_created, reverse=True)
 
     # Synthetic realistic BSOD Minidumps
@@ -296,3 +328,170 @@ def generate_demo_dataset(days: int = 7) -> tuple[list[EventRecord], list[Hotfix
     )
 
     return events, hotfixes, dump_result
+
+
+def generate_demo_updates(days: int = 7) -> list[UpdateEntry]:
+    """Generate categorized Windows Updates demo history (Security, Driver, Normal, Optional)."""
+    now = datetime.now()
+    return [
+        UpdateEntry(
+            title="2026-12 Cumulative Security Update for Windows 11 Version 24H2 (KB5046633)",
+            kb_id="KB5046633",
+            category="security",
+            installed_on=now - timedelta(hours=36),
+            result_status="succeeded",
+            source="WUA",
+        ),
+        UpdateEntry(
+            title="Intel Corporation - Net - 23.80.1.3 Wi-Fi 6 AX200 Driver Update",
+            kb_id="",
+            category="driver",
+            installed_on=now - timedelta(days=3, hours=10),
+            result_status="succeeded",
+            source="WUA",
+        ),
+        UpdateEntry(
+            title="2026-12 Cumulative Update for .NET Framework 3.5 and 4.8.1 (KB5045934)",
+            kb_id="KB5045934",
+            category="normal",
+            installed_on=now - timedelta(days=5),
+            result_status="succeeded",
+            source="WUA",
+        ),
+        UpdateEntry(
+            title="2026-12 Cumulative Update Preview for Windows 11 (KB5046740)",
+            kb_id="KB5046740",
+            category="optional",
+            installed_on=now - timedelta(days=9),
+            result_status="succeeded",
+            source="WUA",
+        ),
+        UpdateEntry(
+            title="Windows Malicious Software Removal Tool x64 - v5.148 (KB890830)",
+            kb_id="KB890830",
+            category="security",
+            installed_on=now - timedelta(days=14),
+            result_status="succeeded",
+            source="WUA",
+        ),
+        UpdateEntry(
+            title="NVIDIA Display Driver Update (32.0.15.6094)",
+            kb_id="",
+            category="driver",
+            installed_on=now - timedelta(days=27),
+            result_status="succeeded",
+            source="WUA",
+        ),
+    ]
+
+
+def generate_demo_pending_updates() -> list[PendingUpdate]:
+    """Generate realistic pending updates for Demo Mode."""
+    return [
+        PendingUpdate(
+            title="2026-12 Security Intelligence Update for Microsoft Defender Antivirus (KB2267602)",
+            kb_id="KB2267602",
+            category="security",
+            is_mandatory=True,
+            size_bytes=12_400_000,
+        ),
+        PendingUpdate(
+            title="Intel - Net - 23.100.0.4 Wireless Adapter Driver",
+            kb_id="",
+            category="driver",
+            is_mandatory=False,
+            size_bytes=48_500_000,
+        ),
+    ]
+
+
+def generate_demo_drivers() -> DriverScanResult:
+    """Generate realistic GPU & PnP driver inventory for Demo Mode."""
+    now = datetime.now()
+    gpus = [
+        GpuDriverInfo(
+            name="NVIDIA GeForce RTX 4070",
+            vendor="NVIDIA",
+            driver_version="32.0.15.6094",
+            friendly_version="560.94",
+            driver_date=now - timedelta(days=215),
+            age_days=215,
+            status="OK",
+            error_code=0,
+            download_url="https://www.nvidia.com/Download/index.aspx",
+        ),
+        GpuDriverInfo(
+            name="Intel(R) UHD Graphics 770",
+            vendor="Intel",
+            driver_version="31.0.101.5333",
+            friendly_version="31.0.101.5333",
+            driver_date=now - timedelta(days=410),
+            age_days=410,
+            status="OK",
+            error_code=0,
+            download_url="https://www.intel.com/content/www/us/en/download-center/home.html",
+        ),
+    ]
+    drivers = [
+        DriverRecord(
+            device_name="Intel(R) Wi-Fi 6 AX200 160MHz",
+            device_class="Net",
+            manufacturer="Intel Corporation",
+            driver_version="23.80.1.3",
+            driver_date=now - timedelta(days=190),
+            age_days=190,
+            inf_name="oem42.inf",
+            is_signed=True,
+            signer="Microsoft Windows Hardware Compatibility Publisher",
+            error_code=0,
+        ),
+        DriverRecord(
+            device_name="NVIDIA GeForce RTX 4070",
+            device_class="Display",
+            manufacturer="NVIDIA",
+            driver_version="32.0.15.6094",
+            driver_date=now - timedelta(days=215),
+            age_days=215,
+            inf_name="oem18.inf",
+            is_signed=True,
+            signer="Microsoft Windows Hardware Compatibility Publisher",
+            error_code=0,
+        ),
+        DriverRecord(
+            device_name="Realtek PCIe GbE Family Controller",
+            device_class="Net",
+            manufacturer="Realtek",
+            driver_version="10.50.511.2021",
+            driver_date=now - timedelta(days=920),
+            age_days=920,
+            inf_name="oem11.inf",
+            is_signed=True,
+            signer="Microsoft Windows Hardware Compatibility Publisher",
+            error_code=0,
+        ),
+        DriverRecord(
+            device_name="Standard NVM Express Controller",
+            device_class="SCSIAdapter",
+            manufacturer="Standard NVM Express Controller",
+            driver_version="10.0.26100.1",
+            driver_date=now - timedelta(days=120),
+            age_days=120,
+            inf_name="stornvme.inf",
+            is_signed=True,
+            signer="Microsoft Windows",
+            error_code=0,
+        ),
+        DriverRecord(
+            device_name="Generic USB Serial Adapter",
+            device_class="Ports",
+            manufacturer="Unknown",
+            driver_version="1.0.2.0",
+            driver_date=now - timedelta(days=800),
+            age_days=800,
+            inf_name="oem99.inf",
+            is_signed=False,
+            signer="",
+            error_code=43,
+        ),
+    ]
+    return DriverScanResult(gpus=gpus, drivers=drivers, scanned_at=now)

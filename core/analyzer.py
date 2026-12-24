@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -10,6 +11,7 @@ from typing import Iterable
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
+from .driver_scanner import DriverScanResult, cross_reference_drivers, scan_drivers
 from .dump_scanner import DumpScanResult, MinidumpInfo, scan_minidumps
 from .event_reader import (
     EventRecord,
@@ -19,6 +21,8 @@ from .event_reader import (
     fetch_hotfixes,
     group_events,
 )
+from .incident_engine import CorrelatedIncident, build_incidents
+from .update_analyzer import UpdateEntry, analyze_update_impacts, fetch_update_history
 from .utils import resource_path
 
 _BUGCHECK_RE = re.compile(r"\b(0x[0-9a-fA-F]{3,8})\b")
@@ -80,10 +84,28 @@ class DumpFinding:
         return self.dump.is_external
 
     @property
+    def is_user_mode(self) -> bool:
+        fmt = (self.dump.dump_format or "").lower()
+        path = (self.dump.path or "").lower()
+        if "user-mode" in fmt:
+            return True
+        if "crashdumps" in path and "kernel" not in fmt:
+            return True
+        return False
+
+    @property
     def finding_id(self) -> str:
         if self.dump.is_external:
             return f"dmp:ext:{self.dump.path}"
         return f"dmp:{self.dump.filename}"
+
+
+@dataclass(slots=True)
+class CategoryHealth:
+    key: str  # stability | drivers | network | apps
+    score: int
+    status: str  # healthy | attention | critical
+    issue_count: int
 
 
 @dataclass(slots=True)
@@ -101,6 +123,11 @@ class AnalysisReport:
     noise_keys: set[tuple[str, int, str]]
     health_score: int
     health_status: str  # healthy | attention | critical
+    category_scores: list[CategoryHealth] = field(default_factory=list)
+    recent_dump_count: int = 0
+    incidents: list[CorrelatedIncident] = field(default_factory=list)
+    update_entries: list[UpdateEntry] = field(default_factory=list)
+    driver_scan: DriverScanResult | None = None
 
     @property
     def actionable_findings(self) -> list[DiagnosticFinding]:
@@ -109,6 +136,14 @@ class AnalysisReport:
     @property
     def critical_event_count(self) -> int:
         return sum(f.group.count for f in self.findings if not f.is_noise and f.severity == "critical")
+
+    @property
+    def bsod_dump_count(self) -> int:
+        return sum(1 for d in self.dump_findings if not d.is_external and not d.is_user_mode)
+
+    @property
+    def app_dump_count(self) -> int:
+        return sum(1 for d in self.dump_findings if not d.is_external and d.is_user_mode)
 
     @property
     def correlated_count(self) -> int:
@@ -292,6 +327,105 @@ def compute_daily_trends(
     return [points_map[d] for d in sorted(points_map.keys())]
 
 
+_NETWORK_TERMS = (
+    "ndis",
+    "netw",
+    "wlan",
+    "wi-fi",
+    "wifi",
+    "e1d",
+    "e2f",
+    "rtwlan",
+    "rtk",
+    "tcpip",
+    "dns",
+    "dhcp",
+    "ethernet",
+)
+_DRIVER_HW_TERMS = (
+    "display",
+    "nvlddmkm",
+    "amdkmdag",
+    "igdkmd",
+    "whea",
+    "disk",
+    "nvme",
+    "storahci",
+    "ntfs",
+    "pci",
+    "usb",
+    "driver",
+)
+_STABILITY_TERMS = (
+    "kernel-power",
+    "bugcheck",
+    "wer-systemerrorreporting",
+    "volmgr",
+)
+
+
+def _status_for_score(score: int) -> str:
+    if score >= 80:
+        return "healthy"
+    if score >= 55:
+        return "attention"
+    return "critical"
+
+
+def classify_finding_category(f: DiagnosticFinding) -> str:
+    """Classify a finding into one of: stability, drivers, network, apps."""
+    if f.kb_entry:
+        cat = str(f.kb_entry.get("category") or "").strip().lower()
+        if cat == "network":
+            return "network"
+        if cat in {"driver", "gpu", "hardware", "storage", "memory"}:
+            return "drivers"
+        if cat in {"bsod", "power", "system", "security", "update"}:
+            return "stability"
+        if cat in {"app", "application", "service"}:
+            return "apps"
+
+    prov_low = (f.group.provider or "").lower()
+    msg_low = (f.group.sample_message or "").lower()
+    combined = f"{prov_low} {msg_low}"
+
+    if any(term in combined for term in _NETWORK_TERMS):
+        return "network"
+    if any(term in combined for term in _DRIVER_HW_TERMS) or any(
+        d.lower().endswith(".sys") for d in f.detected_drivers
+    ):
+        return "drivers"
+    if any(term in prov_low for term in _STABILITY_TERMS) or (
+        prov_low == "eventlog" and f.group.event_id == 6008
+    ):
+        return "stability"
+    return "apps"
+
+
+def detect_new_bsod_dumps(
+    dump_findings: Iterable[DumpFinding],
+    prev_open_ts: datetime | None,
+    seen_keys: set[str] | None = None,
+) -> list[DumpFinding]:
+    """Return local BSOD dumps newer than prev_open_ts that haven't been seen yet."""
+    if prev_open_ts is None:
+        return []
+    seen = seen_keys or set()
+    fresh: list[DumpFinding] = []
+    for df in dump_findings:
+        if df.is_external or df.is_user_mode:
+            continue
+        ts = df.dump.timestamp
+        if ts <= prev_open_ts:
+            continue
+        key = f"{df.dump.filename}|{int(ts.timestamp())}"
+        if key in seen:
+            continue
+        fresh.append(df)
+    fresh.sort(key=lambda d: d.dump.timestamp, reverse=True)
+    return fresh
+
+
 class Analyzer:
     """Combines Event Logs, Minidumps, Windows Updates, and the bilingual KB."""
 
@@ -304,7 +438,7 @@ class Analyzer:
         if group.level == 1:
             return "critical"
         if group.level == 2:
-            return "high" if group.count >= 3 else "medium"
+            return "high" if group.count >= 10 else "medium"
         return "low"
 
     def analyze(
@@ -314,6 +448,8 @@ class Analyzer:
         dump_result: DumpScanResult,
         days: int = 7,
         is_demo: bool = False,
+        update_entries: list[UpdateEntry] | None = None,
+        driver_scan: DriverScanResult | None = None,
     ) -> AnalysisReport:
         grouped = group_events(events)
         findings: list[DiagnosticFinding] = []
@@ -359,15 +495,32 @@ class Analyzer:
             corrs = [] if dmp.is_external else correlate_hotfixes(dmp.timestamp, hotfixes, window_hours=72)
             dump_findings.append(DumpFinding(dump=dmp, kb_entry=kb_match, correlations=corrs))
 
-        health_score = self._compute_health_score(findings, dump_findings)
-        if health_score >= 80:
-            health_status = "healthy"
-        elif health_score >= 55:
-            health_status = "attention"
-        else:
-            health_status = "critical"
+        health_score, health_status, category_scores, recent_dump_count = self._compute_health_scores(
+            findings, dump_findings
+        )
 
         trends = compute_daily_trends(events, days=days, hide_noise=True, noise_keys=noise_keys)
+        incidents = build_incidents(findings, dump_findings)
+
+        resolved_updates: list[UpdateEntry]
+        if update_entries is not None:
+            resolved_updates = list(update_entries)
+        else:
+            resolved_updates = [
+                UpdateEntry(
+                    title=hf.description,
+                    kb_id=hf.hotfix_id,
+                    category="normal",
+                    installed_on=hf.installed_on,
+                    source="HotFix",
+                )
+                for hf in hotfixes
+            ]
+        analyze_update_impacts(resolved_updates, events, findings, scan_days=days)
+
+        resolved_drivers: DriverScanResult | None = None
+        if driver_scan is not None:
+            resolved_drivers = cross_reference_drivers(driver_scan, findings, dump_findings)
 
         return AnalysisReport(
             days=days,
@@ -383,30 +536,131 @@ class Analyzer:
             noise_keys=noise_keys,
             health_score=health_score,
             health_status=health_status,
+            category_scores=category_scores,
+            recent_dump_count=recent_dump_count,
+            incidents=incidents,
+            update_entries=resolved_updates,
+            driver_scan=resolved_drivers,
         )
 
     @staticmethod
-    def _compute_health_score(
+    def _compute_health_scores(
         findings: list[DiagnosticFinding],
         dump_findings: list[DumpFinding],
-    ) -> int:
-        penalty = 0
-        local_dumps = [df for df in dump_findings if not df.is_external]
-        penalty += min(36, len(local_dumps) * 14)
+        now: datetime | None = None,
+    ) -> tuple[int, str, list[CategoryHealth], int]:
+        ref_now = now or datetime.now()
+        raw_pen: dict[str, float] = {
+            "stability": 0.0,
+            "drivers": 0.0,
+            "network": 0.0,
+            "apps": 0.0,
+        }
+        issue_counts: dict[str, int] = {
+            "stability": 0,
+            "drivers": 0,
+            "network": 0,
+            "apps": 0,
+        }
+
+        recent_dump_count = 0
+        recent_driver_dump_count = 0
+        app_dump_counts: dict[str, int] = {}
+        for df in dump_findings:
+            if df.is_external:
+                continue
+            age_days = max(0.0, (ref_now - df.dump.timestamp).total_seconds() / 86400.0)
+            if df.is_user_mode:
+                # User-mode app crash dumps (e.g. CrashDumps\pythonw.exe.1234.dmp) affect ONLY Apps lightly
+                if age_days <= 14.0:
+                    app_stem = re.sub(r"\.\d+\.dmp$", "", df.dump.filename, flags=re.IGNORECASE).lower()
+                    app_key = app_stem or df.dump.filename.lower()
+                    app_dump_counts[app_key] = app_dump_counts.get(app_key, 0) + 1
+                continue
+
+            if age_days <= 7.0:
+                weight = 1.0
+                raw_pen["stability"] += 18.0
+                recent_dump_count += 1
+            elif age_days <= 30.0:
+                weight = 0.45
+                raw_pen["stability"] += 8.0
+                recent_dump_count += 1
+            elif age_days <= 90.0:
+                weight = 0.15
+                raw_pen["stability"] += 2.0
+            else:
+                weight = 0.0
+
+            suspected = (df.dump.suspected_driver or "").lower()
+            if age_days <= 30.0 and suspected.endswith(".sys"):
+                raw_pen["drivers"] += round(weight * 8.0)
+                recent_driver_dump_count += 1
+
+        if app_dump_counts:
+            app_pen = 0.0
+            for cnt in app_dump_counts.values():
+                app_pen += 4.0 + min(4.0, float(max(0, cnt - 1)))
+            raw_pen["apps"] += min(16.0, app_pen)
+            issue_counts["apps"] += len(app_dump_counts)
+
+        if recent_driver_dump_count:
+            issue_counts["drivers"] += recent_driver_dump_count
 
         for f in findings:
             if f.is_noise:
                 continue
-            if f.severity == "critical":
-                penalty += 12 + min(10, (f.group.count - 1) * 2)
-            elif f.severity == "high":
-                penalty += 6 + min(8, (f.group.count - 1))
-            elif f.severity == "medium":
-                penalty += 3 + min(4, f.group.count // 3)
+            age_days = max(0.0, (ref_now - f.group.last_seen).total_seconds() / 86400.0)
+            if age_days <= 2.0:
+                weight = 1.0
+            elif age_days <= 7.0:
+                weight = 0.8
+            elif age_days <= 14.0:
+                weight = 0.55
+            elif age_days <= 30.0:
+                weight = 0.3
             else:
-                penalty += 1 if f.group.count >= 5 else 0
+                weight = 0.1
 
-        return max(10, min(100, 100 - penalty))
+            cnt = f.group.count
+            if f.severity == "critical":
+                base = 18.0 + min(10.0, (cnt - 1) * 2.0)
+            elif f.severity == "high":
+                base = 7.0 + min(5.0, float(cnt - 1))
+            elif f.severity == "medium":
+                base = 3.0 + min(3.0, float(cnt // 3))
+            else:
+                base = 1.0 if cnt >= 3 else 0.0
+
+            cat = classify_finding_category(f)
+            raw_pen[cat] += base * weight
+            issue_counts[cat] += 1
+
+        issue_counts["stability"] += recent_dump_count
+
+        cat_scores: dict[str, int] = {}
+        category_list: list[CategoryHealth] = []
+        for key in ("stability", "drivers", "network", "apps"):
+            eff_penalty = round(88.0 * (1.0 - math.exp(-raw_pen[key] / 65.0)))
+            score = max(10, min(100, 100 - eff_penalty))
+            cat_scores[key] = score
+            category_list.append(
+                CategoryHealth(
+                    key=key,
+                    score=score,
+                    status=_status_for_score(score),
+                    issue_count=issue_counts[key],
+                )
+            )
+
+        overall = round(
+            0.40 * cat_scores["stability"]
+            + 0.25 * cat_scores["drivers"]
+            + 0.15 * cat_scores["network"]
+            + 0.20 * cat_scores["apps"]
+        )
+        overall = max(10, min(100, overall))
+        return overall, _status_for_score(overall), category_list, recent_dump_count
 
 
 class FullScanWorker(QThread):
@@ -430,9 +684,19 @@ class FullScanWorker(QThread):
                 hotfixes = fetch_hotfixes(days=max(60, self.days + 14))
             except Exception:
                 hotfixes = []
+            try:
+                update_entries = fetch_update_history(days=max(120, self.days + 30), hotfixes=hotfixes)
+            except Exception:
+                update_entries = []
 
             self.progress.emit("status.scan_dumps")
             dump_result = scan_minidumps()
+
+            self.progress.emit("status.scan_drivers")
+            try:
+                driver_scan = scan_drivers()
+            except Exception:
+                driver_scan = None
 
             self.progress.emit("status.scan_analyze")
             analyzer = Analyzer()
@@ -442,6 +706,8 @@ class FullScanWorker(QThread):
                 dump_result=dump_result,
                 days=self.days,
                 is_demo=False,
+                update_entries=update_entries,
+                driver_scan=driver_scan,
             )
             self.scan_finished.emit(report)
         except Exception as exc:

@@ -73,9 +73,37 @@ def generate_markdown_report(
         f"- **{translator.t('kpi.actionable')}:** {len(report.actionable_findings)} group(s) ({report.noise_event_count} noise filtered)",
         f"- **{translator.t('kpi.updates')}:** {len(report.hotfixes)} update(s), {report.correlated_count} correlated issue(s)",
         "",
+    ]
+    if report.category_scores:
+        lines.append(f"### {translator.t('report.health_breakdown')}")
+        lines.append("")
+        lines.append(
+            f"| {translator.t('report.category')} | {translator.t('report.score')} | "
+            f"{translator.t('report.status')} | {translator.t('report.issues')} |"
+        )
+        lines.append("| --- | --- | --- | --- |")
+        for cat in report.category_scores:
+            lines.append(
+                f"| {translator.t('health.cat_' + cat.key)} | {cat.score}/100 | "
+                f"{translator.t('health.' + cat.status)} | {cat.issue_count} |"
+            )
+        lines.append("")
+    if report.incidents:
+        lines.append(f"## {translator.t('inc.section_title')}")
+        lines.append("")
+        for inc in report.incidents:
+            lines.append(
+                f"- **[{translator.t('sev.' + inc.severity).upper()}] {translator.pick(inc.title)}** — "
+                f"{translator.t('inc.hardware')}: `{inc.affected_hardware}` | "
+                f"{translator.t('inc.related_events')}: {inc.related_event_count} | "
+                f"{translator.t('inc.confidence')}: {translator.t('inc.conf_' + inc.confidence)} | "
+                f"{translator.t('inc.status_' + inc.status)}"
+            )
+        lines.append("")
+    lines.extend([
         f"## {translator.t('report.findings')}",
         "",
-    ]
+    ])
 
     if not findings:
         lines.append(f"_{translator.t('overview.no_issues')}_")
@@ -176,6 +204,17 @@ def generate_markdown_report(
         for hf in report.hotfixes:
             dt = hf.installed_on.strftime("%Y-%m-%d") if hf.installed_on else "N/A"
             lines.append(f"| {hf.hotfix_id} | {hf.description} | {dt} |")
+
+    if report.driver_scan and (report.driver_scan.gpus or report.driver_scan.drivers):
+        lines.append("")
+        lines.append(f"## {translator.t('drv.gpu_section')}")
+        lines.append("")
+        for g in report.driver_scan.gpus:
+            dt = g.driver_date.strftime("%Y-%m-%d") if g.driver_date else "N/A"
+            lines.append(
+                f"- **{g.name}** ({g.vendor}) — `{g.friendly_version}` | {dt} | "
+                f"{translator.t('drv.crashes')}: {g.crash_count} | {translator.t('drv.gpu_state_' + g.health_state)}"
+            )
 
     lines.append("")
     lines.append(
@@ -289,6 +328,58 @@ def generate_html_report(
     )
 
     health_color = "#22c55e" if report.health_score >= 80 else ("#f59e0b" if report.health_score >= 55 else "#ef4444")
+    cat_status_colors = {"healthy": "#22c55e", "attention": "#f59e0b", "critical": "#ef4444"}
+    cat_breakdown_html = ""
+    if report.category_scores:
+        cat_rows = "".join(
+            f"<tr><td>{esc(translator.t('health.cat_' + cat.key))}</td>"
+            f'<td style="color:{cat_status_colors.get(cat.status, "#94a3b8")};font-weight:700">{cat.score}/100</td>'
+            f"<td>{esc(translator.t('health.' + cat.status))}</td>"
+            f"<td>{cat.issue_count}</td></tr>"
+            for cat in report.category_scores
+        )
+        cat_breakdown_html = (
+            f"<h2>{esc(translator.t('report.health_breakdown'))}</h2>"
+            f"<table><tr><th>{esc(translator.t('report.category'))}</th>"
+            f"<th>{esc(translator.t('report.score'))}</th>"
+            f"<th>{esc(translator.t('report.status'))}</th>"
+            f"<th>{esc(translator.t('report.issues'))}</th></tr>{cat_rows}</table>"
+        )
+    inc_html = ""
+    if report.incidents:
+        inc_rows = "".join(
+            f"<tr><td><strong>{esc(str(translator.pick(i.title)))}</strong></td>"
+            f"<td>{esc(i.affected_hardware)}</td>"
+            f"<td>{i.related_event_count}</td>"
+            f"<td>{esc(translator.t('inc.conf_' + i.confidence))}</td>"
+            f"<td>{esc(translator.t('inc.status_' + i.status))}</td></tr>"
+            for i in report.incidents
+        )
+        inc_html = (
+            f"<h2>{esc(translator.t('inc.section_title'))}</h2>"
+            f"<table><tr><th>{esc(translator.t('col.title'))}</th>"
+            f"<th>{esc(translator.t('inc.hardware'))}</th>"
+            f"<th>{esc(translator.t('inc.related_events'))}</th>"
+            f"<th>{esc(translator.t('inc.confidence'))}</th>"
+            f"<th>{esc(translator.t('report.status'))}</th></tr>{inc_rows}</table>"
+        )
+    gpu_html = ""
+    if report.driver_scan and report.driver_scan.gpus:
+        g_rows = "".join(
+            f"<tr><td><strong>{esc(g.name)}</strong></td>"
+            f"<td>{esc(g.vendor)}</td>"
+            f"<td><code>{esc(g.friendly_version)}</code></td>"
+            f"<td>{g.driver_date.strftime('%Y-%m-%d') if g.driver_date else 'N/A'}</td>"
+            f"<td>{g.crash_count}</td>"
+            f"<td>{esc(translator.t('drv.gpu_state_' + g.health_state))}</td></tr>"
+            for g in report.driver_scan.gpus
+        )
+        gpu_html = (
+            f"<h2>{esc(translator.t('drv.gpu_section'))}</h2>"
+            f"<table><tr><th>{esc(translator.t('drv.col_device'))}</th><th>Vendor</th>"
+            f"<th>{esc(translator.t('drv.version'))}</th><th>{esc(translator.t('col.date'))}</th>"
+            f"<th>{esc(translator.t('drv.crashes'))}</th><th>{esc(translator.t('report.status'))}</th></tr>{g_rows}</table>"
+        )
 
     return f"""<!DOCTYPE html>
 <html lang="{esc(translator.language)}">
@@ -339,6 +430,9 @@ def generate_html_report(
     <div class="kpi"><div class="kpi-label">{esc(translator.t('kpi.actionable'))}</div><div class="kpi-val">{len(report.actionable_findings)}</div></div>
     <div class="kpi"><div class="kpi-label">{esc(translator.t('kpi.updates'))}</div><div class="kpi-val">{len(report.hotfixes)} ({report.correlated_count})</div></div>
   </div>
+  {cat_breakdown_html}
+  {inc_html}
+  {gpu_html}
   <h2>{esc(translator.t('report.system_info'))}</h2>
   <table>
     <tr><th>OS</th><td>{esc(sys_info['os'])} ({esc(sys_info['version'])})</td><th>Architecture</th><td>{esc(sys_info['architecture'])}</td></tr>
@@ -378,6 +472,74 @@ def generate_pdf_html_report(
         "low": "#0284c7",
     }
     health_color = "#15803d" if report.health_score >= 80 else ("#b45309" if report.health_score >= 55 else "#dc2626")
+    pdf_cat_colors = {"healthy": "#15803d", "attention": "#b45309", "critical": "#dc2626"}
+    pdf_cat_html = ""
+    if report.category_scores:
+        p_rows = "".join(
+            f'<tr>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(translator.t("health.cat_" + cat.key))}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;font-weight:bold;color:{pdf_cat_colors.get(cat.status, "#475569")};">{cat.score}/100</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(translator.t("health." + cat.status))}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{cat.issue_count}</td>'
+            f'</tr>'
+            for cat in report.category_scores
+        )
+        pdf_cat_html = (
+            f'<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:10px 0 6px 0;">{esc(translator.t("report.health_breakdown"))}</h2>'
+            f'<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:10px;">'
+            f'<tr style="background:#f1f5f9;font-size:8pt;color:#334155;">'
+            f'<th align="left">{esc(translator.t("report.category"))}</th>'
+            f'<th align="left">{esc(translator.t("report.score"))}</th>'
+            f'<th align="left">{esc(translator.t("report.status"))}</th>'
+            f'<th align="left">{esc(translator.t("report.issues"))}</th>'
+            f'</tr>{p_rows}</table>'
+        )
+    pdf_inc_html = ""
+    if report.incidents:
+        ir = "".join(
+            f'<tr>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><b>{esc(str(translator.pick(i.title)))}</b></td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(i.affected_hardware)}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{i.related_event_count}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(translator.t("inc.conf_" + i.confidence))}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(translator.t("inc.status_" + i.status))}</td>'
+            f'</tr>'
+            for i in report.incidents
+        )
+        pdf_inc_html = (
+            f'<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:10px 0 6px 0;">{esc(translator.t("inc.section_title"))}</h2>'
+            f'<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:10px;">'
+            f'<tr style="background:#f1f5f9;font-size:8pt;color:#334155;">'
+            f'<th align="left">{esc(translator.t("col.title"))}</th>'
+            f'<th align="left">{esc(translator.t("inc.hardware"))}</th>'
+            f'<th align="left">{esc(translator.t("inc.related_events"))}</th>'
+            f'<th align="left">{esc(translator.t("inc.confidence"))}</th>'
+            f'<th align="left">{esc(translator.t("report.status"))}</th>'
+            f'</tr>{ir}</table>'
+        )
+    pdf_gpu_html = ""
+    if report.driver_scan and report.driver_scan.gpus:
+        gr = "".join(
+            f'<tr>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><b>{esc(g.name)}</b></td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(g.friendly_version)}</code></td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{g.driver_date.strftime("%Y-%m-%d") if g.driver_date else "N/A"}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{g.crash_count}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(translator.t("drv.gpu_state_" + g.health_state))}</td>'
+            f'</tr>'
+            for g in report.driver_scan.gpus
+        )
+        pdf_gpu_html = (
+            f'<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:10px 0 6px 0;">{esc(translator.t("drv.gpu_section"))}</h2>'
+            f'<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:10px;">'
+            f'<tr style="background:#f1f5f9;font-size:8pt;color:#334155;">'
+            f'<th align="left">{esc(translator.t("drv.col_device"))}</th>'
+            f'<th align="left">{esc(translator.t("drv.version"))}</th>'
+            f'<th align="left">{esc(translator.t("col.date"))}</th>'
+            f'<th align="left">{esc(translator.t("drv.crashes"))}</th>'
+            f'<th align="left">{esc(translator.t("report.status"))}</th>'
+            f'</tr>{gr}</table>'
+        )
 
     finding_blocks: list[str] = []
     for f in findings:
@@ -546,6 +708,9 @@ def generate_pdf_html_report(
     <td>{esc(sys_info['username'])}</td>
   </tr>
 </table>
+{pdf_cat_html}
+{pdf_inc_html}
+{pdf_gpu_html}
 
 <h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:12px 0 6px 0;">{esc(translator.t('report.findings'))}</h2>
 {"".join(finding_blocks) if finding_blocks else f'<p style="font-size:8.5pt;color:#475569;">{esc(translator.t("overview.no_issues"))}</p>'}

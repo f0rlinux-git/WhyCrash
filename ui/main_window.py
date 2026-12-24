@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import html
+import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from PyQt6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
+from PyQt6.QtCore import QDate, QSettings, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QColor, QDesktopServices, QDragEnterEvent, QDropEvent, QFont, QGuiApplication, QIcon
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
+    QDateEdit,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -41,9 +44,15 @@ from core.analyzer import (
     FullScanWorker,
     compute_daily_trends,
     correlate_hotfixes,
+    detect_new_bsod_dumps,
 )
 from core.bsod_photo import SUPPORTED_IMAGE_SUFFIXES
-from core.demo_data import generate_demo_dataset
+from core.demo_data import (
+    generate_demo_dataset,
+    generate_demo_drivers,
+    generate_demo_pending_updates,
+    generate_demo_updates,
+)
 from core.dump_scanner import (
     WINDBG_DOWNLOAD_URL,
     DumpScanResult,
@@ -55,6 +64,7 @@ from core.dump_scanner import (
 from core.event_reader import EventRecord, LiveWatchWorker
 from core.event_translator import translate_event_message
 from core.i18n import Translator
+from core.incident_engine import CorrelatedIncident
 from core.local_ai import (
     AIConfig,
     LocalAIWorker,
@@ -62,6 +72,7 @@ from core.local_ai import (
     build_event_prompt,
 )
 from core.reporter import export_pdf_report, generate_html_report, generate_markdown_report
+from core.update_analyzer import PendingUpdate, PendingUpdatesWorker
 from core.utils import (
     APP_AUTHOR,
     APP_AUTHOR_URL,
@@ -77,8 +88,11 @@ from core.utils import (
 from .ai_dialog import AISettingsDialog
 from .bsod_photo_dialog import BSODPhotoDialog
 from .chart_widget import DailyTrendChart
+from .drivers_tab import DriversTabWidget
 from .icons import make_brand_pixmap, make_icon, make_pixmap
+from .incident_dialog import IncidentDetailDialog
 from .styles import get_palette, get_stylesheet
+from .updates_tab import UpdatesTabWidget
 
 
 class MainWindow(QMainWindow):
@@ -99,18 +113,28 @@ class MainWindow(QMainWindow):
         self._ai_config = AIConfig.load()
         self._report: AnalysisReport | None = None
         self._filtered_findings: list[DiagnosticFinding] = []
+        self._filtered_dumps: list[DumpFinding] = []
         self._selected_finding: DiagnosticFinding | None = None
         self._selected_dump: DumpFinding | None = None
         self._ai_notes: dict[tuple[str, str], str] = {}
         self._uac_dismissed = False
         self._export_anonymize = True
         self._current_view = 0
+        self._startup_bsod_checked = False
+        prev_ts_raw = self._settings.value("startup/last_open_ts", "", type=str) or ""
+        try:
+            self._prev_open_ts: datetime | None = datetime.fromisoformat(prev_ts_raw) if prev_ts_raw else None
+        except ValueError:
+            self._prev_open_ts = None
 
         self._scan_worker: FullScanWorker | None = None
         self._live_worker: LiveWatchWorker | None = None
         self._ai_worker: LocalAIWorker | None = None
         self._windbg_worker: WinDbgWorker | None = None
         self._windbg_install_worker: WinDbgInstallWorker | None = None
+        self._pending_worker: PendingUpdatesWorker | None = None
+        self._pending_security_dismissed = False
+        self._pending_updates_checked_once = False
         self._ai_target_id: str = ""
         self._ai_target_lang: str = ""
         self._ai_target_widget: QTextEdit | None = None
@@ -200,14 +224,19 @@ class MainWindow(QMainWindow):
         body_layout.addWidget(self.uac_banner)
         self._update_uac_banner_visibility()
 
-        # Stacked Views (Overview, Events, BSOD & Minidumps)
+        # Stacked Views (Overview, Events, BSOD & Minidumps, Windows Updates, Drivers)
         self.stack = QStackedWidget()
         self.overview_tab = self._build_overview_tab()
         self.events_tab = self._build_events_tab()
         self.dumps_tab = self._build_dumps_tab()
+        self.updates_tab = UpdatesTabWidget(self._tr, self._theme, self)
+        self.updates_tab.check_pending_requested.connect(self._on_check_pending_updates)
+        self.drivers_tab = DriversTabWidget(self._tr, self._theme, self)
         self.stack.addWidget(self.overview_tab)
         self.stack.addWidget(self.events_tab)
         self.stack.addWidget(self.dumps_tab)
+        self.stack.addWidget(self.updates_tab)
+        self.stack.addWidget(self.drivers_tab)
         self.stack.currentChanged.connect(self._on_stack_changed)
         body_layout.addWidget(self.stack, 1)
 
@@ -250,7 +279,7 @@ class MainWindow(QMainWindow):
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(220)
+        sidebar.setFixedWidth(236)
 
         lay = QVBoxLayout(sidebar)
         lay.setContentsMargins(12, 16, 12, 12)
@@ -300,7 +329,15 @@ class MainWindow(QMainWindow):
         self.nav_overview_btn = self._make_nav_button(0)
         self.nav_events_btn = self._make_nav_button(1)
         self.nav_dumps_btn = self._make_nav_button(2)
-        self._nav_buttons = [self.nav_overview_btn, self.nav_events_btn, self.nav_dumps_btn]
+        self.nav_updates_btn = self._make_nav_button(3)
+        self.nav_drivers_btn = self._make_nav_button(4)
+        self._nav_buttons = [
+            self.nav_overview_btn,
+            self.nav_events_btn,
+            self.nav_dumps_btn,
+            self.nav_updates_btn,
+            self.nav_drivers_btn,
+        ]
         for btn in self._nav_buttons:
             lay.addWidget(btn)
 
@@ -511,10 +548,41 @@ class MainWindow(QMainWindow):
         )
 
     def _build_overview_tab(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
         page = QWidget()
         lay = QVBoxLayout(page)
-        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setContentsMargins(0, 0, 6, 8)
         lay.setSpacing(12)
+
+        # Pending Security Update Advisory Banner (Overview only, shown when detected)
+        self.sec_banner = QFrame()
+        self.sec_banner.setObjectName("uacBanner")
+        sb_lay = QHBoxLayout(self.sec_banner)
+        sb_lay.setContentsMargins(14, 9, 12, 9)
+        sb_lay.setSpacing(10)
+        self.sec_banner_icon = QLabel()
+        self.sec_banner_icon.setFixedSize(18, 18)
+        self.sec_banner_lbl = QLabel()
+        self.sec_banner_lbl.setWordWrap(True)
+        self.sec_banner_view_btn = QPushButton()
+        self.sec_banner_view_btn.setProperty("variant", "primary")
+        self.sec_banner_view_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.sec_banner_view_btn.clicked.connect(lambda: self.switch_view(3))
+        self.sec_banner_dismiss_btn = QPushButton()
+        self.sec_banner_dismiss_btn.setFlat(True)
+        self.sec_banner_dismiss_btn.setFixedSize(26, 26)
+        self.sec_banner_dismiss_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.sec_banner_dismiss_btn.clicked.connect(self._dismiss_security_banner)
+        sb_lay.addWidget(self.sec_banner_icon)
+        sb_lay.addWidget(self.sec_banner_lbl, 1)
+        sb_lay.addWidget(self.sec_banner_view_btn)
+        sb_lay.addWidget(self.sec_banner_dismiss_btn)
+        self.sec_banner.setVisible(False)
+        lay.addWidget(self.sec_banner)
 
         # KPI Row
         kpi_row = QHBoxLayout()
@@ -527,9 +595,84 @@ class MainWindow(QMainWindow):
             kpi_row.addWidget(card, 1)
         lay.addLayout(kpi_row)
 
+        # Category Health Breakdown Card (4 sub-scores)
+        hb_card = QFrame()
+        hb_card.setProperty("card", True)
+        hb_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        hb_lay = QVBoxLayout(hb_card)
+        hb_lay.setContentsMargins(16, 10, 16, 12)
+        hb_lay.setSpacing(8)
+        self.health_breakdown_lbl = QLabel()
+        self.health_breakdown_lbl.setObjectName("kpiLabel")
+        hb_lay.addWidget(self.health_breakdown_lbl)
+
+        hb_row = QHBoxLayout()
+        hb_row.setSpacing(18)
+        self._cat_widgets: dict[str, tuple[QLabel, QLabel, QProgressBar, QLabel]] = {}
+        for cat_key in ("stability", "drivers", "network", "apps"):
+            col_w = QWidget()
+            cl = QVBoxLayout(col_w)
+            cl.setContentsMargins(0, 0, 0, 0)
+            cl.setSpacing(4)
+
+            top = QHBoxLayout()
+            top.setSpacing(6)
+            name_lbl = QLabel()
+            name_lbl.setStyleSheet("font-size: 12px; font-weight: 600;")
+            score_lbl = QLabel("—")
+            score_lbl.setFont(self._mono_font)
+            score_lbl.setStyleSheet("font-size: 12px; font-weight: 700;")
+            top.addWidget(name_lbl, 1)
+            top.addWidget(score_lbl, 0, Qt.AlignmentFlag.AlignRight)
+            cl.addLayout(top)
+
+            bar = QProgressBar()
+            bar.setObjectName("healthMiniBar")
+            bar.setRange(0, 100)
+            bar.setValue(0)
+            bar.setTextVisible(False)
+            bar.setFixedHeight(6)
+            cl.addWidget(bar)
+
+            sub_lbl = QLabel("")
+            sub_lbl.setObjectName("kpiSub")
+            cl.addWidget(sub_lbl)
+
+            self._cat_widgets[cat_key] = (name_lbl, score_lbl, bar, sub_lbl)
+            hb_row.addWidget(col_w, 1)
+        hb_lay.addLayout(hb_row)
+        lay.addWidget(hb_card)
+
+        # Correlated Incidents Card
+        self.inc_card = QFrame()
+        self.inc_card.setProperty("card", True)
+        self.inc_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        inc_lay = QVBoxLayout(self.inc_card)
+        inc_lay.setContentsMargins(14, 10, 14, 12)
+        inc_lay.setSpacing(6)
+        inc_hdr = QHBoxLayout()
+        inc_hdr.setSpacing(7)
+        self.inc_section_icon = QLabel()
+        self.inc_section_icon.setFixedSize(16, 16)
+        self.inc_section_lbl = QLabel()
+        self.inc_section_lbl.setObjectName("sectionTitle")
+        self.inc_count_lbl = QLabel("")
+        self.inc_count_lbl.setObjectName("kpiSub")
+        inc_hdr.addWidget(self.inc_section_icon)
+        inc_hdr.addWidget(self.inc_section_lbl)
+        inc_hdr.addWidget(self.inc_count_lbl, 1)
+        inc_lay.addLayout(inc_hdr)
+
+        self.inc_rows_container = QVBoxLayout()
+        self.inc_rows_container.setSpacing(6)
+        inc_lay.addLayout(self.inc_rows_container)
+        self.inc_card.setVisible(False)
+        lay.addWidget(self.inc_card)
+
         # Daily Trend Chart Card
         chart_card = QFrame()
         chart_card.setProperty("card", True)
+        chart_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         ch_lay = QVBoxLayout(chart_card)
         ch_lay.setContentsMargins(10, 8, 10, 10)
         self.chart = DailyTrendChart(get_palette(self._theme))
@@ -539,6 +682,7 @@ class MainWindow(QMainWindow):
 
         # Bottom Splitter: Top Actionable Issues + Recent Windows Updates
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setMinimumHeight(240)
 
         issues_card = QFrame()
         issues_card.setProperty("card", True)
@@ -574,6 +718,12 @@ class MainWindow(QMainWindow):
         self.recent_upd_lbl.setObjectName("sectionTitle")
         uc_hdr.addWidget(self.recent_upd_icon)
         uc_hdr.addWidget(self.recent_upd_lbl, 1)
+        self.view_all_upd_btn = QPushButton()
+        self.view_all_upd_btn.setFlat(True)
+        self.view_all_upd_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.view_all_upd_btn.setStyleSheet("font-size: 11px; font-weight: 600;")
+        self.view_all_upd_btn.clicked.connect(lambda: self.switch_view(3))
+        uc_hdr.addWidget(self.view_all_upd_btn)
         uc_lay.addLayout(uc_hdr)
 
         self.updates_table = QTableWidget()
@@ -585,7 +735,8 @@ class MainWindow(QMainWindow):
         splitter.addWidget(upd_card)
         splitter.setSizes([700, 380])
         lay.addWidget(splitter, 1)
-        return page
+        scroll.setWidget(page)
+        return scroll
 
     def _build_events_tab(self) -> QWidget:
         page = QWidget()
@@ -618,6 +769,27 @@ class MainWindow(QMainWindow):
         self.log_filter.setMinimumWidth(124)
         self.log_filter.currentIndexChanged.connect(self._apply_event_filters)
         bl.addWidget(self.log_filter)
+
+        self.evt_date_filter = QComboBox()
+        self.evt_date_filter.setMinimumWidth(132)
+        self.evt_date_filter.currentIndexChanged.connect(self._on_evt_date_filter_changed)
+        bl.addWidget(self.evt_date_filter)
+
+        self.evt_date_from = QDateEdit()
+        self.evt_date_from.setCalendarPopup(True)
+        self.evt_date_from.setDisplayFormat("yyyy-MM-dd")
+        self.evt_date_from.setDate(QDate.currentDate().addDays(-7))
+        self.evt_date_from.setVisible(False)
+        self.evt_date_from.dateChanged.connect(self._apply_event_filters)
+        bl.addWidget(self.evt_date_from)
+
+        self.evt_date_to = QDateEdit()
+        self.evt_date_to.setCalendarPopup(True)
+        self.evt_date_to.setDisplayFormat("yyyy-MM-dd")
+        self.evt_date_to.setDate(QDate.currentDate())
+        self.evt_date_to.setVisible(False)
+        self.evt_date_to.dateChanged.connect(self._apply_event_filters)
+        bl.addWidget(self.evt_date_to)
 
         self.hide_noise_check = QCheckBox()
         self.hide_noise_check.setChecked(True)
@@ -864,6 +1036,44 @@ class MainWindow(QMainWindow):
         hl.addWidget(self.photo_bsod_btn)
         hl.addWidget(self.inspect_dmp_btn)
         lay.addWidget(hdr)
+
+        # BSOD Filter Bar
+        dmp_bar = QFrame()
+        dmp_bar.setObjectName("filterBar")
+        dbl = QHBoxLayout(dmp_bar)
+        dbl.setContentsMargins(14, 8, 14, 8)
+        dbl.setSpacing(10)
+
+        self.dmp_search_icon = QLabel()
+        self.dmp_search_icon.setFixedSize(16, 16)
+        dbl.addWidget(self.dmp_search_icon)
+
+        self.dmp_search_edit = QLineEdit()
+        self.dmp_search_edit.setClearButtonEnabled(True)
+        self.dmp_search_edit.textChanged.connect(self._render_dumps_table)
+        dbl.addWidget(self.dmp_search_edit, 1)
+
+        self.dmp_date_filter = QComboBox()
+        self.dmp_date_filter.setMinimumWidth(138)
+        self.dmp_date_filter.currentIndexChanged.connect(self._on_dmp_date_filter_changed)
+        dbl.addWidget(self.dmp_date_filter)
+
+        self.dmp_date_from = QDateEdit()
+        self.dmp_date_from.setCalendarPopup(True)
+        self.dmp_date_from.setDisplayFormat("yyyy-MM-dd")
+        self.dmp_date_from.setDate(QDate.currentDate().addDays(-30))
+        self.dmp_date_from.setVisible(False)
+        self.dmp_date_from.dateChanged.connect(self._render_dumps_table)
+        dbl.addWidget(self.dmp_date_from)
+
+        self.dmp_date_to = QDateEdit()
+        self.dmp_date_to.setCalendarPopup(True)
+        self.dmp_date_to.setDisplayFormat("yyyy-MM-dd")
+        self.dmp_date_to.setDate(QDate.currentDate())
+        self.dmp_date_to.setVisible(False)
+        self.dmp_date_to.dateChanged.connect(self._render_dumps_table)
+        dbl.addWidget(self.dmp_date_to)
+        lay.addWidget(dmp_bar)
 
         # Access Denied Banner
         self.access_banner = QFrame()
@@ -1122,6 +1332,8 @@ class MainWindow(QMainWindow):
             0: ("tab.overview", "view.overview_sub"),
             1: ("tab.events", "view.events_sub"),
             2: ("tab.dumps", "view.dumps_sub"),
+            3: ("tab.updates", "view.updates_sub"),
+            4: ("tab.drivers", "view.drivers_sub"),
         }
         title_key, sub_key = mapping.get(self._current_view, ("tab.overview", "view.overview_sub"))
         self.view_title_lbl.setText(tr.t(title_key))
@@ -1132,15 +1344,22 @@ class MainWindow(QMainWindow):
         ov_txt = tr.t("tab.overview").replace("&", "&&")
         ev_txt = tr.t("tab.events").replace("&", "&&")
         dm_txt = tr.t("tab.dumps").replace("&", "&&")
+        up_txt = tr.t("tab.updates").replace("&", "&&")
+        dr_txt = tr.t("tab.drivers").replace("&", "&&")
         self.nav_overview_btn.setText(ov_txt)
         if self._report is not None:
             evt_cnt = len(self._report.actionable_findings)
             dmp_cnt = len(self._report.dump_findings)
+            upd_cnt = len(self._report.update_entries)
             self.nav_events_btn.setText(f"{ev_txt} ({evt_cnt})")
             self.nav_dumps_btn.setText(f"{dm_txt} ({dmp_cnt})")
+            self.nav_updates_btn.setText(f"{up_txt} ({upd_cnt})" if upd_cnt else up_txt)
+            self.nav_drivers_btn.setText(dr_txt)
         else:
             self.nav_events_btn.setText(ev_txt)
             self.nav_dumps_btn.setText(dm_txt)
+            self.nav_updates_btn.setText(up_txt)
+            self.nav_drivers_btn.setText(dr_txt)
 
     # ------------------------------------------------------------------
     # Theme, Icons & Live Localization
@@ -1150,6 +1369,8 @@ class MainWindow(QMainWindow):
         self._settings.setValue("ui/theme", self._theme)
         self.setStyleSheet(get_stylesheet(self._theme))
         self.chart.set_theme(get_palette(self._theme))
+        self.updates_tab.apply_theme(self._theme)
+        self.drivers_tab.apply_theme(self._theme)
         self._update_theme_button()
         self._refresh_badges()
         self._refresh_icons()
@@ -1170,7 +1391,7 @@ class MainWindow(QMainWindow):
         text = p["text"]
 
         # Sidebar Nav Icons
-        nav_specs = ("overview", "events", "dumps")
+        nav_specs = ("overview", "events", "dumps", "update", "driver")
         for i, (btn, icon_name) in enumerate(zip(self._nav_buttons, nav_specs)):
             col = primary if i == self._current_view else muted
             btn.setIcon(make_icon(icon_name, col, 17))
@@ -1221,9 +1442,13 @@ class MainWindow(QMainWindow):
         # Overview Section Headers
         self.top_issues_icon.setPixmap(make_pixmap("alert", p["high"], 16))
         self.recent_upd_icon.setPixmap(make_pixmap("link", p["accent"], 16))
+        self.inc_section_icon.setPixmap(make_pixmap("cluster", primary, 16))
+        self.sec_banner_icon.setPixmap(make_pixmap("shield", p["banner_border"], 18))
+        self.sec_banner_dismiss_btn.setIcon(make_icon("x", p["banner_text"], 14))
 
-        # Events Tab Icons
+        # Events & Dumps Tab Icons
         self.search_icon_lbl.setPixmap(make_pixmap("search", muted, 15))
+        self.dmp_search_icon.setPixmap(make_pixmap("search", muted, 15))
         self.evt_corr_icon.setPixmap(make_pixmap("link", p["banner_border"], 16))
         self.evt_ai_icon.setPixmap(make_pixmap("cloud" if self._ai_config.is_cloud else "ai", primary, 16))
         self.evt_ai_ask_btn.setIcon(make_icon("ai", "#ffffff", 15))
@@ -1295,6 +1520,9 @@ class MainWindow(QMainWindow):
         self.kpi_crit_lbl.setText(tr.t("kpi.critical_bsod"))
         self.kpi_act_lbl.setText(tr.t("kpi.actionable"))
         self.kpi_upd_lbl.setText(tr.t("kpi.updates"))
+        self.health_breakdown_lbl.setText(tr.t("health.breakdown_title"))
+        for cat_key, (name_lbl, _score_lbl, _bar, _sub_lbl) in self._cat_widgets.items():
+            name_lbl.setText(tr.t(f"health.cat_{cat_key}"))
 
         self.chart.set_labels(
             tr.t("chart.title"),
@@ -1306,6 +1534,10 @@ class MainWindow(QMainWindow):
 
         self.top_issues_lbl.setText(tr.t("overview.top_issues"))
         self.recent_upd_lbl.setText(tr.t("overview.recent_updates"))
+        self.view_all_upd_btn.setText(tr.t("upd.view_all"))
+        self.inc_section_lbl.setText(tr.t("inc.section_title"))
+        self.sec_banner_view_btn.setText(tr.t("upd.sec_banner_btn"))
+        self.sec_banner_dismiss_btn.setToolTip(tr.t("uac.dismiss"))
         self.top_issues_table.setHorizontalHeaderLabels(
             [
                 tr.t("col.severity"),
@@ -1340,6 +1572,23 @@ class MainWindow(QMainWindow):
         self.log_filter.setCurrentIndex(max(0, idx_l))
         self.log_filter.blockSignals(False)
 
+        prev_ed = self.evt_date_filter.currentData()
+        self.evt_date_filter.blockSignals(True)
+        self.evt_date_filter.clear()
+        for dk, tkey in (
+            ("all", "filter.date_all"),
+            ("24h", "filter.date_24h"),
+            ("7d", "filter.date_7d"),
+            ("30d", "filter.date_30d"),
+            ("custom", "filter.date_custom"),
+        ):
+            self.evt_date_filter.addItem(tr.t(tkey), dk)
+        idx_ed = self.evt_date_filter.findData(prev_ed)
+        self.evt_date_filter.setCurrentIndex(max(0, idx_ed))
+        self.evt_date_filter.blockSignals(False)
+        self.evt_date_from.setToolTip(tr.t("filter.date_from"))
+        self.evt_date_to.setToolTip(tr.t("filter.date_to"))
+
         noise_cnt = self._report.noise_event_count if self._report else 0
         self.hide_noise_check.setText(tr.t("filter.hide_noise", count=noise_cnt))
 
@@ -1371,6 +1620,24 @@ class MainWindow(QMainWindow):
         self.evt_copy_anon_btn.setText(tr.t("inspector.copy_anon"))
 
         self.dumps_hdr_lbl.setText(tr.t("dumps.header"))
+        self.dmp_search_edit.setPlaceholderText(tr.t("filter.dumps_search_placeholder"))
+        prev_dd = self.dmp_date_filter.currentData()
+        self.dmp_date_filter.blockSignals(True)
+        self.dmp_date_filter.clear()
+        for dk, tkey in (
+            ("all", "filter.date_all"),
+            ("24h", "filter.date_24h"),
+            ("7d", "filter.date_7d"),
+            ("30d", "filter.date_30d"),
+            ("90d", "filter.date_90d"),
+            ("custom", "filter.date_custom"),
+        ):
+            self.dmp_date_filter.addItem(tr.t(tkey), dk)
+        idx_dd = self.dmp_date_filter.findData(prev_dd)
+        self.dmp_date_filter.setCurrentIndex(max(0, idx_dd))
+        self.dmp_date_filter.blockSignals(False)
+        self.dmp_date_from.setToolTip(tr.t("filter.date_from"))
+        self.dmp_date_to.setToolTip(tr.t("filter.date_to"))
         self.photo_bsod_btn.setText(tr.t("dumps.photo_btn"))
         self.inspect_dmp_btn.setText(tr.t("dumps.inspect_btn"))
         self.dumps_table.setHorizontalHeaderLabels(
@@ -1396,8 +1663,13 @@ class MainWindow(QMainWindow):
         self.dmp_ai_copy_btn.setText(tr.t("ai.copy_btn"))
         self.dmp_ai_out.setPlaceholderText(tr.t("inspector.ai_placeholder"))
 
+        self.updates_tab.retranslate_ui()
+        self.drivers_tab.retranslate_ui()
+
         self._refresh_badges()
         self._refresh_icons()
+        if self._report is not None:
+            self._render_incidents(self._report.incidents)
         if self._report is not None:
             self._render_report()
             if self._demo_mode:
@@ -1529,17 +1801,62 @@ class MainWindow(QMainWindow):
     def _load_demo_data(self) -> None:
         days = self._selected_days()
         events, hotfixes, dump_result = generate_demo_dataset(days=days)
+        demo_updates = generate_demo_updates(days=days)
+        demo_drivers = generate_demo_drivers()
         self._report = Analyzer().analyze(
             events=events,
             hotfixes=hotfixes,
             dump_result=dump_result,
             days=days,
             is_demo=True,
+            update_entries=demo_updates,
+            driver_scan=demo_drivers,
         )
+        demo_pending = generate_demo_pending_updates()
+        self.updates_tab.set_pending_results(demo_pending)
+        self.drivers_tab.set_pending_driver_updates([u for u in demo_pending if u.category == "driver"])
+        self._update_security_banner(demo_pending)
         self._refresh_badges()
         self._refresh_icons()
         self._render_report()
         self.status_label.setText(self._tr.t("status.demo_active"))
+
+    def _dismiss_security_banner(self) -> None:
+        self._pending_security_dismissed = True
+        self.sec_banner.setVisible(False)
+
+    def _update_security_banner(self, pending: list[PendingUpdate]) -> None:
+        sec_list = [u for u in pending if u.category == "security"]
+        if sec_list and not self._pending_security_dismissed:
+            self.sec_banner_lbl.setText(self._tr.t("upd.sec_banner_text", count=len(sec_list)))
+            self.sec_banner.setVisible(True)
+        else:
+            self.sec_banner.setVisible(False)
+
+    def _on_check_pending_updates(self) -> None:
+        if self._demo_mode:
+            pending = generate_demo_pending_updates()
+            self.updates_tab.set_pending_results(pending)
+            self.drivers_tab.set_pending_driver_updates([u for u in pending if u.category == "driver"])
+            self._update_security_banner(pending)
+            return
+        if self._pending_worker and self._pending_worker.isRunning():
+            return
+        self.updates_tab.set_pending_checking(True)
+        self._pending_worker = PendingUpdatesWorker(timeout=35, parent=self)
+        self._pending_worker.finished_check.connect(self._on_pending_check_finished)
+        self._pending_worker.failed_check.connect(self._on_pending_check_failed)
+        self._pending_worker.start()
+
+    def _on_pending_check_finished(self, pending: list) -> None:
+        self._pending_worker = None
+        self.updates_tab.set_pending_results(pending)
+        self.drivers_tab.set_pending_driver_updates([u for u in pending if u.category == "driver"])
+        self._update_security_banner(pending)
+
+    def _on_pending_check_failed(self, error: str) -> None:
+        self._pending_worker = None
+        self.updates_tab.set_pending_results([], error=error)
 
     def start_scan(self) -> None:
         if self._demo_mode:
@@ -1577,6 +1894,70 @@ class MainWindow(QMainWindow):
         )
         if self._live_worker and self._live_worker.isRunning():
             self._live_worker.seed_seen(report.raw_events)
+        if not report.is_demo and not self._startup_bsod_checked:
+            self._startup_bsod_checked = True
+            self._check_startup_new_dumps(report)
+        if not report.is_demo and not self._pending_updates_checked_once:
+            self._pending_updates_checked_once = True
+            QTimer.singleShot(2500, self._on_check_pending_updates)
+
+    def _check_startup_new_dumps(self, report: AnalysisReport) -> None:
+        raw_seen = self._settings.value("startup/seen_dump_keys", "[]", type=str) or "[]"
+        try:
+            seen_list = json.loads(raw_seen)
+            if not isinstance(seen_list, list):
+                seen_list = []
+        except ValueError:
+            seen_list = []
+        seen_set = {str(x) for x in seen_list}
+
+        fresh = detect_new_bsod_dumps(report.dump_findings, self._prev_open_ts, seen_set)
+
+        # Persist current local dumps + current timestamp (cap list at 200)
+        for df in report.dump_findings:
+            if df.is_external:
+                continue
+            key = f"{df.dump.filename}|{int(df.dump.timestamp.timestamp())}"
+            if key not in seen_set:
+                seen_set.add(key)
+                seen_list.append(key)
+        self._settings.setValue("startup/seen_dump_keys", json.dumps(seen_list[-200:]))
+        self._settings.setValue("startup/last_open_ts", datetime.now().isoformat())
+
+        if fresh:
+            QTimer.singleShot(150, lambda dumps=fresh: self._show_new_bsod_popup(dumps))
+
+    def _show_new_bsod_popup(self, fresh: list[DumpFinding]) -> None:
+        if not fresh:
+            return
+        tr = self._tr
+        latest = fresh[0].dump
+        msg = tr.t(
+            "startup.new_bsod_body",
+            count=len(fresh),
+            filename=latest.filename,
+            date=latest.timestamp.strftime("%Y-%m-%d %H:%M"),
+            code=f"{latest.bugcheck_code} {latest.bugcheck_name}".strip() or "Unknown",
+            driver=latest.suspected_driver or "—",
+        )
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr.t("startup.new_bsod_title"))
+        box.setText(msg)
+        inspect_btn = box.addButton(tr.t("startup.new_bsod_inspect"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr.t("startup.new_bsod_later"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() == inspect_btn:
+            self.switch_view(2)
+            idx_all = self.dmp_date_filter.findData("all")
+            if idx_all >= 0:
+                self.dmp_date_filter.setCurrentIndex(idx_all)
+            self.dmp_search_edit.clear()
+            for r, df in enumerate(self._filtered_dumps):
+                if df.finding_id == fresh[0].finding_id:
+                    self.dumps_table.selectRow(r)
+                    self._show_dump_detail(df)
+                    break
 
     def _on_scan_failed(self, error: str) -> None:
         self.scan_btn.setEnabled(True)
@@ -1666,16 +2047,54 @@ class MainWindow(QMainWindow):
         self.kpi_health_val.setStyleSheet(f"color: {hc}; font-size: 26px; font-weight: 700;")
         self.kpi_health_sub.setText(tr.t(f"kpi.health_sub_{rep.health_status}"))
 
-        self.kpi_crit_val.setText(f"{rep.critical_event_count} / {len(rep.dump_findings)}")
-        self.kpi_crit_sub.setText(
-            tr.t("kpi.critical_sub", bsods=len(rep.dump_findings), critical=rep.critical_event_count)
-        )
+        self.kpi_crit_val.setText(f"{rep.critical_event_count} / {rep.bsod_dump_count}")
+        if rep.app_dump_count > 0:
+            self.kpi_crit_sub.setText(
+                tr.t(
+                    "kpi.critical_sub_with_app",
+                    bsods=rep.bsod_dump_count,
+                    app_dumps=rep.app_dump_count,
+                    critical=rep.critical_event_count,
+                )
+            )
+        else:
+            self.kpi_crit_sub.setText(
+                tr.t("kpi.critical_sub", bsods=rep.bsod_dump_count, critical=rep.critical_event_count)
+            )
 
         self.kpi_act_val.setText(str(len(rep.actionable_findings)))
         self.kpi_act_sub.setText(tr.t("kpi.actionable_sub", noise=rep.noise_event_count))
 
         self.kpi_upd_val.setText(f"{len(rep.hotfixes)} ({rep.correlated_count})")
         self.kpi_upd_sub.setText(tr.t("kpi.updates_sub", correlated=rep.correlated_count))
+
+        # Category Health Breakdown Bars
+        cat_map = {c.key: c for c in rep.category_scores}
+        status_color_map = {
+            "healthy": p["healthy"],
+            "attention": p["warning"],
+            "critical": p["critical"],
+        }
+        for cat_key, (name_lbl, score_lbl, bar, sub_lbl) in self._cat_widgets.items():
+            name_lbl.setText(tr.t(f"health.cat_{cat_key}"))
+            ch = cat_map.get(cat_key)
+            if ch is None:
+                score_lbl.setText("—")
+                bar.setValue(0)
+                sub_lbl.setText("")
+                continue
+            ccol = status_color_map.get(ch.status, p["primary"])
+            score_lbl.setText(f"{ch.score}/100")
+            score_lbl.setStyleSheet(f"color: {ccol}; font-size: 12px; font-weight: 700;")
+            bar.setValue(ch.score)
+            bar.setStyleSheet(
+                f"QProgressBar#healthMiniBar {{ background-color: {p['input_bg']}; border: none; border-radius: 3px; }}"
+                f"QProgressBar#healthMiniBar::chunk {{ background-color: {ccol}; border-radius: 3px; }}"
+            )
+            if ch.issue_count > 0:
+                sub_lbl.setText(tr.t("health.cat_issues", count=ch.issue_count))
+            else:
+                sub_lbl.setText(tr.t("health.cat_clean"))
 
         # Refresh KPI icon badge color for updated health state
         self._refresh_icons()
@@ -1738,9 +2157,111 @@ class MainWindow(QMainWindow):
         self.updates_table.resizeColumnsToContents()
         self.updates_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
 
-        # Events & Dumps Views
+        # Events, Dumps, Updates & Drivers Views
+        self._render_incidents(rep.incidents)
+        self.updates_tab.set_entries(rep.update_entries)
+        self.drivers_tab.set_scan_result(rep.driver_scan)
         self._apply_event_filters()
         self._render_dumps_table()
+
+    def _render_incidents(self, incidents: list[CorrelatedIncident]) -> None:
+        while self.inc_rows_container.count():
+            item = self.inc_rows_container.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        if not incidents:
+            self.inc_card.setVisible(False)
+            return
+        self.inc_card.setVisible(True)
+        tr = self._tr
+        p = get_palette(self._theme)
+        self.inc_count_lbl.setText(f"({len(incidents)})")
+        for inc in incidents[:3]:
+            row_f = QFrame()
+            row_f.setMinimumHeight(52)
+            row_f.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+            row_f.setStyleSheet(
+                f"background:{p['input_bg']}; border:1px solid {p['border']}; border-radius:8px;"
+            )
+            rl = QHBoxLayout(row_f)
+            rl.setContentsMargins(10, 7, 10, 7)
+            rl.setSpacing(10)
+
+            sev_col = p.get(inc.severity, p["low"])
+            sev_dot = QLabel("●")
+            sev_dot.setStyleSheet(f"color:{sev_col}; font-size:12px; border:none;")
+            rl.addWidget(sev_dot, 0, Qt.AlignmentFlag.AlignVCenter)
+
+            info_col = QVBoxLayout()
+            info_col.setSpacing(1)
+            t_lbl = QLabel(str(tr.pick(inc.title)))
+            t_lbl.setStyleSheet("font-size:12px; font-weight:700; border:none;")
+            sub_lbl = QLabel(
+                f"{inc.affected_hardware}  •  {tr.t('inc.related_events')}: {inc.related_event_count}  •  "
+                f"{tr.t('inc.probable_cause')}: {tr.pick(inc.probable_cause)}"
+            )
+            sub_lbl.setStyleSheet(f"color:{p['text_muted']}; font-size:11px; border:none;")
+            sub_lbl.setWordWrap(True)
+            info_col.addWidget(t_lbl)
+            info_col.addWidget(sub_lbl)
+            rl.addLayout(info_col, 1)
+
+            conf_col = p["healthy"] if inc.confidence == "high" else (p["warning"] if inc.confidence == "medium" else p["noise"])
+            conf_pill = QLabel(tr.t("inc.conf_" + inc.confidence).upper())
+            conf_pill.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            conf_pill.setStyleSheet(
+                f"background:{p['card']}; color:{conf_col}; border:1px solid {conf_col}; "
+                "border-radius:8px; padding:2px 7px; font-size:10px; font-weight:700;"
+            )
+            rl.addWidget(conf_pill, 0, Qt.AlignmentFlag.AlignVCenter)
+
+            st_col = p["critical"] if inc.status == "critical" else (p["warning"] if inc.status == "investigate" else p["accent"])
+            st_pill = QLabel(tr.t("inc.status_" + inc.status))
+            st_pill.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            st_pill.setStyleSheet(
+                f"background:{p['card']}; color:{st_col}; border:1px solid {st_col}; "
+                "border-radius:8px; padding:2px 7px; font-size:10px; font-weight:700;"
+            )
+            rl.addWidget(st_pill, 0, Qt.AlignmentFlag.AlignVCenter)
+
+            btn = QPushButton(tr.t("inc.view_details"))
+            btn.setMinimumHeight(28)
+            btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _=False, target=inc: self._open_incident_dialog(target))
+            rl.addWidget(btn, 0, Qt.AlignmentFlag.AlignVCenter)
+
+            self.inc_rows_container.addWidget(row_f)
+
+    def _open_incident_dialog(self, inc: CorrelatedIncident) -> None:
+        dlg = IncidentDetailDialog(inc, self._tr, self._theme, self)
+        dlg.navigate_to_finding.connect(self._navigate_from_incident)
+        dlg.exec()
+
+    def _navigate_from_incident(self, finding_id: str, is_dump: bool) -> None:
+        if is_dump:
+            self.switch_view(2)
+            idx_all = self.dmp_date_filter.findData("all")
+            if idx_all >= 0:
+                self.dmp_date_filter.setCurrentIndex(idx_all)
+            self.dmp_search_edit.clear()
+            for r, df in enumerate(self._filtered_dumps):
+                if df.finding_id == finding_id:
+                    self.dumps_table.selectRow(r)
+                    self._show_dump_detail(df)
+                    return
+        else:
+            self.switch_view(1)
+            idx_all = self.evt_date_filter.findData("all")
+            if idx_all >= 0:
+                self.evt_date_filter.setCurrentIndex(idx_all)
+            self.search_edit.clear()
+            for r, f in enumerate(self._filtered_findings):
+                if f.finding_id == finding_id:
+                    self.events_table.selectRow(r)
+                    self._show_event_detail(f)
+                    return
 
     def _on_top_issue_clicked(self, row: int, _col: int) -> None:
         item = self.top_issues_table.item(row, 3)
@@ -1753,6 +2274,37 @@ class MainWindow(QMainWindow):
                 self.events_table.selectRow(r)
                 return
 
+    def _on_evt_date_filter_changed(self) -> None:
+        is_custom = self.evt_date_filter.currentData() == "custom"
+        self.evt_date_from.setVisible(is_custom)
+        self.evt_date_to.setVisible(is_custom)
+        self._apply_event_filters()
+
+    def _on_dmp_date_filter_changed(self) -> None:
+        is_custom = self.dmp_date_filter.currentData() == "custom"
+        self.dmp_date_from.setVisible(is_custom)
+        self.dmp_date_to.setVisible(is_custom)
+        self._render_dumps_table()
+
+    @staticmethod
+    def _matches_date_filter(ts: datetime, mode: str, d_from: QDate, d_to: QDate) -> bool:
+        if mode == "all" or not mode:
+            return True
+        now = datetime.now()
+        if mode == "24h":
+            return ts >= now - timedelta(hours=24)
+        if mode == "7d":
+            return ts >= now - timedelta(days=7)
+        if mode == "30d":
+            return ts >= now - timedelta(days=30)
+        if mode == "90d":
+            return ts >= now - timedelta(days=90)
+        if mode == "custom":
+            start = datetime(d_from.year(), d_from.month(), d_from.day(), 0, 0, 0)
+            end = datetime(d_to.year(), d_to.month(), d_to.day(), 23, 59, 59)
+            return start <= ts <= end
+        return True
+
     def _apply_event_filters(self) -> None:
         rep = self._report
         if rep is None:
@@ -1762,6 +2314,9 @@ class MainWindow(QMainWindow):
         query = self.search_edit.text().strip().lower()
         sev = self.sev_filter.currentData() or "all"
         log_name = self.log_filter.currentData() or "all"
+        date_mode = self.evt_date_filter.currentData() or "all"
+        d_from = self.evt_date_from.date()
+        d_to = self.evt_date_to.date()
         hide_noise = self.hide_noise_check.isChecked()
 
         # Keep trend chart synced with noise filter
@@ -1776,6 +2331,8 @@ class MainWindow(QMainWindow):
             if sev != "all" and f.severity != sev:
                 continue
             if log_name != "all" and f.group.log_name != log_name:
+                continue
+            if not self._matches_date_filter(f.group.last_seen, date_mode, d_from, d_to):
                 continue
             if query:
                 haystack = " ".join(
@@ -1843,10 +2400,8 @@ class MainWindow(QMainWindow):
             self.evt_meta_lbl.setText("")
             self.evt_corr_box.setVisible(False)
             self.evt_drivers_lbl.setText(f"<span style='color:{p['text_muted']};'>—</span>")
-            self.evt_causes_lbl.setText(tr.t("inspector.unmatched_cause_fallback"))
-            self.evt_fixes_lbl.setText(
-                tr.t("inspector.event_fallback_fixes", provider=f.group.provider, event_id=f.group.event_id)
-            )
+            self.evt_causes_lbl.setText("")
+            self.evt_fixes_lbl.setText("")
             self.evt_raw_edit.setPlainText("")
 
     def _on_event_selected(self) -> None:
@@ -1985,7 +2540,23 @@ class MainWindow(QMainWindow):
             return
         p = get_palette(self._theme)
         self.access_banner.setVisible(rep.dump_result.access_denied and not rep.is_demo)
-        dumps = rep.dump_findings
+        query = self.dmp_search_edit.text().strip().lower()
+        date_mode = self.dmp_date_filter.currentData() or "all"
+        d_from = self.dmp_date_from.date()
+        d_to = self.dmp_date_to.date()
+
+        dumps: list[DumpFinding] = []
+        for df in rep.dump_findings:
+            d = df.dump
+            if not self._matches_date_filter(d.timestamp, date_mode, d_from, d_to):
+                continue
+            if query:
+                hay = f"{d.filename} {d.bugcheck_code} {d.bugcheck_name} {d.suspected_driver}".lower()
+                if query not in hay:
+                    continue
+            dumps.append(df)
+
+        self._filtered_dumps = dumps
         prev_id = self._selected_dump.finding_id if self._selected_dump else None
 
         self.dumps_table.blockSignals(True)
@@ -2049,8 +2620,8 @@ class MainWindow(QMainWindow):
         if not rows:
             return
         idx = rows[0].row()
-        if 0 <= idx < len(self._report.dump_findings):
-            self._show_dump_detail(self._report.dump_findings[idx])
+        if 0 <= idx < len(self._filtered_dumps):
+            self._show_dump_detail(self._filtered_dumps[idx])
 
     def _show_dump_detail(self, df: DumpFinding) -> None:
         self._selected_dump = df
@@ -2518,12 +3089,15 @@ class MainWindow(QMainWindow):
     # Clean Shutdown
     # ------------------------------------------------------------------
     def closeEvent(self, event) -> None:  # noqa: N802
+        self._settings.setValue("startup/last_open_ts", datetime.now().isoformat())
         self._stop_live_worker()
         self._cancel_ai()
         if self._windbg_install_worker and self._windbg_install_worker.isRunning():
             self._windbg_install_worker.wait(1500)
         if self._windbg_worker and self._windbg_worker.isRunning():
             self._windbg_worker.wait(1500)
+        if self._pending_worker and self._pending_worker.isRunning():
+            self._pending_worker.wait(1500)
         if self._scan_worker and self._scan_worker.isRunning():
             self._scan_worker.wait(2500)
         super().closeEvent(event)

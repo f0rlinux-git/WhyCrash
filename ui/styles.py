@@ -687,6 +687,18 @@ QProgressBar::chunk {{
     border-radius: 3px;
 }}
 
+QProgressBar#healthMiniBar {{
+    background-color: {p['input_bg']};
+    border: none;
+    border-radius: 3px;
+    max-height: 6px;
+    min-height: 6px;
+}}
+
+QProgressBar#healthMiniBar::chunk {{
+    border-radius: 3px;
+}}
+
 QStatusBar {{
     background-color: {p['surface']};
     border-top: 1px solid {p['border']};
