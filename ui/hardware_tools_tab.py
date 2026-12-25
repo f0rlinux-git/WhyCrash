@@ -557,7 +557,7 @@ class HardwareToolsTabWidget(QWidget):
         self.con_status_lbl.setText(tr.t("tools.running", cmd=act.action_id))
         self._set_buttons_busy(True)
 
-        self._worker = RepairCommandWorker(action_id, demo_mode=self._is_demo, parent=self)
+        self._worker = RepairCommandWorker(action_id, demo_mode=self._is_demo, lang=self._tr.lang, parent=self)
         self._worker.output_line.connect(self.console_edit.appendPlainText)
         self._worker.finished_command.connect(self._on_command_finished)
         self._worker.start()

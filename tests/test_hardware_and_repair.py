@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import unittest
+from unittest.mock import patch
 
 from core.analyzer import Analyzer
 from core.demo_data import (
@@ -13,7 +15,13 @@ from core.demo_data import (
 )
 from core.hardware_scanner import format_hardware_summary
 from core.local_ai import build_incident_prompt, build_system_advisor_prompt
-from core.repair_runner import REPAIR_ACTIONS, RepairCommandWorker, build_command_args
+from core.repair_runner import (
+    REPAIR_ACTIONS,
+    RepairCommandWorker,
+    _ConsoleStreamDecoder,
+    _decode_console_bytes,
+    build_command_args,
+)
 from core.utils import get_system_info
 
 
@@ -75,6 +83,75 @@ class TestHardwareAndRepair(unittest.TestCase):
             self.assertIn(marker, sp2)
             self.assertIn("Samsung SSD 990 PRO 2TB", up2)
             self.assertNotIn("DEMO-S6Z2NJ0T123456", up2)
+
+    def test_console_stream_decoder_utf16_turkish_odd_chunks(self) -> None:
+        sample = (
+            "\r\r\n"
+            "Sistem taraması başlatılıyor. Bu işlem biraz zaman alacaktır.\r\n"
+            "Doğrulama %10 tamamlandı.\r"
+            "Doğrulama %10 tamamlandı.\r"
+            "Doğrulama %100 tamamlandı.\r\n"
+            "Türkçe karakter testi: ğşİıöüç\r\n"
+        )
+        raw = sample.encode("utf-16-le")
+        for chunk_size in (1, 3, 5):
+            dec = _ConsoleStreamDecoder(force_utf16=True)
+            lines: list[str] = []
+            for i in range(0, len(raw), chunk_size):
+                lines.extend(dec.feed(raw[i : i + chunk_size]))
+            lines.extend(dec.flush())
+
+            joined = "\n".join(lines)
+            self.assertFalse(any("\u4e00" <= ch <= "\u9fff" for ch in joined), f"CJK mojibake in chunk={chunk_size}: {joined}")
+            self.assertIn("Sistem taraması başlatılıyor.", lines[0])
+            self.assertEqual(lines.count("Doğrulama %10 tamamlandı."), 1)
+            self.assertIn("Doğrulama %100 tamamlandı.", lines)
+            self.assertIn("Türkçe karakter testi: ğşİıöüç", lines)
+
+    def test_decode_console_bytes_utf8_and_cp857(self) -> None:
+        txt = "Erişim engellendi: ğşİıöüç"
+        self.assertEqual(_decode_console_bytes(txt.encode("utf-8")), txt)
+        self.assertEqual(_decode_console_bytes(txt.encode("cp857")), txt)
+
+    def test_chkdsk_permission_error_falls_back_to_repair_volume(self) -> None:
+        calls: list[list[str]] = []
+
+        class _FakeProc:
+            def __init__(self, payload: bytes, rc: int = 0) -> None:
+                self.stdout = io.BytesIO(payload)
+                self._rc = rc
+
+            def poll(self):
+                return self._rc
+
+            def wait(self, timeout=None):
+                return self._rc
+
+            def terminate(self) -> None:
+                pass
+
+        def fake_popen(args, **kwargs):
+            calls.append(list(args))
+            if len(calls) == 1:
+                raise PermissionError(13, "Erişim engellendi")
+            return _FakeProc(b"Repair-Volume (C: -Scan): NoErrorsFound\r\n", rc=0)
+
+        worker = RepairCommandWorker("chkdsk_scan", demo_mode=False, lang="tr")
+        lines: list[str] = []
+        results: list[tuple[bool, int, str]] = []
+        worker.output_line.connect(lines.append)
+        worker.finished_command.connect(lambda ok, rc, det: results.append((ok, rc, det)))
+
+        with patch("core.repair_runner.subprocess.Popen", side_effect=fake_popen):
+            worker.run()
+
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0][0].lower(), "chkdsk")
+        self.assertEqual(calls[1][0].lower(), "powershell")
+        self.assertTrue(any("Repair-Volume -DriveLetter C -Scan" in part for part in calls[1]))
+        self.assertTrue(any("WinError 5" in ln and "engellendi" in ln for ln in lines))
+        self.assertTrue(any("Repair-Volume (C: -Scan): NoErrorsFound" in ln for ln in lines))
+        self.assertEqual(results, [(True, 0, "")])
 
 
 if __name__ == "__main__":

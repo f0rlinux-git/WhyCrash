@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import os
 import subprocess
 import tempfile
@@ -327,6 +328,41 @@ def build_command_args(action_id: str) -> tuple[list[str], Path | None]:
     raise ValueError(f"Unknown repair action: {action_id}")
 
 
+def build_chkdsk_fallback_args() -> list[str]:
+    """Return PowerShell Storage WMI fallback command when chkdsk.exe is blocked."""
+    return [
+        "powershell",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "$ErrorActionPreference = 'Stop'; "
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "$r = Repair-Volume -DriveLetter C -Scan; "
+        "Write-Output ('Repair-Volume (C: -Scan): ' + ($r -join ', '))",
+    ]
+
+
+_CHKDSK_FALLBACK_NOTICE: dict[str, tuple[str, ...]] = {
+    "en": (
+        "[!] chkdsk.exe was blocked at launch ([WinError 5] Access is denied).",
+        "    This is usually caused by kernel-level security/anti-cheat software (e.g. Riot Vanguard, Kaspersky), not BitLocker.",
+        "    Switching to built-in Windows Storage API: Repair-Volume -DriveLetter C -Scan",
+    ),
+    "tr": (
+        "[!] chkdsk.exe başlatılırken engellendi ([WinError 5] Erişim engellendi).",
+        "    Bu genellikle BitLocker kaynaklı değil; çekirdek düzeyindeki güvenlik/anti-cheat yazılımlarından (ör. Riot Vanguard, Kaspersky) kaynaklanır.",
+        "    Yerleşik Windows Depolama API'sine geçiliyor: Repair-Volume -DriveLetter C -Scan",
+    ),
+    "es": (
+        "[!] chkdsk.exe fue bloqueado al iniciarse ([WinError 5] Acceso denegado).",
+        "    Esto suele deberse a software de seguridad o anti-cheat a nivel de kernel (p. ej. Riot Vanguard, Kaspersky), no a BitLocker.",
+        "    Cambiando a la API integrada de almacenamiento de Windows: Repair-Volume -DriveLetter C -Scan",
+    ),
+}
+
+
 def _decode_console_bytes(raw: bytes) -> str:
     """Decode Windows console bytes safely (handling sfc.exe UTF-16-LE NUL bytes)."""
     if not raw:
@@ -337,12 +373,115 @@ def _decode_console_bytes(raw: bytes) -> str:
             return text.replace("\x00", "")
         except Exception:
             return raw.replace(b"\x00", b"").decode("utf-8", errors="replace")
-    for enc in ("utf-8", "cp1254", "cp857", "cp1252", "oem"):
+    for enc in ("utf-8", "oem", "cp857", "cp1254", "cp1252"):
         try:
             return raw.decode(enc)
-        except Exception:
+        except (UnicodeDecodeError, LookupError):
             continue
     return raw.decode("utf-8", errors="replace")
+
+
+class _ConsoleStreamDecoder:
+    """Incremental stdout decoder supporting UTF-16-LE (sfc.exe) and \\r progress updates."""
+
+    def __init__(self, force_utf16: bool = False) -> None:
+        self._mode: str | None = "utf-16-le" if force_utf16 else None
+        self._utf16_dec = codecs.getincrementaldecoder("utf-16-le")(errors="replace")
+        self._bom_stripped = False
+        self._text_buf = ""
+        self._byte_buf = bytearray()
+        self._last_emitted = ""
+
+    def _emit(self, line: str, out: list[str]) -> None:
+        cleaned = line.rstrip("\r\n")
+        if not cleaned.strip():
+            return
+        if cleaned == self._last_emitted:
+            return
+        self._last_emitted = cleaned
+        out.append(cleaned)
+
+    def _drain_text_buf(self, final: bool = False) -> list[str]:
+        out: list[str] = []
+        buf = self._text_buf.replace("\r\n", "\n")
+        start = 0
+        n = len(buf)
+        i = 0
+        while i < n:
+            ch = buf[i]
+            if ch == "\n":
+                self._emit(buf[start:i], out)
+                start = i + 1
+            elif ch == "\r" and (final or i < n - 1):
+                self._emit(buf[start:i], out)
+                start = i + 1
+            i += 1
+        rem = buf[start:]
+        if final:
+            if rem:
+                self._emit(rem, out)
+            self._text_buf = ""
+        else:
+            self._text_buf = rem
+        return out
+
+    def _drain_byte_buf(self, final: bool = False) -> list[str]:
+        out: list[str] = []
+        buf = bytes(self._byte_buf).replace(b"\r\n", b"\n")
+        start = 0
+        n = len(buf)
+        i = 0
+        while i < n:
+            b = buf[i]
+            if b == 0x0A:
+                self._emit(_decode_console_bytes(buf[start:i]), out)
+                start = i + 1
+            elif b == 0x0D and (final or i < n - 1):
+                self._emit(_decode_console_bytes(buf[start:i]), out)
+                start = i + 1
+            i += 1
+        rem = buf[start:]
+        if final:
+            if rem:
+                self._emit(_decode_console_bytes(rem), out)
+            self._byte_buf.clear()
+        else:
+            self._byte_buf = bytearray(rem)
+        return out
+
+    def feed(self, chunk: bytes) -> list[str]:
+        if not chunk:
+            return []
+        if self._mode is None:
+            if chunk.startswith(b"\xff\xfe") or (len(chunk) >= 2 and b"\x00" in chunk):
+                self._mode = "utf-16-le"
+            else:
+                self._mode = "byte"
+
+        if self._mode == "utf-16-le":
+            decoded = self._utf16_dec.decode(chunk, final=False)
+            if not self._bom_stripped and decoded:
+                if decoded.startswith("\ufeff"):
+                    decoded = decoded[1:]
+                self._bom_stripped = True
+            if decoded:
+                self._text_buf += decoded
+            return self._drain_text_buf(final=False)
+
+        self._byte_buf.extend(chunk)
+        return self._drain_byte_buf(final=False)
+
+    def flush(self) -> list[str]:
+        if self._mode == "utf-16-le":
+            tail = self._utf16_dec.decode(b"", final=True)
+            if not self._bom_stripped and tail:
+                if tail.startswith("\ufeff"):
+                    tail = tail[1:]
+                self._bom_stripped = True
+            if tail:
+                self._text_buf += tail
+            return self._drain_text_buf(final=True)
+        return self._drain_byte_buf(final=True)
 
 
 class RepairCommandWorker(QThread):
@@ -351,10 +490,11 @@ class RepairCommandWorker(QThread):
     output_line = pyqtSignal(str)
     finished_command = pyqtSignal(bool, int, str)  # (ok, return_code, detail_or_html_path)
 
-    def __init__(self, action_id: str, demo_mode: bool = False, parent=None) -> None:
+    def __init__(self, action_id: str, demo_mode: bool = False, lang: str = "en", parent=None) -> None:
         super().__init__(parent)
         self.action_id = action_id
         self.demo_mode = demo_mode
+        self.lang = lang if lang in ("en", "tr", "es") else "en"
         self._cancelled = False
         self._proc: subprocess.Popen | None = None
 
@@ -396,6 +536,33 @@ class RepairCommandWorker(QThread):
 
         self.finished_command.emit(True, 0, "")
 
+    def _run_process(self, args: list[str], force_utf16: bool = False) -> int:
+        try:
+            self._proc = subprocess.Popen(
+                args,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                creationflags=subprocess_flags(),
+            )
+            assert self._proc.stdout is not None
+            decoder = _ConsoleStreamDecoder(force_utf16=force_utf16)
+            read_fn = getattr(self._proc.stdout, "read1", self._proc.stdout.read)
+            while True:
+                chunk = read_fn(4096)
+                if not chunk:
+                    break
+                if self._cancelled:
+                    self._proc.terminate()
+                    break
+                for line in decoder.feed(chunk):
+                    self.output_line.emit(line)
+            if not self._cancelled:
+                for line in decoder.flush():
+                    self.output_line.emit(line)
+            return self._proc.wait(timeout=10)
+        finally:
+            self._proc = None
+
     def run(self) -> None:
         action = get_repair_action(self.action_id)
         if action is None:
@@ -422,32 +589,38 @@ class RepairCommandWorker(QThread):
                 self.finished_command.emit(False, -1, str(exc))
             return
 
+        force_utf16 = action.action_id in ("sfc_verify", "sfc_scannow")
         self.output_line.emit(f"> {' '.join(args)}")
         try:
-            self._proc = subprocess.Popen(
-                args,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                creationflags=subprocess_flags(),
-            )
-            assert self._proc.stdout is not None
-            for raw_line in iter(self._proc.stdout.readline, b""):
+            rc = self._run_process(args, force_utf16=force_utf16)
+        except PermissionError as exc:
+            if action.action_id == "chkdsk_scan" and not self._cancelled:
+                for notice in _CHKDSK_FALLBACK_NOTICE.get(self.lang, _CHKDSK_FALLBACK_NOTICE["en"]):
+                    self.output_line.emit(notice)
+                self.output_line.emit("> Repair-Volume -DriveLetter C -Scan")
+                try:
+                    rc = self._run_process(build_chkdsk_fallback_args(), force_utf16=False)
+                except Exception as fb_exc:
+                    self.output_line.emit(f"Error: {fb_exc}")
+                    self.finished_command.emit(False, -1, str(fb_exc))
+                    return
                 if self._cancelled:
-                    self._proc.terminate()
-                    break
-                text = _decode_console_bytes(raw_line).rstrip("\r\n")
-                if text.strip():
-                    self.output_line.emit(text)
-            rc = self._proc.wait(timeout=10)
-            if self._cancelled:
-                self.finished_command.emit(False, rc, "cancelled")
+                    self.finished_command.emit(False, rc, "cancelled")
+                    return
+                self.finished_command.emit(rc == 0, rc, "")
                 return
-            detail = str(report_path) if (rc == 0 and report_path is not None and report_path.exists()) else ""
-            if detail:
-                self.output_line.emit(f"Report saved: {detail}")
-            self.finished_command.emit(rc == 0, rc, detail)
+            self.output_line.emit(f"Error: {exc}")
+            self.finished_command.emit(False, -1, str(exc))
+            return
         except Exception as exc:
             self.output_line.emit(f"Error: {exc}")
             self.finished_command.emit(False, -1, str(exc))
-        finally:
-            self._proc = None
+            return
+
+        if self._cancelled:
+            self.finished_command.emit(False, rc, "cancelled")
+            return
+        detail = str(report_path) if (rc == 0 and report_path is not None and report_path.exists()) else ""
+        if detail:
+            self.output_line.emit(f"Report saved: {detail}")
+        self.finished_command.emit(rc == 0, rc, detail)
