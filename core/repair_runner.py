@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import codecs
+import ctypes
 import os
 import subprocess
 import tempfile
@@ -77,19 +78,19 @@ REPAIR_ACTIONS: list[RepairAction] = [
         requires_admin=True,
         command_display="chkdsk C: /scan",
         title={
-            "en": "Online Disk Scan (C:)",
-            "tr": "Çevrimiçi Disk Taraması (C:)",
-            "es": "Análisis de disco en línea (C:)",
+            "en": "Online Disk Scan",
+            "tr": "Çevrimiçi Disk Taraması",
+            "es": "Análisis de disco en línea",
         },
         description={
-            "en": "Runs an online NTFS file system check on C: without rebooting.",
-            "tr": "Yeniden başlatma gerektirmeden C: üzerinde çevrimiçi NTFS dosya sistemi kontrolü yapar.",
-            "es": "Ejecuta una comprobación NTFS en línea en C: sin reiniciar.",
+            "en": "Runs an online NTFS file system check on the selected drive without rebooting (Windows drive recommended).",
+            "tr": "Yeniden başlatma gerektirmeden seçili diskte çevrimiçi NTFS dosya sistemi kontrolü yapar (Windows diski önerilir).",
+            "es": "Ejecuta una comprobación NTFS en línea en la unidad seleccionada sin reiniciar (se recomienda la unidad de Windows).",
         },
         confirm_warning={
-            "en": "Online read-only scan on C:; no reboot required.",
-            "tr": "C: üzerinde çevrimiçi taramadır; yeniden başlatma gerekmez.",
-            "es": "Análisis en línea en C:; no requiere reinicio.",
+            "en": "Online read-only scan on the selected drive; no reboot required.",
+            "tr": "Seçili diskte çevrimiçi taramadır; yeniden başlatma gerekmez.",
+            "es": "Análisis en línea en la unidad seleccionada; no requiere reinicio.",
         },
     ),
     RepairAction(
@@ -302,7 +303,51 @@ def recommend_actions_for_incident(incident) -> list[str]:
     return []
 
 
-def build_command_args(action_id: str) -> tuple[list[str], Path | None]:
+def sanitize_drive_letter(drive_letter: str | None) -> str:
+    """Normalize a drive letter to a single uppercase ASCII letter, defaulting to system drive."""
+    if drive_letter:
+        cleaned = str(drive_letter).strip().rstrip(":\\/")
+        if len(cleaned) == 1 and cleaned.isascii() and cleaned.isalpha():
+            return cleaned.upper()
+    sys_drv = (os.environ.get("SystemDrive") or "C:").strip().rstrip(":\\/")
+    if len(sys_drv) == 1 and sys_drv.isascii() and sys_drv.isalpha():
+        return sys_drv.upper()
+    return "C"
+
+
+def list_local_drives() -> list[tuple[str, str, bool]]:
+    """Return fixed local NTFS/ReFS drives as (letter, label, is_system), system drive first."""
+    sys_letter = sanitize_drive_letter(os.environ.get("SystemDrive"))
+    if os.name != "nt":
+        return [(sys_letter, "", True)]
+    drives: list[tuple[str, str, bool]] = []
+    try:
+        k32 = ctypes.windll.kernel32
+        mask = int(k32.GetLogicalDrives())
+        for i in range(26):
+            if not (mask & (1 << i)):
+                continue
+            ltr = chr(65 + i)
+            root = f"{ltr}:\\"
+            if int(k32.GetDriveTypeW(root)) != 3:  # DRIVE_FIXED
+                continue
+            vol_buf = ctypes.create_unicode_buffer(261)
+            fs_buf = ctypes.create_unicode_buffer(261)
+            ok = k32.GetVolumeInformationW(root, vol_buf, 261, None, None, None, fs_buf, 261)
+            label = vol_buf.value.strip() if ok else ""
+            fs_name = fs_buf.value.strip().upper() if ok else ""
+            if fs_name not in ("", "NTFS", "REFS"):
+                continue
+            drives.append((ltr, label, ltr == sys_letter))
+    except Exception:
+        pass
+    if not drives:
+        return [(sys_letter, "", True)]
+    drives.sort(key=lambda item: (0 if item[2] else 1, item[0]))
+    return drives
+
+
+def build_command_args(action_id: str, drive_letter: str = "C") -> tuple[list[str], Path | None]:
     """Return a safe argv list (no shell=True) and optional generated HTML report path."""
     tmp = Path(tempfile.gettempdir())
     if action_id == "dism_check":
@@ -310,7 +355,8 @@ def build_command_args(action_id: str) -> tuple[list[str], Path | None]:
     if action_id == "sfc_verify":
         return ["sfc", "/verifyonly"], None
     if action_id == "chkdsk_scan":
-        return ["chkdsk", "C:", "/scan"], None
+        dl = sanitize_drive_letter(drive_letter)
+        return ["chkdsk", f"{dl}:", "/scan"], None
     if action_id == "sleepstudy":
         out = tmp / "whycrash_sleepstudy.html"
         return ["powercfg", "/sleepstudy", "/output", str(out)], out
@@ -328,8 +374,9 @@ def build_command_args(action_id: str) -> tuple[list[str], Path | None]:
     raise ValueError(f"Unknown repair action: {action_id}")
 
 
-def build_chkdsk_fallback_args() -> list[str]:
+def build_chkdsk_fallback_args(drive_letter: str = "C") -> list[str]:
     """Return PowerShell Storage WMI fallback command when chkdsk.exe is blocked."""
+    dl = sanitize_drive_letter(drive_letter)
     return [
         "powershell",
         "-NoProfile",
@@ -339,8 +386,8 @@ def build_chkdsk_fallback_args() -> list[str]:
         "-Command",
         "$ErrorActionPreference = 'Stop'; "
         "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
-        "$r = Repair-Volume -DriveLetter C -Scan; "
-        "Write-Output ('Repair-Volume (C: -Scan): ' + ($r -join ', '))",
+        f"$r = Repair-Volume -DriveLetter {dl} -Scan; "
+        f"Write-Output ('Repair-Volume ({dl}: -Scan): ' + ($r -join ', '))",
     ]
 
 
@@ -348,17 +395,17 @@ _CHKDSK_FALLBACK_NOTICE: dict[str, tuple[str, ...]] = {
     "en": (
         "[!] chkdsk.exe was blocked at launch ([WinError 5] Access is denied).",
         "    This is usually caused by kernel-level security/anti-cheat software (e.g. Riot Vanguard, Kaspersky), not BitLocker.",
-        "    Switching to built-in Windows Storage API: Repair-Volume -DriveLetter C -Scan",
+        "    Switching to built-in Windows Storage API: Repair-Volume -DriveLetter {drive} -Scan",
     ),
     "tr": (
         "[!] chkdsk.exe başlatılırken engellendi ([WinError 5] Erişim engellendi).",
         "    Bu genellikle BitLocker kaynaklı değil; çekirdek düzeyindeki güvenlik/anti-cheat yazılımlarından (ör. Riot Vanguard, Kaspersky) kaynaklanır.",
-        "    Yerleşik Windows Depolama API'sine geçiliyor: Repair-Volume -DriveLetter C -Scan",
+        "    Yerleşik Windows Depolama API'sine geçiliyor: Repair-Volume -DriveLetter {drive} -Scan",
     ),
     "es": (
         "[!] chkdsk.exe fue bloqueado al iniciarse ([WinError 5] Acceso denegado).",
         "    Esto suele deberse a software de seguridad o anti-cheat a nivel de kernel (p. ej. Riot Vanguard, Kaspersky), no a BitLocker.",
-        "    Cambiando a la API integrada de almacenamiento de Windows: Repair-Volume -DriveLetter C -Scan",
+        "    Cambiando a la API integrada de almacenamiento de Windows: Repair-Volume -DriveLetter {drive} -Scan",
     ),
 }
 
@@ -490,11 +537,19 @@ class RepairCommandWorker(QThread):
     output_line = pyqtSignal(str)
     finished_command = pyqtSignal(bool, int, str)  # (ok, return_code, detail_or_html_path)
 
-    def __init__(self, action_id: str, demo_mode: bool = False, lang: str = "en", parent=None) -> None:
+    def __init__(
+        self,
+        action_id: str,
+        demo_mode: bool = False,
+        lang: str = "en",
+        drive_letter: str = "C",
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.action_id = action_id
         self.demo_mode = demo_mode
         self.lang = lang if lang in ("en", "tr", "es") else "en"
+        self.drive_letter = sanitize_drive_letter(drive_letter)
         self._cancelled = False
         self._proc: subprocess.Popen | None = None
 
@@ -508,7 +563,7 @@ class RepairCommandWorker(QThread):
                 pass
 
     def _run_demo(self, action: RepairAction) -> None:
-        args, report_path = build_command_args(action.action_id)
+        args, report_path = build_command_args(action.action_id, drive_letter=self.drive_letter)
         sample_lines = [
             f"[DEMO] > {' '.join(args)}",
             "[DEMO] Simulating diagnostic execution (no system commands were run).",
@@ -574,7 +629,7 @@ class RepairCommandWorker(QThread):
             return
 
         try:
-            args, report_path = build_command_args(action.action_id)
+            args, report_path = build_command_args(action.action_id, drive_letter=self.drive_letter)
         except Exception as exc:
             self.finished_command.emit(False, -1, str(exc))
             return
@@ -596,10 +651,13 @@ class RepairCommandWorker(QThread):
         except PermissionError as exc:
             if action.action_id == "chkdsk_scan" and not self._cancelled:
                 for notice in _CHKDSK_FALLBACK_NOTICE.get(self.lang, _CHKDSK_FALLBACK_NOTICE["en"]):
-                    self.output_line.emit(notice)
-                self.output_line.emit("> Repair-Volume -DriveLetter C -Scan")
+                    self.output_line.emit(notice.format(drive=self.drive_letter))
+                self.output_line.emit(f"> Repair-Volume -DriveLetter {self.drive_letter} -Scan")
                 try:
-                    rc = self._run_process(build_chkdsk_fallback_args(), force_utf16=False)
+                    rc = self._run_process(
+                        build_chkdsk_fallback_args(self.drive_letter),
+                        force_utf16=False,
+                    )
                 except Exception as fb_exc:
                     self.output_line.emit(f"Error: {fb_exc}")
                     self.finished_command.emit(False, -1, str(fb_exc))

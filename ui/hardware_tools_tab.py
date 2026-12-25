@@ -9,6 +9,7 @@ from PyQt6.QtGui import QColor, QDesktopServices, QFont
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -27,7 +28,13 @@ from PyQt6.QtWidgets import (
 
 from core.hardware_scanner import HardwareScanResult
 from core.i18n import Translator
-from core.repair_runner import REPAIR_ACTIONS, RepairAction, RepairCommandWorker, get_repair_action
+from core.repair_runner import (
+    REPAIR_ACTIONS,
+    RepairAction,
+    RepairCommandWorker,
+    get_repair_action,
+    list_local_drives,
+)
 from core.utils import format_bytes, is_admin
 from ui.icons import make_icon, make_pixmap
 from ui.styles import get_palette
@@ -306,6 +313,12 @@ class HardwareToolsTabWidget(QWidget):
         col.addWidget(cmd_lbl)
         rl.addLayout(col, 1)
 
+        if act.action_id == "chkdsk_scan":
+            self.drive_combo = QComboBox()
+            self.drive_combo.setMinimumWidth(165)
+            self.drive_combo.currentIndexChanged.connect(self._on_drive_changed)
+            rl.addWidget(self.drive_combo, 0, Qt.AlignmentFlag.AlignVCenter)
+
         run_btn = QPushButton()
         run_btn.setProperty("variant", "primary" if act.safety == "readonly" else "")
         run_btn.setIconSize(QSize(13, 13))
@@ -326,10 +339,52 @@ class HardwareToolsTabWidget(QWidget):
         }
         return row
 
+    def _selected_drive_letter(self) -> str:
+        combo = getattr(self, "drive_combo", None)
+        if combo is None:
+            return "C"
+        data = combo.currentData()
+        return str(data).strip().upper() if data else "C"
+
+    def _populate_drives(self) -> None:
+        combo = getattr(self, "drive_combo", None)
+        if combo is None:
+            return
+        prev = combo.currentData()
+        drives = (
+            [("C", "Windows", True), ("D", "Data", False)]
+            if self._is_demo
+            else list_local_drives()
+        )
+        combo.blockSignals(True)
+        combo.clear()
+        select_idx = 0
+        for idx, (ltr, label, is_sys) in enumerate(drives):
+            if is_sys:
+                text = f"{ltr}: ({self._tr.t('tools.drive_recommended')})"
+            elif label:
+                text = f"{ltr}: ({label})"
+            else:
+                text = f"{ltr}:"
+            combo.addItem(text, ltr)
+            if prev and prev == ltr:
+                select_idx = idx
+        combo.setCurrentIndex(select_idx)
+        combo.blockSignals(False)
+        self._on_drive_changed()
+
+    def _on_drive_changed(self) -> None:
+        info = self._action_widgets.get("chkdsk_scan")
+        if info is None:
+            return
+        dl = self._selected_drive_letter()
+        info["cmd"].setText(f"chkdsk {dl}: /scan")  # type: ignore[attr-defined]
+
     def set_data(self, hw: HardwareScanResult | None, is_demo: bool = False) -> None:
         self._hw = hw
         self._is_demo = is_demo
         self.tools_demo_lbl.setVisible(is_demo)
+        self._populate_drives()
         self._render_hardware()
 
     def apply_theme(self, theme: str) -> None:
@@ -420,6 +475,7 @@ class HardwareToolsTabWidget(QWidget):
             )
             info["admin"].setText(tr.t("tools.badge_admin"))  # type: ignore[attr-defined]
             info["btn"].setText(tr.t("tools.run"))  # type: ignore[attr-defined]
+        self._populate_drives()
         self._render_hardware()
 
     def _render_hardware(self) -> None:
@@ -520,6 +576,8 @@ class HardwareToolsTabWidget(QWidget):
     def _set_buttons_busy(self, busy: bool) -> None:
         for info in self._action_widgets.values():
             info["btn"].setEnabled(not busy)  # type: ignore[attr-defined]
+        if hasattr(self, "drive_combo"):
+            self.drive_combo.setEnabled(not busy)
         self.stop_btn.setEnabled(busy)
 
     def _on_run_clicked(self, action_id: str) -> None:
@@ -529,11 +587,13 @@ class HardwareToolsTabWidget(QWidget):
         if act is None:
             return
         tr = self._tr
+        drive_letter = self._selected_drive_letter() if action_id == "chkdsk_scan" else "C"
+        cmd_display = f"chkdsk {drive_letter}: /scan" if action_id == "chkdsk_scan" else act.command_display
         if act.requires_admin and not is_admin() and not self._is_demo:
             QMessageBox.warning(
                 self,
                 tr.t("tools.admin_required_title"),
-                tr.t("tools.admin_required_body", cmd=act.command_display),
+                tr.t("tools.admin_required_body", cmd=cmd_display),
             )
             return
         if act.safety == "repair":
@@ -542,7 +602,7 @@ class HardwareToolsTabWidget(QWidget):
                 tr.t("tools.confirm_title"),
                 tr.t(
                     "tools.confirm_body",
-                    cmd=act.command_display,
+                    cmd=cmd_display,
                     warning=str(tr.pick(act.confirm_warning)),
                 ),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -551,13 +611,20 @@ class HardwareToolsTabWidget(QWidget):
             if reply != QMessageBox.StandardButton.Yes:
                 return
 
+        worker = RepairCommandWorker(
+            action_id,
+            demo_mode=self._is_demo,
+            lang=self._tr.language,
+            drive_letter=drive_letter,
+            parent=self,
+        )
         self._last_report_path = ""
         self.open_rep_btn.setVisible(False)
         self.console_edit.clear()
         self.con_status_lbl.setText(tr.t("tools.running", cmd=act.action_id))
         self._set_buttons_busy(True)
 
-        self._worker = RepairCommandWorker(action_id, demo_mode=self._is_demo, lang=self._tr.lang, parent=self)
+        self._worker = worker
         self._worker.output_line.connect(self.console_edit.appendPlainText)
         self._worker.finished_command.connect(self._on_command_finished)
         self._worker.start()
