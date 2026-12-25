@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 APP_NAME = "WhyCrash"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 APP_AUTHOR = "f0rlinux"
 APP_GITHUB_USER = "f0rlinux-git"
 APP_AUTHOR_URL = "https://github.com/f0rlinux-git"
@@ -181,3 +181,54 @@ def parse_iso_datetime(value: str | None) -> datetime | None:
         except ValueError:
             continue
     return None
+
+
+def _startup_command() -> str:
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}" --tray'
+    script = str(Path(__file__).resolve().parent.parent / "main.py")
+    return f'"{sys.executable}" "{script}" --tray'
+
+
+def is_startup_enabled() -> bool:
+    """Return True if WhyCrash is registered in HKCU Run to launch with --tray."""
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Run",
+            0,
+            winreg.KEY_READ,
+        ) as key:
+            val, _ = winreg.QueryValueEx(key, APP_NAME)
+            return bool(str(val or "").strip())
+    except Exception:
+        return False
+
+
+def set_startup_enabled(enabled: bool) -> bool:
+    """Enable or disable launching WhyCrash minimized to tray at Windows login."""
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Run",
+            0,
+            winreg.KEY_SET_VALUE,
+        ) as key:
+            if enabled:
+                winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, _startup_command())
+            else:
+                try:
+                    winreg.DeleteValue(key, APP_NAME)
+                except FileNotFoundError:
+                    pass
+        return True
+    except Exception:
+        return False

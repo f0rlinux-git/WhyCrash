@@ -429,6 +429,90 @@ _FAMILY_META: dict[str, dict] = {
             "es": ["Desactiva la suspensión selectiva USB y prueba sin concentradores pasivos."],
         },
     },
+    "gpu_watchdog": {
+        "category": "drivers",
+        "default_hw": "GPU Display Pipeline (LiveKernel)",
+        "title": {
+            "en": "Silent GPU Driver Reset (Watchdog / TDR)",
+            "tr": "Sessiz GPU Sürücü Sıfırlaması (Watchdog / TDR)",
+            "es": "Reinicio silencioso del controlador GPU (Watchdog / TDR)",
+        },
+        "probable_cause": {
+            "en": "Graphics engine hung and was recovered silently via Windows LiveKernelReports",
+            "tr": "Grafik motoru yanıt vermedi ve Windows LiveKernelReports üzerinden sessizce kurtarıldı",
+            "es": "El motor gráfico dejó de responder y se recuperó silenciosamente (LiveKernelReports)",
+        },
+        "causes": {
+            "en": [
+                "Transient GPU driver hang (0x141 / 0x117) or black-screen live dump (0x193 / 0x1A8).",
+                "Overclocking, unstable undervolt, or shader compilation stall under load.",
+            ],
+            "tr": [
+                "Geçici GPU sürücü kilitlenmesi (0x141 / 0x117) veya siyah ekran canlı dökümü (0x193 / 0x1A8).",
+                "Hız aşırtma, kararsız voltaj düşürme veya yük altında gölgelendirici takılması.",
+            ],
+            "es": [
+                "Bloqueo temporal del controlador GPU (0x141 / 0x117) o volcado de pantalla negra (0x193 / 0x1A8).",
+                "Overclock, undervolt inestable o bloqueo en compilación de shaders bajo carga.",
+            ],
+        },
+        "fixes": {
+            "en": [
+                "Update or cleanly reinstall the GPU driver (NVIDIA / AMD / Intel).",
+                "Check GPU temperatures and disable hardware acceleration in affected apps if recurring.",
+            ],
+            "tr": [
+                "Ekran kartı sürücüsünü (NVIDIA / AMD / Intel) güncelleyin veya temiz kurun.",
+                "GPU sıcaklıklarını kontrol edin; tekrarlarsa ilgili uygulamalarda donanım hızlandırmayı kapatın.",
+            ],
+            "es": [
+                "Actualiza o reinstala limpiamente el controlador de GPU (NVIDIA / AMD / Intel).",
+                "Revisa las temperaturas de la GPU y desactiva la aceleración por hardware si persiste.",
+            ],
+        },
+    },
+    "usb_controller": {
+        "category": "drivers",
+        "default_hw": "USB 3.x Host Controller (USBHUB3)",
+        "title": {
+            "en": "USB 3.x Driver LiveKernel Fault",
+            "tr": "USB 3.x Sürücü LiveKernel Hatası",
+            "es": "Fallo LiveKernel del controlador USB 3.x",
+        },
+        "probable_cause": {
+            "en": "BUGCODE_USB3_DRIVER (0x144) triggered by a malfunctioning USB device, hub, or chipset driver",
+            "tr": "Arızalı bir USB aygıtı, hub veya yonga seti sürücüsünün tetiklediği BUGCODE_USB3_DRIVER (0x144)",
+            "es": "BUGCODE_USB3_DRIVER (0x144) provocado por un dispositivo USB, hub o controlador de chipset",
+        },
+        "causes": {
+            "en": [
+                "Unstable USB3 hub/dock firmware or damaged cable causing controller reset.",
+                "Outdated motherboard chipset or USB host controller drivers.",
+            ],
+            "tr": [
+                "Kararsız USB3 hub/dock yazılımı veya denetleyici sıfırlamasına yol açan hasarlı kablo.",
+                "Eski anakart yonga seti veya USB ana denetleyici sürücüleri.",
+            ],
+            "es": [
+                "Firmware inestable de hub/dock USB3 o cable dañado que reinicia el controlador.",
+                "Controladores de chipset o controlador host USB desactualizados.",
+            ],
+        },
+        "fixes": {
+            "en": [
+                "Update motherboard chipset drivers and disconnect passive USB hubs to isolate the device.",
+                "Disable USB Selective Suspend in Power Options.",
+            ],
+            "tr": [
+                "Anakart yonga seti sürücülerini güncelleyin ve sorunu izole etmek için pasif USB hub'ları çıkarın.",
+                "Güç Seçeneklerinde USB Seçmeli Askıya Alma ayarını kapatın.",
+            ],
+            "es": [
+                "Actualiza los controladores del chipset y desconecta hubs USB pasivos para aislar el fallo.",
+                "Desactiva la suspensión selectiva USB en Opciones de energía.",
+            ],
+        },
+    },
 }
 
 
@@ -545,6 +629,10 @@ def _classify_family_from_dump(df: DumpFinding) -> tuple[str, str]:
         return "whea_hardware", "CPU / PCIe Hardware (WHEA)"
     if code in {"0x00000024", "0x0000007A", "0x0000007B", "0x00000154"}:
         return "storage_stack", df.dump.suspected_driver or "Storage Subsystem"
+    if code in {"0x00000141", "0x00000117", "0x00000116", "0x00000193", "0x000001A8"}:
+        return "gpu_watchdog", df.dump.suspected_driver or "GPU Display Pipeline"
+    if code in {"0x00000144"}:
+        return "usb_controller", df.dump.suspected_driver or "USB 3.x Host Controller"
     return "kernel_power_crash", df.dump.suspected_driver or "Windows Kernel"
 
 
@@ -664,9 +752,9 @@ def build_incidents(
             if f.correlations:
                 b["update_corr"] = True
 
-    # Pass 3: Attach recent local Kernel BSOD dumps (<= 30 days)
+    # Pass 3: Attach recent local Kernel BSOD & LiveKernelReports dumps (<= 30 days)
     for df in dump_findings:
-        if df.is_external or df.is_user_mode or df.dump.timestamp < cutoff_30d:
+        if df.is_external or (df.is_user_mode and not df.is_live_kernel) or df.dump.timestamp < cutoff_30d:
             continue
         fam, hw = _classify_family_from_dump(df)
         target_fam = fam

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import html
+import json
+import tempfile
+import zipfile
 from pathlib import Path
 from typing import Mapping
 
@@ -13,6 +16,8 @@ from PyQt6.QtPrintSupport import QPrinter
 from .analyzer import AnalysisReport, DiagnosticFinding
 from .event_translator import translate_event_message
 from .i18n import Translator
+from .snapshot_manager import build_snapshot
+from .update_analyzer import translate_update_title
 from .utils import APP_AUTHOR, APP_AUTHOR_URL, APP_NAME, APP_VERSION, anonymize_text, format_bytes, get_system_info
 
 
@@ -32,6 +37,10 @@ def _external_tag(translator: Translator) -> str:
     if translator.language == "es":
         return "[EXTERNO]"
     return "[EXTERNAL]"
+
+
+def _lkr_tag(translator: Translator) -> str:
+    return translator.t("dumps.lkr_tag")
 
 
 def generate_markdown_report(
@@ -99,6 +108,14 @@ def generate_markdown_report(
                 f"{translator.t('inc.confidence')}: {translator.t('inc.conf_' + inc.confidence)} | "
                 f"{translator.t('inc.status_' + inc.status)}"
             )
+            inc_note_key = f"inc:{inc.incident_id}"
+            if inc_note_key in notes and notes[inc_note_key].strip():
+                lines.append(f"  - **{translator.t('report.ai_note')}:** {_maybe_anon(notes[inc_note_key].strip(), anonymize)}")
+        lines.append("")
+    if "sys:advisor" in notes and notes["sys:advisor"].strip():
+        lines.append(f"## {translator.t('report.ai_advisor')}")
+        lines.append("")
+        lines.append(_maybe_anon(notes["sys:advisor"].strip(), anonymize))
         lines.append("")
     lines.extend([
         f"## {translator.t('report.findings')}",
@@ -169,7 +186,13 @@ def generate_markdown_report(
     else:
         for df in report.dump_findings:
             d = df.dump
-            tag = f"{ext_tag} " if df.is_external else ""
+            lkr_tag = _lkr_tag(translator)
+            tag_parts = []
+            if df.is_external:
+                tag_parts.append(ext_tag)
+            if df.is_live_kernel:
+                tag_parts.append(lkr_tag)
+            tag = (" ".join(tag_parts) + " ") if tag_parts else ""
             lines.append(f"### {tag}`{d.filename}` — {d.bugcheck_code} ({d.bugcheck_name})")
             lines.append(
                 f"- **Date:** {d.timestamp.strftime('%Y-%m-%d %H:%M')} | "
@@ -203,7 +226,7 @@ def generate_markdown_report(
         lines.append("| --- | --- | --- |")
         for hf in report.hotfixes:
             dt = hf.installed_on.strftime("%Y-%m-%d") if hf.installed_on else "N/A"
-            lines.append(f"| {hf.hotfix_id} | {hf.description} | {dt} |")
+            lines.append(f"| {hf.hotfix_id} | {translate_update_title(hf.description, translator.language)} | {dt} |")
 
     if report.driver_scan and (report.driver_scan.gpus or report.driver_scan.drivers):
         lines.append("")
@@ -214,6 +237,59 @@ def generate_markdown_report(
             lines.append(
                 f"- **{g.name}** ({g.vendor}) — `{g.friendly_version}` | {dt} | "
                 f"{translator.t('drv.crashes')}: {g.crash_count} | {translator.t('drv.gpu_state_' + g.health_state)}"
+            )
+
+    if report.hardware_scan:
+        hw = report.hardware_scan
+        s = hw.system
+        lines.append("")
+        lines.append(f"## {translator.t('report.hardware_section')}")
+        lines.append("")
+        cpu_txt = f"{s.cpu_name} ({s.cpu_cores}C/{s.cpu_logical or s.cpu_cores}T)" if s.cpu_cores else s.cpu_name
+        lines.append(f"- **{translator.t('hw.cpu')}:** {cpu_txt}")
+        if s.ram_total_bytes > 0:
+            ram_txt = format_bytes(s.ram_total_bytes)
+            if s.ram_speed_mhz:
+                ram_txt += f" ({s.ram_sticks}x, {s.ram_speed_mhz} MHz)"
+            lines.append(f"- **{translator.t('hw.ram')}:** {ram_txt}")
+        if s.board_manufacturer or s.board_product:
+            lines.append(f"- **{translator.t('hw.board')}:** {s.board_manufacturer} {s.board_product}".strip())
+        if s.bios_version or s.bios_date:
+            bdt = s.bios_date.strftime("%Y-%m-%d") if s.bios_date else "N/A"
+            lines.append(f"- **{translator.t('hw.bios')}:** {s.bios_version or 'N/A'} ({bdt})")
+        if hw.disks:
+            lines.append("")
+            lines.append(f"### {translator.t('report.disks_section')}")
+            lines.append("")
+            lines.append(
+                f"| {translator.t('hw.col_disk')} | {translator.t('hw.col_type')} | "
+                f"{translator.t('hw.col_size')} | {translator.t('hw.col_health')} | "
+                f"{translator.t('hw.col_temp')} | {translator.t('hw.col_wear')} | {translator.t('hw.col_errors')} |"
+            )
+            lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+            for dk in hw.disks:
+                temp_s = f"{dk.temperature_c}°C" if dk.temperature_c is not None else "—"
+                wear_s = f"{dk.wear_pct}%" if dk.wear_pct is not None else "—"
+                err_s = f"{dk.read_errors or 0}R/{dk.write_errors or 0}W" if (dk.read_errors is not None or dk.write_errors is not None) else "—"
+                lines.append(
+                    f"| {dk.friendly_name} | {dk.media_type} | {format_bytes(dk.size_bytes)} | "
+                    f"{translator.t('hw.status_' + dk.health_status)} | {temp_s} | {wear_s} | {err_s} |"
+                )
+
+    if getattr(report, "app_crashes", None):
+        lines.append("")
+        lines.append(f"## {translator.t('report.wer_section')}")
+        lines.append("")
+        lines.append(
+            f"| {translator.t('wer.col_app')} | {translator.t('wer.col_module')} | "
+            f"{translator.t('wer.col_code')} | {translator.t('wer.col_count')} | {translator.t('wer.col_last_seen')} |"
+        )
+        lines.append("| --- | --- | --- | --- | --- |")
+        for c in report.app_crashes:
+            app_lbl = f"{c.app_name} {translator.t('wer.shell_tag')}" if c.is_system_shell else c.app_name
+            lines.append(
+                f"| `{app_lbl}` | `{c.faulting_module}` | `{c.exception_code or '—'}` | "
+                f"{c.crash_count} | {c.last_seen.strftime('%Y-%m-%d %H:%M')} |"
             )
 
     lines.append("")
@@ -306,8 +382,9 @@ def generate_html_report(
     for df in report.dump_findings:
         d = df.dump
         ext_badge = f' <span class="ext-pill">{esc(ext_tag)}</span>' if df.is_external else ""
+        lkr_badge = f' <span class="ext-pill">{esc(_lkr_tag(translator))}</span>' if df.is_live_kernel else ""
         dump_rows.append(
-            f"<tr><td><code>{esc(d.filename)}</code>{ext_badge}</td>"
+            f"<tr><td><code>{esc(d.filename)}</code>{ext_badge}{lkr_badge}</td>"
             f"<td>{d.timestamp.strftime('%Y-%m-%d %H:%M')}</td>"
             f"<td><code>{esc(d.bugcheck_code)}</code> {esc(d.bugcheck_name)}</td>"
             f"<td><code>{esc(d.suspected_driver or 'Unknown')}</code></td>"
@@ -322,7 +399,7 @@ def generate_html_report(
 
     hf_rows = "".join(
         f"<tr><td><code>{esc(h.hotfix_id)}</code></td>"
-        f"<td>{esc(h.description)}</td>"
+        f"<td>{esc(translate_update_title(h.description, translator.language))}</td>"
         f"<td>{h.installed_on.strftime('%Y-%m-%d') if h.installed_on else 'N/A'}</td></tr>"
         for h in report.hotfixes
     )
@@ -355,13 +432,60 @@ def generate_html_report(
             f"<td>{esc(translator.t('inc.status_' + i.status))}</td></tr>"
             for i in report.incidents
         )
+        inc_ai_blocks = "".join(
+            f'<div class="ai-box"><strong>{esc(translator.t("report.ai_note"))} — {esc(str(translator.pick(i.title)))}:</strong>'
+            f'<p>{esc(_maybe_anon(notes[f"inc:{i.incident_id}"].strip(), anonymize))}</p></div>'
+            for i in report.incidents
+            if f"inc:{i.incident_id}" in notes and notes[f"inc:{i.incident_id}"].strip()
+        )
         inc_html = (
             f"<h2>{esc(translator.t('inc.section_title'))}</h2>"
             f"<table><tr><th>{esc(translator.t('col.title'))}</th>"
             f"<th>{esc(translator.t('inc.hardware'))}</th>"
             f"<th>{esc(translator.t('inc.related_events'))}</th>"
             f"<th>{esc(translator.t('inc.confidence'))}</th>"
-            f"<th>{esc(translator.t('report.status'))}</th></tr>{inc_rows}</table>"
+            f"<th>{esc(translator.t('report.status'))}</th></tr>{inc_rows}</table>{inc_ai_blocks}"
+        )
+    advisor_html = ""
+    if "sys:advisor" in notes and notes["sys:advisor"].strip():
+        advisor_html = (
+            f"<h2>{esc(translator.t('report.ai_advisor'))}</h2>"
+            f'<div class="ai-box">{esc(_maybe_anon(notes["sys:advisor"].strip(), anonymize))}</div>'
+        )
+    hw_html = ""
+    if report.hardware_scan:
+        hw = report.hardware_scan
+        s = hw.system
+        cpu_txt = f"{s.cpu_name} ({s.cpu_cores}C/{s.cpu_logical or s.cpu_cores}T)" if s.cpu_cores else s.cpu_name
+        ram_txt = format_bytes(s.ram_total_bytes) if s.ram_total_bytes > 0 else "—"
+        if s.ram_total_bytes > 0 and s.ram_speed_mhz:
+            ram_txt += f" ({s.ram_sticks}x, {s.ram_speed_mhz} MHz)"
+        board_txt = f"{s.board_manufacturer} {s.board_product}".strip() or "—"
+        bios_txt = f"{s.bios_version or 'N/A'} ({s.bios_date.strftime('%Y-%m-%d') if s.bios_date else 'N/A'})"
+        disk_tbl = ""
+        if hw.disks:
+            d_rows = "".join(
+                f"<tr><td>{esc(dk.friendly_name)}</td><td>{esc(dk.media_type)}</td>"
+                f"<td>{esc(format_bytes(dk.size_bytes))}</td>"
+                f"<td>{esc(translator.t('hw.status_' + dk.health_status))}</td>"
+                f"<td>{f'{dk.temperature_c}°C' if dk.temperature_c is not None else '—'}</td>"
+                f"<td>{f'{dk.wear_pct}%' if dk.wear_pct is not None else '—'}</td>"
+                f"<td>{f'{dk.read_errors or 0}R/{dk.write_errors or 0}W' if (dk.read_errors is not None or dk.write_errors is not None) else '—'}</td></tr>"
+                for dk in hw.disks
+            )
+            disk_tbl = (
+                f"<h3>{esc(translator.t('report.disks_section'))}</h3>"
+                f"<table><tr><th>{esc(translator.t('hw.col_disk'))}</th><th>{esc(translator.t('hw.col_type'))}</th>"
+                f"<th>{esc(translator.t('hw.col_size'))}</th><th>{esc(translator.t('hw.col_health'))}</th>"
+                f"<th>{esc(translator.t('hw.col_temp'))}</th><th>{esc(translator.t('hw.col_wear'))}</th>"
+                f"<th>{esc(translator.t('hw.col_errors'))}</th></tr>{d_rows}</table>"
+            )
+        hw_html = (
+            f"<h2>{esc(translator.t('report.hardware_section'))}</h2>"
+            f"<table><tr><th>{esc(translator.t('hw.cpu'))}</th><td>{esc(cpu_txt)}</td>"
+            f"<th>{esc(translator.t('hw.ram'))}</th><td>{esc(ram_txt)}</td></tr>"
+            f"<tr><th>{esc(translator.t('hw.board'))}</th><td>{esc(board_txt)}</td>"
+            f"<th>{esc(translator.t('hw.bios'))}</th><td>{esc(bios_txt)}</td></tr></table>{disk_tbl}"
         )
     gpu_html = ""
     if report.driver_scan and report.driver_scan.gpus:
@@ -431,8 +555,10 @@ def generate_html_report(
     <div class="kpi"><div class="kpi-label">{esc(translator.t('kpi.updates'))}</div><div class="kpi-val">{len(report.hotfixes)} ({report.correlated_count})</div></div>
   </div>
   {cat_breakdown_html}
+  {advisor_html}
   {inc_html}
   {gpu_html}
+  {hw_html}
   <h2>{esc(translator.t('report.system_info'))}</h2>
   <table>
     <tr><th>OS</th><td>{esc(sys_info['os'])} ({esc(sys_info['version'])})</td><th>Architecture</th><td>{esc(sys_info['architecture'])}</td></tr>
@@ -444,6 +570,7 @@ def generate_html_report(
   {"<table><tr><th>File</th><th>Date</th><th>Stop Code</th><th>Driver</th><th>Format</th><th>Size</th></tr>" + "".join(dump_rows) + "</table>" + "".join(dump_notes_html) if dump_rows else f'<div class="card">{esc(translator.t("dumps.empty"))}</div>'}
   <h2>{esc(translator.t('report.updates_section'))}</h2>
   {"<table><tr><th>KB ID</th><th>Description</th><th>Installed On</th></tr>" + hf_rows + "</table>" if hf_rows else f'<div class="card">{esc(translator.t("overview.no_updates"))}</div>'}
+  {"" if not getattr(report, "app_crashes", None) else f"<h2>{esc(translator.t('report.wer_section'))}</h2><table><tr><th>{esc(translator.t('wer.col_app'))}</th><th>{esc(translator.t('wer.col_module'))}</th><th>{esc(translator.t('wer.col_code'))}</th><th>{esc(translator.t('wer.col_count'))}</th><th>{esc(translator.t('wer.col_last_seen'))}</th></tr>" + "".join(f"<tr><td><code>{esc(c.app_name)}</code>{' ' + esc(translator.t('wer.shell_tag')) if c.is_system_shell else ''}</td><td><code>{esc(c.faulting_module)}</code></td><td><code>{esc(c.exception_code or '—')}</code></td><td>{c.crash_count}</td><td>{c.last_seen.strftime('%Y-%m-%d %H:%M')}</td></tr>" for c in report.app_crashes) + "</table>"}
   <div class="footer">{esc(translator.t('report.footer'))} &bull; {esc(APP_NAME)} v{APP_VERSION} &bull; <a href="{APP_AUTHOR_URL}" style="color:#38bdf8;text-decoration:none">{esc(translator.t('app.developer', author=APP_AUTHOR))}</a></div>
 </div>
 </body>
@@ -506,6 +633,13 @@ def generate_pdf_html_report(
             f'</tr>'
             for i in report.incidents
         )
+        pdf_inc_ai = "".join(
+            f'<table width="100%" cellspacing="0" cellpadding="5" style="background:#eef2ff;border-left:3px solid #4f46e5;margin:4px 0;">'
+            f'<tr><td style="font-size:8pt;color:#1e1b4b;"><b>{esc(translator.t("report.ai_note"))} — {esc(str(translator.pick(i.title)))}:</b><br/>'
+            f'{esc(_maybe_anon(notes[f"inc:{i.incident_id}"].strip(), anonymize)).replace(chr(10), "<br/>")}</td></tr></table>'
+            for i in report.incidents
+            if f"inc:{i.incident_id}" in notes and notes[f"inc:{i.incident_id}"].strip()
+        )
         pdf_inc_html = (
             f'<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:10px 0 6px 0;">{esc(translator.t("inc.section_title"))}</h2>'
             f'<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:10px;">'
@@ -515,7 +649,59 @@ def generate_pdf_html_report(
             f'<th align="left">{esc(translator.t("inc.related_events"))}</th>'
             f'<th align="left">{esc(translator.t("inc.confidence"))}</th>'
             f'<th align="left">{esc(translator.t("report.status"))}</th>'
-            f'</tr>{ir}</table>'
+            f'</tr>{ir}</table>{pdf_inc_ai}'
+        )
+    pdf_advisor_html = ""
+    if "sys:advisor" in notes and notes["sys:advisor"].strip():
+        adv_txt = esc(_maybe_anon(notes["sys:advisor"].strip(), anonymize)).replace("\n", "<br/>")
+        pdf_advisor_html = (
+            f'<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:10px 0 6px 0;">{esc(translator.t("report.ai_advisor"))}</h2>'
+            f'<table width="100%" cellspacing="0" cellpadding="6" style="background:#eef2ff;border-left:3px solid #4f46e5;margin-bottom:10px;">'
+            f'<tr><td style="font-size:8.5pt;color:#1e1b4b;">{adv_txt}</td></tr></table>'
+        )
+    pdf_hw_html = ""
+    if report.hardware_scan:
+        hw = report.hardware_scan
+        s = hw.system
+        cpu_txt = f"{s.cpu_name} ({s.cpu_cores}C/{s.cpu_logical or s.cpu_cores}T)" if s.cpu_cores else s.cpu_name
+        ram_txt = format_bytes(s.ram_total_bytes) if s.ram_total_bytes > 0 else "—"
+        if s.ram_total_bytes > 0 and s.ram_speed_mhz:
+            ram_txt += f" ({s.ram_sticks}x, {s.ram_speed_mhz} MHz)"
+        board_txt = f"{s.board_manufacturer} {s.board_product}".strip() or "—"
+        bios_txt = f"{s.bios_version or 'N/A'} ({s.bios_date.strftime('%Y-%m-%d') if s.bios_date else 'N/A'})"
+        pdf_disk_tbl = ""
+        if hw.disks:
+            dr_html = "".join(
+                f'<tr>'
+                f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(dk.friendly_name)}</td>'
+                f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(dk.media_type)}</td>'
+                f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(format_bytes(dk.size_bytes))}</td>'
+                f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(translator.t("hw.status_" + dk.health_status))}</td>'
+                f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{f"{dk.temperature_c}°C" if dk.temperature_c is not None else "—"}</td>'
+                f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{f"{dk.wear_pct}%" if dk.wear_pct is not None else "—"}</td>'
+                f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{f"{dk.read_errors or 0}R/{dk.write_errors or 0}W" if (dk.read_errors is not None or dk.write_errors is not None) else "—"}</td>'
+                f'</tr>'
+                for dk in hw.disks
+            )
+            pdf_disk_tbl = (
+                f'<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:10px;">'
+                f'<tr style="background:#f1f5f9;font-size:8pt;color:#334155;">'
+                f'<th align="left">{esc(translator.t("hw.col_disk"))}</th>'
+                f'<th align="left">{esc(translator.t("hw.col_type"))}</th>'
+                f'<th align="left">{esc(translator.t("hw.col_size"))}</th>'
+                f'<th align="left">{esc(translator.t("hw.col_health"))}</th>'
+                f'<th align="left">{esc(translator.t("hw.col_temp"))}</th>'
+                f'<th align="left">{esc(translator.t("hw.col_wear"))}</th>'
+                f'<th align="left">{esc(translator.t("hw.col_errors"))}</th>'
+                f'</tr>{dr_html}</table>'
+            )
+        pdf_hw_html = (
+            f'<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:10px 0 6px 0;">{esc(translator.t("report.hardware_section"))}</h2>'
+            f'<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:8px;font-size:8pt;">'
+            f'<tr style="background:#f8fafc;"><th align="left" width="16%">{esc(translator.t("hw.cpu"))}</th><td width="34%">{esc(cpu_txt)}</td>'
+            f'<th align="left" width="16%">{esc(translator.t("hw.ram"))}</th><td width="34%">{esc(ram_txt)}</td></tr>'
+            f'<tr><th align="left">{esc(translator.t("hw.board"))}</th><td>{esc(board_txt)}</td>'
+            f'<th align="left">{esc(translator.t("hw.bios"))}</th><td>{esc(bios_txt)}</td></tr></table>{pdf_disk_tbl}'
         )
     pdf_gpu_html = ""
     if report.driver_scan and report.driver_scan.gpus:
@@ -620,9 +806,10 @@ def generate_pdf_html_report(
     for df in report.dump_findings:
         d = df.dump
         ext_txt = f' <span style="color:#6d28d9;font-weight:bold;">{esc(ext_tag)}</span>' if df.is_external else ""
+        lkr_txt = f' <span style="color:#0369a1;font-weight:bold;">{esc(_lkr_tag(translator))}</span>' if df.is_live_kernel else ""
         dump_rows_html.append(
             f'<tr>'
-            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(d.filename)}</code>{ext_txt}</td>'
+            f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(d.filename)}</code>{ext_txt}{lkr_txt}</td>'
             f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{d.timestamp.strftime("%Y-%m-%d %H:%M")}</td>'
             f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(d.bugcheck_code)}</code> {esc(d.bugcheck_name)}</td>'
             f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(d.suspected_driver or "Unknown")}</code></td>'
@@ -645,7 +832,7 @@ def generate_pdf_html_report(
     hf_rows_html = "".join(
         f'<tr>'
         f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(h.hotfix_id)}</code></td>'
-        f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(h.description)}</td>'
+        f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(translate_update_title(h.description, translator.language))}</td>'
         f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{h.installed_on.strftime("%Y-%m-%d") if h.installed_on else "N/A"}</td>'
         f'</tr>'
         for h in report.hotfixes
@@ -709,8 +896,10 @@ def generate_pdf_html_report(
   </tr>
 </table>
 {pdf_cat_html}
+{pdf_advisor_html}
 {pdf_inc_html}
 {pdf_gpu_html}
+{pdf_hw_html}
 
 <h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:12px 0 6px 0;">{esc(translator.t('report.findings'))}</h2>
 {"".join(finding_blocks) if finding_blocks else f'<p style="font-size:8.5pt;color:#475569;">{esc(translator.t("overview.no_issues"))}</p>'}
@@ -720,6 +909,8 @@ def generate_pdf_html_report(
 
 <h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:12px 0 6px 0;">{esc(translator.t('report.updates_section'))}</h2>
 {f'<table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:10px;"><tr style="background:#f1f5f9;font-size:8pt;color:#334155;"><th align="left">KB ID</th><th align="left">Description</th><th align="left">Installed On</th></tr>{hf_rows_html}</table>' if hf_rows_html else f'<p style="font-size:8.5pt;color:#475569;">{esc(translator.t("overview.no_updates"))}</p>'}
+
+{"" if not getattr(report, "app_crashes", None) else f'<h2 style="font-size:11pt;color:#4f46e5;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin:12px 0 6px 0;">{esc(translator.t("report.wer_section"))}</h2><table width="100%" cellspacing="0" cellpadding="5" style="border:1px solid #cbd5e1;margin-bottom:10px;"><tr style="background:#f1f5f9;font-size:8pt;color:#334155;"><th align="left">{esc(translator.t("wer.col_app"))}</th><th align="left">{esc(translator.t("wer.col_module"))}</th><th align="left">{esc(translator.t("wer.col_code"))}</th><th align="left">{esc(translator.t("wer.col_count"))}</th><th align="left">{esc(translator.t("wer.col_last_seen"))}</th></tr>' + "".join(f'<tr><td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(c.app_name)}</code>{" " + esc(translator.t("wer.shell_tag")) if c.is_system_shell else ""}</td><td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(c.faulting_module)}</code></td><td style="border-bottom:1px solid #e2e8f0;font-size:8pt;"><code>{esc(c.exception_code or "—")}</code></td><td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{c.crash_count}</td><td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{c.last_seen.strftime("%Y-%m-%d %H:%M")}</td></tr>' for c in report.app_crashes) + '</table>'}
 
 <p style="font-size:7.5pt;color:#64748b;text-align:center;margin-top:16px;border-top:1px solid #e2e8f0;padding-top:6px;">
   {esc(translator.t('report.footer'))} &bull; {esc(APP_NAME)} v{APP_VERSION} &bull; {esc(translator.t('app.developer', author=APP_AUTHOR))}
@@ -763,4 +954,62 @@ def export_pdf_report(
     doc.setDefaultFont(QFont("Segoe UI", 9))
     doc.setHtml(pdf_html)
     doc.print(printer)
+    return target
+
+
+def export_support_bundle(
+    report: AnalysisReport,
+    translator: Translator,
+    out_zip_path: str | Path,
+    anonymize: bool = True,
+    hide_noise: bool = True,
+    ai_notes: Mapping[str, str] | None = None,
+    include_pdf: bool = True,
+) -> Path:
+    """Package anonymized HTML, Markdown, optional PDF, and summary.json into a single .zip."""
+    target = Path(out_zip_path)
+    html_text = generate_html_report(report, translator, anonymize=anonymize, hide_noise=hide_noise, ai_notes=ai_notes)
+    md_text = generate_markdown_report(report, translator, anonymize=anonymize, hide_noise=hide_noise, ai_notes=ai_notes)
+
+    sys_info = get_system_info(anonymize=anonymize)
+    snap = build_snapshot(report, label="support-bundle", is_baseline=False)
+    summary_payload = {
+        "app": APP_NAME,
+        "version": APP_VERSION,
+        "anonymized": bool(anonymize),
+        "system": sys_info,
+        "snapshot": snap,
+        "app_crashes": [
+            {
+                "app": c.app_name,
+                "faulting_module": c.faulting_module,
+                "exception_code": c.exception_code,
+                "count": c.crash_count,
+                "is_system_shell": c.is_system_shell,
+                "last_seen": c.last_seen.isoformat(timespec="seconds"),
+            }
+            for c in (getattr(report, "app_crashes", None) or [])
+        ],
+    }
+
+    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("report.html", html_text.encode("utf-8"))
+        zf.writestr("report.md", md_text.encode("utf-8"))
+        zf.writestr("summary.json", json.dumps(summary_payload, ensure_ascii=False, indent=2).encode("utf-8"))
+        if include_pdf:
+            try:
+                with tempfile.TemporaryDirectory() as td:
+                    pdf_tmp = Path(td) / "report.pdf"
+                    export_pdf_report(
+                        report,
+                        translator,
+                        pdf_tmp,
+                        anonymize=anonymize,
+                        hide_noise=hide_noise,
+                        ai_notes=ai_notes,
+                    )
+                    if pdf_tmp.exists() and pdf_tmp.stat().st_size > 0:
+                        zf.write(pdf_tmp, arcname="report.pdf")
+            except Exception:
+                pass
     return target

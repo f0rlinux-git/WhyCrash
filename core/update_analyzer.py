@@ -344,3 +344,228 @@ class PendingUpdatesWorker(QThread):
             self.finished_check.emit(pending)
         except Exception as exc:
             self.failed_check.emit(str(exc))
+
+
+_TR_CUMULATIVE_RE = re.compile(
+    r"^(?P<yr>\d{4})-(?P<arch>x64|x86|ARM64)\s+tabanlı\s+Sistemler\s+için\s+(?P<os>Windows\s+\d+\s+Version\s+\S+)\s+(?P<mo>\d{2})\s+(?P<kind>Toplu\s+Güvenlik\s+Güncelleştirmesi|Toplu\s+Güncelleştirmesi\s+Önizlemesi|Toplu\s+Güncelleştirme\s+Önizlemesi|Toplu\s+Güncelleştirmesi|Toplu\s+Güncelleştirme)\s*(?P<kb>\(KB\d+\))?$",
+    re.IGNORECASE,
+)
+_TR_CUMULATIVE_ALT_RE = re.compile(
+    r"^(?P<ym>\d{4}-\d{2})\s+(?P<arch>x64|x86|ARM64)\s+tabanlı\s+Sistemler\s+için\s+(?P<os>Windows\s+\d+\s+Version\s+\S+)\s+(?P<kind>Toplu\s+Güvenlik\s+Güncelleştirmesi|Toplu\s+Güncelleştirmesi\s+Önizlemesi|Toplu\s+Güncelleştirme\s+Önizlemesi|Toplu\s+Güncelleştirmesi|Toplu\s+Güncelleştirme)\s*(?P<kb>\(KB\d+\))?$",
+    re.IGNORECASE,
+)
+_EN_CUMULATIVE_RE = re.compile(
+    r"^(?P<ym>\d{4}-\d{2})\s+Cumulative\s+(?P<sec>Security\s+)?Update(?P<prev>\s+Preview)?\s+for\s+(?P<os>Windows\s+\d+\s+Version\s+\S+)(?:\s+for\s+(?P<arch>x64|x86|ARM64)-based\s+Systems)?\s*(?P<kb>\(KB\d+\))?$",
+    re.IGNORECASE,
+)
+_TR_DOTNET_RE = re.compile(
+    r"^(?P<ym>\d{4}-\d{2})\s+(?P<arch>x64|x86|ARM64)(?:'e\s+yönelik|\s+tabanlı\s+Sistemler\s+için)\s+(?P<os>Windows\s+\d+\s+Version\s+\S+)\s+(?P<kb>\(KB\d+\))\s+için\s+\.NET\s+Framework\s+(?P<vers>[0-9.,\s]+ve\s+[0-9.]+)\s+sürümleriyle\s+uyumlu\s+Toplu\s+Güncelleştirme$",
+    re.IGNORECASE,
+)
+_EN_DOTNET_RE = re.compile(
+    r"^(?P<ym>\d{4}-\d{2})\s+Cumulative\s+Update\s+for\s+\.NET\s+Framework\s+(?P<vers>[0-9.,\s]+and\s+[0-9.]+)(?:\s+for\s+(?P<os>Windows\s+\d+\s+Version\s+\S+))?\s*(?P<kb>\(KB\d+\))?$",
+    re.IGNORECASE,
+)
+_TR_DEF_INTEL_RE = re.compile(
+    r"^Microsoft\s+Defender\s+Antivirus\s*-\s*(?P<kb>KB\d+)\s*\(Sürüm\s+(?P<ver>[^)]+)\)\s*-\s*Güncel\s+Kanal\s*\(Geniş\)\s+için\s+Güvenlik\s+Zekası\s+Güncelleştirmesi$",
+    re.IGNORECASE,
+)
+_EN_DEF_INTEL_RE = re.compile(
+    r"^(?:(?P<ym>\d{4}-\d{2})\s+)?Security\s+Intelligence\s+Update\s+for\s+Microsoft\s+Defender\s+Antivirus(?:\s*-\s*|\s+\()(?P<kb>KB\d+)\)?(?:\s*\(Version\s+(?P<ver>[^)]+)\)\s*-\s*Current\s+Channel\s*\(Broad\))?$",
+    re.IGNORECASE,
+)
+_TR_DEF_PLAT_RE = re.compile(
+    r"^Microsoft\s+Defender\s+Antivirus\s+kötü\s+amaçlı\s+yazılım\s+önleme\s+platformu\s*-\s*(?P<kb>KB\d+)\s*\(Sürüm\s+(?P<ver>[^)]+)\)\s*-\s*Güncel\s+Kanal\s*\(Geniş\)\s+Güncelleştirmesi$",
+    re.IGNORECASE,
+)
+_TR_MSRT_RE = re.compile(
+    r"^Windows\s+Kötü\s+Amaçlı\s+Yazılımları\s+Temizleme\s+Aracı\s+(?P<rest>.+)$",
+    re.IGNORECASE,
+)
+_EN_MSRT_RE = re.compile(
+    r"^Windows\s+Malicious\s+Software\s+Removal\s+Tool\s+(?P<rest>.+)$",
+    re.IGNORECASE,
+)
+
+_EXACT_UPDATE_LABELS: dict[str, tuple[str, str, str]] = {
+    "security update": ("Security Update", "Güvenlik Güncelleştirmesi", "Actualización de seguridad"),
+    "güvenlik güncelleştirmesi": ("Security Update", "Güvenlik Güncelleştirmesi", "Actualización de seguridad"),
+    "güvenlik güncellemesi": ("Security Update", "Güvenlik Güncelleştirmesi", "Actualización de seguridad"),
+    "actualización de seguridad": ("Security Update", "Güvenlik Güncelleştirmesi", "Actualización de seguridad"),
+    "update": ("Update", "Güncelleştirme", "Actualización"),
+    "güncelleştirme": ("Update", "Güncelleştirme", "Actualización"),
+    "güncelleme": ("Update", "Güncelleştirme", "Actualización"),
+    "actualización": ("Update", "Güncelleştirme", "Actualización"),
+    "hotfix": ("Hotfix", "Düzeltme", "Revisión"),
+    "düzeltme": ("Hotfix", "Düzeltme", "Revisión"),
+}
+
+_UPDATE_PHRASE_MAP: list[tuple[str, str, str]] = [
+    ("Güvenlik Zekası Güncelleştirmesi", "Security Intelligence Update", "Actualización de inteligencia de seguridad"),
+    ("kötü amaçlı yazılım önleme platformu", "antimalware platform", "plataforma antimalware"),
+    ("Kötü Amaçlı Yazılımları Temizleme Aracı", "Malicious Software Removal Tool", "Herramienta de eliminación de software malintencionado"),
+    ("Toplu Güvenlik Güncelleştirmesi", "Cumulative Security Update", "Actualización acumulativa de seguridad"),
+    ("Toplu Güncelleştirmesi", "Cumulative Update", "Actualización acumulativa"),
+    ("Toplu Güncelleştirme", "Cumulative Update", "Actualización acumulativa"),
+    ("Güvenlik Güncelleştirmesi", "Security Update", "Actualización de seguridad"),
+    ("Güncel Kanal (Geniş)", "Current Channel (Broad)", "Canal actual (Amplio)"),
+    ("Display Driver Update", "Ekran Kartı Sürücü Güncelleştirmesi", "Actualización de controlador de pantalla"),
+    ("Wireless Adapter Driver", "Kablosuz Ağ Bağdaştırıcı Sürücüsü", "Controlador de adaptador inalámbrico"),
+    ("Driver Update", "Sürücü Güncelleştirmesi", "Actualización de controlador"),
+    ("tabanlı Sistemler için", "based Systems", "sistemas basados en"),
+    ("Güncelleştirmesi", "Update", "Actualización"),
+    ("Güncelleştirme", "Update", "Actualización"),
+    ("Sürüm", "Version", "Versión"),
+]
+
+
+def _lang_idx(target_lang: str) -> int:
+    low = (target_lang or "en").lower()
+    if low == "tr":
+        return 1
+    if low == "es":
+        return 2
+    return 0
+
+
+def translate_update_title(title: str, target_lang: str) -> str:
+    """Translate common Windows Update / HotFix titles offline between TR, EN, and ES."""
+    raw = (title or "").strip()
+    if not raw:
+        return ""
+    lang = (target_lang or "en").lower()
+    idx = _lang_idx(lang)
+
+    exact = _EXACT_UPDATE_LABELS.get(raw.lower())
+    if exact is not None:
+        return exact[idx]
+
+    # 1. Turkish Cumulative Update formats
+    m = _TR_CUMULATIVE_RE.match(raw) or _TR_CUMULATIVE_ALT_RE.match(raw)
+    if m:
+        gd = m.groupdict()
+        ym = gd.get("ym") or f"{gd['yr']}-{gd['mo']}"
+        arch = gd["arch"]
+        os_ver = gd["os"]
+        kind_low = gd["kind"].lower()
+        kb = f" {gd['kb']}" if gd.get("kb") else ""
+        is_sec = "güvenlik" in kind_low
+        is_prev = "önizleme" in kind_low
+        if lang == "tr":
+            return raw
+        if lang == "es":
+            tag = " de seguridad" if is_sec else (" Preliminar" if is_prev else "")
+            return f"{ym} Actualización acumulativa{tag} para {os_ver} para sistemas basados en {arch}{kb}"
+        tag = " Security" if is_sec else ""
+        prev_s = " Preview" if is_prev else ""
+        return f"{ym} Cumulative{tag} Update{prev_s} for {os_ver} for {arch}-based Systems{kb}"
+
+    # 2. English Cumulative Update format
+    m = _EN_CUMULATIVE_RE.match(raw)
+    if m:
+        if lang == "en":
+            return raw
+        ym = m.group("ym")
+        os_ver = m.group("os")
+        arch = m.group("arch")
+        kb = f" {m.group('kb')}" if m.group("kb") else ""
+        is_sec = bool(m.group("sec"))
+        is_prev = bool(m.group("prev"))
+        if lang == "tr":
+            arch_p = f"{arch} tabanlı Sistemler için " if arch else ""
+            kind = "Toplu Güvenlik Güncelleştirmesi" if is_sec else ("Toplu Güncelleştirme Önizlemesi" if is_prev else "Toplu Güncelleştirmesi")
+            return f"{ym} {arch_p}{os_ver} için {kind}{kb}"
+        tag = " de seguridad" if is_sec else (" Preliminar" if is_prev else "")
+        arch_p = f" para sistemas basados en {arch}" if arch else ""
+        return f"{ym} Actualización acumulativa{tag} para {os_ver}{arch_p}{kb}"
+
+    # 3. .NET Framework Cumulative Update
+    m = _TR_DOTNET_RE.match(raw)
+    if m:
+        if lang == "tr":
+            return raw
+        ym, arch, os_ver, kb = m.group("ym"), m.group("arch"), m.group("os"), m.group("kb")
+        vers = m.group("vers")
+        if lang == "es":
+            vers_es = re.sub(r"\bve\b", "y", vers)
+            return f"{ym} Actualización acumulativa para .NET Framework {vers_es} para {os_ver} ({arch}) {kb}"
+        vers_en = re.sub(r"\bve\b", "and", vers)
+        return f"{ym} Cumulative Update for .NET Framework {vers_en} for {os_ver} for {arch}-based Systems {kb}"
+
+    m = _EN_DOTNET_RE.match(raw)
+    if m:
+        if lang == "en":
+            return raw
+        ym, vers = m.group("ym"), m.group("vers")
+        os_ver = f" {m.group('os')}" if m.group("os") else ""
+        kb = f" {m.group('kb')}" if m.group("kb") else ""
+        if lang == "tr":
+            vers_tr = re.sub(r"\band\b", "ve", vers)
+            return f"{ym}{os_ver} için .NET Framework {vers_tr} Toplu Güncelleştirmesi{kb}"
+        vers_es = re.sub(r"\band\b", "y", vers)
+        return f"{ym} Actualización acumulativa para .NET Framework {vers_es}{os_ver}{kb}"
+
+    # 4. Defender Security Intelligence
+    m = _TR_DEF_INTEL_RE.match(raw)
+    if m:
+        if lang == "tr":
+            return raw
+        kb, ver = m.group("kb"), m.group("ver")
+        if lang == "es":
+            return f"Actualización de inteligencia de seguridad para Microsoft Defender Antivirus - {kb} (Versión {ver}) - Canal actual (Amplio)"
+        return f"Security Intelligence Update for Microsoft Defender Antivirus - {kb} (Version {ver}) - Current Channel (Broad)"
+
+    m = _EN_DEF_INTEL_RE.match(raw)
+    if m:
+        if lang == "en":
+            return raw
+        ym = f"{m.group('ym')} " if m.group("ym") else ""
+        kb = m.group("kb")
+        ver = m.group("ver")
+        if ver:
+            if lang == "tr":
+                return f"{ym}Microsoft Defender Antivirus - {kb} (Sürüm {ver}) - Güncel Kanal (Geniş) için Güvenlik Zekası Güncelleştirmesi"
+            return f"{ym}Actualización de inteligencia de seguridad para Microsoft Defender Antivirus - {kb} (Versión {ver}) - Canal actual (Amplio)"
+        if lang == "tr":
+            return f"{ym}Microsoft Defender Antivirus için Güvenlik Zekası Güncelleştirmesi ({kb})"
+        return f"{ym}Actualización de inteligencia de seguridad para Microsoft Defender Antivirus ({kb})"
+
+    # 5. Defender Antimalware Platform
+    m = _TR_DEF_PLAT_RE.match(raw)
+    if m:
+        if lang == "tr":
+            return raw
+        kb, ver = m.group("kb"), m.group("ver")
+        if lang == "es":
+            return f"Actualización para la plataforma antimalware de Microsoft Defender Antivirus - {kb} (Versión {ver}) - Canal actual (Amplio)"
+        return f"Update for Microsoft Defender Antivirus antimalware platform - {kb} (Version {ver}) - Current Channel (Broad)"
+
+    # 6. MSRT
+    m = _TR_MSRT_RE.match(raw)
+    if m:
+        if lang == "tr":
+            return raw
+        rest = m.group("rest")
+        if lang == "es":
+            return f"Herramienta de eliminación de software malintencionado de Windows {rest}"
+        return f"Windows Malicious Software Removal Tool {rest}"
+
+    m = _EN_MSRT_RE.match(raw)
+    if m:
+        if lang == "en":
+            return raw
+        rest = m.group("rest")
+        if lang == "tr":
+            return f"Windows Kötü Amaçlı Yazılımları Temizleme Aracı {rest}"
+        return f"Herramienta de eliminación de software malintencionado de Windows {rest}"
+
+    # 7. Phrase fallback for remaining titles (e.g. driver/channel phrases)
+    out = raw
+    for tr_p, en_p, es_p in _UPDATE_PHRASE_MAP:
+        target = en_p if lang == "en" else (tr_p if lang == "tr" else es_p)
+        for src in (tr_p, en_p, es_p):
+            if src == target:
+                continue
+            if src.lower() in out.lower():
+                out = re.sub(re.escape(src), target, out, flags=re.IGNORECASE)
+    return out

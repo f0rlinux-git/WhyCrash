@@ -8,11 +8,13 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont
 from PyQt6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QDialog,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QTableWidget,
@@ -23,14 +25,19 @@ from PyQt6.QtWidgets import (
 
 from core.i18n import Translator
 from core.incident_engine import CorrelatedIncident
-from ui.icons import make_pixmap
+from core.local_ai import AIConfig, LocalAIWorker, build_incident_prompt
+from core.repair_runner import get_repair_action, recommend_actions_for_incident
+from core.utils import get_system_info
+from ui.icons import make_icon, make_pixmap
 from ui.styles import get_palette
 
 
 class IncidentDetailDialog(QDialog):
-    """Shows full correlated incident details with clickable timeline navigation."""
+    """Shows full correlated incident details with clickable timeline navigation and optional AI analysis."""
 
     navigate_to_finding = pyqtSignal(str, bool)  # (finding_id, is_dump)
+    ai_note_generated = pyqtSignal(str, str)  # (cache_key, full_text)
+    open_repair_tool_requested = pyqtSignal(str)  # (action_id)
 
     def __init__(
         self,
@@ -38,19 +45,33 @@ class IncidentDetailDialog(QDialog):
         translator: Translator,
         theme: str = "dark",
         parent: QWidget | None = None,
+        ai_config: AIConfig | None = None,
+        anonymize: bool = True,
+        hardware_summary: str = "",
+        related_updates: list | None = None,
+        related_drivers: list | None = None,
+        cached_ai_note: str = "",
     ) -> None:
         super().__init__(parent)
         self._inc = incident
         self._tr = translator
         self._theme = theme
+        self._ai_config = ai_config
+        self._anonymize = anonymize
+        self._hardware_summary = hardware_summary
+        self._related_updates = related_updates or []
+        self._related_drivers = related_drivers or []
+        self._cached_ai_note = cached_ai_note
+        self._ai_worker: LocalAIWorker | None = None
+        self._ai_buffer: list[str] = []
         self._mono_font = QFont("Consolas", 10)
         self._bold_font = QFont()
         self._bold_font.setWeight(QFont.Weight.Bold)
 
         title = str(translator.pick(incident.title))
         self.setWindowTitle(f"{translator.t('inc.dialog_title')} — {title}")
-        self.resize(840, 620)
-        self.setMinimumSize(680, 480)
+        self.resize(860, 680)
+        self.setMinimumSize(680, 500)
         self._build_ui()
 
     def _pill_style(self, fg: str, soft: str) -> str:
@@ -244,6 +265,69 @@ class IncidentDetailDialog(QDialog):
         cf_row.addWidget(f_card, 1)
         bl.addLayout(cf_row)
 
+        # Smart Repair Deep-Link Row
+        rec_ids = recommend_actions_for_incident(inc)
+        if rec_ids:
+            rec_card = QFrame()
+            rec_card.setProperty("card", True)
+            rl = QHBoxLayout(rec_card)
+            rl.setContentsMargins(14, 9, 14, 9)
+            rl.setSpacing(8)
+            rl.addWidget(QLabel(f"<b>{html.escape(tr.t('repair_link.prefix'))}</b>"))
+            for aid in rec_ids:
+                act = get_repair_action(aid)
+                if act is None:
+                    continue
+                btn = QPushButton(f"{tr.pick(act.title)} →")
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.setIcon(make_icon("tool", p["primary"], 13))
+                btn.clicked.connect(lambda _=False, target_id=aid: self._open_repair_tool(target_id))
+                rl.addWidget(btn)
+            rl.addStretch(1)
+            bl.addWidget(rec_card)
+
+        # AI Root-Cause Analysis Card
+        ai_card = QFrame()
+        ai_card.setProperty("card", True)
+        al = QVBoxLayout(ai_card)
+        al.setContentsMargins(14, 12, 14, 12)
+        al.setSpacing(8)
+        ai_hdr = QHBoxLayout()
+        ai_hdr.setSpacing(7)
+        ai_icon = QLabel()
+        ai_icon.setFixedSize(16, 16)
+        ai_icon.setPixmap(make_pixmap("cloud" if (self._ai_config and self._ai_config.is_cloud) else "ai", p["primary"], 16))
+        ai_title = QLabel(tr.t("inc.ai_title"))
+        ai_title.setObjectName("sectionTitle")
+        ai_hdr.addWidget(ai_icon)
+        ai_hdr.addWidget(ai_title, 1)
+        self.ai_ask_btn = QPushButton(tr.t("inc.ai_ask"))
+        self.ai_ask_btn.setProperty("variant", "primary")
+        self.ai_ask_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ai_ask_btn.setIcon(make_icon("ai", "#ffffff", 14))
+        self.ai_ask_btn.clicked.connect(self._on_ask_ai)
+        self.ai_cancel_btn = QPushButton(tr.t("ai.cancel_btn"))
+        self.ai_cancel_btn.setVisible(False)
+        self.ai_cancel_btn.clicked.connect(self._cancel_ai)
+        self.ai_copy_btn = QPushButton(tr.t("ai.copy_btn"))
+        self.ai_copy_btn.setIcon(make_icon("copy", p["text"], 14))
+        self.ai_copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ai_copy_btn.clicked.connect(self._on_copy_ai)
+        ai_hdr.addWidget(self.ai_ask_btn)
+        ai_hdr.addWidget(self.ai_cancel_btn)
+        ai_hdr.addWidget(self.ai_copy_btn)
+        al.addLayout(ai_hdr)
+
+        self.ai_out = QPlainTextEdit()
+        self.ai_out.setObjectName("aiOutput")
+        self.ai_out.setReadOnly(True)
+        self.ai_out.setMinimumHeight(110)
+        self.ai_out.setPlaceholderText(tr.t("inc.ai_placeholder"))
+        if self._cached_ai_note:
+            self.ai_out.setPlainText(self._cached_ai_note)
+        al.addWidget(self.ai_out)
+        bl.addWidget(ai_card)
+
         scroll.setWidget(body)
         root.addWidget(scroll, 1)
 
@@ -256,6 +340,83 @@ class IncidentDetailDialog(QDialog):
         close_btn.clicked.connect(self.accept)
         btn_row.addWidget(close_btn)
         root.addLayout(btn_row)
+
+    def _on_ask_ai(self) -> None:
+        if self._ai_config is None or not self._ai_config.is_configured:
+            self.ai_out.setPlainText(self._tr.t("inc.ai_not_configured"))
+            return
+        self._cancel_ai()
+        sys_info = get_system_info(anonymize=self._anonymize)
+        sys_prompt, user_prompt = build_incident_prompt(
+            incident=self._inc,
+            system_info=sys_info,
+            language=self._tr.language,
+            anonymize=self._anonymize,
+            hardware_summary=self._hardware_summary,
+            related_updates=self._related_updates,
+            related_drivers=self._related_drivers,
+        )
+        self._ai_buffer.clear()
+        self.ai_out.setPlainText(self._tr.t("ai.thinking"))
+        self.ai_ask_btn.setEnabled(False)
+        self.ai_cancel_btn.setVisible(True)
+        self._ai_worker = LocalAIWorker(self._ai_config, sys_prompt, user_prompt, parent=self)
+        self._ai_worker.chunk_received.connect(self._on_ai_chunk)
+        self._ai_worker.finished_text.connect(self._on_ai_finished)
+        self._ai_worker.failed.connect(self._on_ai_failed)
+        self._ai_worker.start()
+
+    def _on_ai_chunk(self, chunk: str) -> None:
+        if not self._ai_buffer:
+            self.ai_out.clear()
+        self._ai_buffer.append(chunk)
+        self.ai_out.setPlainText("".join(self._ai_buffer))
+
+    def _on_ai_finished(self, full_text: str) -> None:
+        self.ai_ask_btn.setEnabled(True)
+        self.ai_cancel_btn.setVisible(False)
+        clean = full_text.strip()
+        if clean:
+            self.ai_out.setPlainText(clean)
+            self.ai_note_generated.emit(f"inc:{self._inc.incident_id}", clean)
+        self._ai_worker = None
+
+    def _on_ai_failed(self, error: str) -> None:
+        self.ai_ask_btn.setEnabled(True)
+        self.ai_cancel_btn.setVisible(False)
+        prefix = self._tr.t("ai.error_prefix_cloud" if (self._ai_config and self._ai_config.is_cloud) else "ai.error_prefix")
+        self.ai_out.setPlainText(f"{prefix} {error}")
+        self._ai_worker = None
+
+    def _cancel_ai(self) -> None:
+        if self._ai_worker is not None:
+            try:
+                self._ai_worker.cancel()
+                self._ai_worker.wait(1500)
+            except Exception:
+                pass
+            self._ai_worker = None
+        if hasattr(self, "ai_ask_btn"):
+            self.ai_ask_btn.setEnabled(True)
+        if hasattr(self, "ai_cancel_btn"):
+            self.ai_cancel_btn.setVisible(False)
+
+    def _on_copy_ai(self) -> None:
+        txt = self.ai_out.toPlainText().strip()
+        if txt:
+            QApplication.clipboard().setText(txt)
+
+    def done(self, result: int) -> None:  # noqa: N802
+        self._cancel_ai()
+        super().done(result)
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        self._cancel_ai()
+        super().closeEvent(event)
+
+    def _open_repair_tool(self, action_id: str) -> None:
+        self.open_repair_tool_requested.emit(action_id)
+        self.accept()
 
     def _on_timeline_double_click(self, row: int, _col: int) -> None:
         item = self.timeline_table.item(row, 4)

@@ -8,7 +8,9 @@ from datetime import datetime, timedelta
 from .driver_scanner import DriverRecord, DriverScanResult, GpuDriverInfo
 from .dump_scanner import DumpScanResult, MinidumpInfo
 from .event_reader import EventRecord, HotfixRecord
+from .hardware_scanner import DiskHealthInfo, HardwareScanResult, SystemHardwareInfo
 from .update_analyzer import PendingUpdate, UpdateEntry
+from .wer_scanner import AppCrashSummary
 
 
 def generate_demo_dataset(days: int = 7) -> tuple[list[EventRecord], list[HotfixRecord], DumpScanResult]:
@@ -320,11 +322,36 @@ def generate_demo_dataset(days: int = 7) -> tuple[list[EventRecord], list[Hotfix
             suspected_driver="stornvme.sys",
             modules=["stornvme.sys", "storport.sys", "nvlddmkm.sys", "hal.dll", "ntoskrnl.exe"],
         ),
+        MinidumpInfo(
+            path=r"C:\Windows\LiveKernelReports\WATCHDOG\WATCHDOG-20261224-2114.dmp",
+            filename="WATCHDOG-20261224-2114.dmp",
+            size_bytes=4821904,
+            timestamp=now - timedelta(days=1, hours=2),
+            dump_format="PAGEDU64 (Kernel x64)",
+            architecture="x64 (AMD64)",
+            os_version="15.26100",
+            bugcheck_code="0x00000141",
+            bugcheck_name="VIDEO_ENGINE_TIMEOUT_DETECTED",
+            parameters=[
+                "0xFFFFC58912AB0010",
+                "0xFFFFF80431D94F10",
+                "0x0000000000000000",
+                "0x0000000000000B44",
+            ],
+            suspected_driver="nvlddmkm.sys",
+            modules=["nvlddmkm.sys", "dxgkrnl.sys", "watchdog.sys", "ntoskrnl.exe"],
+            is_live_kernel=True,
+            dump_source="LiveKernelReports/WATCHDOG",
+        ),
     ]
     dump_result = DumpScanResult(
         dumps=dumps,
         access_denied=False,
-        scanned_dirs=[r"C:\Windows\Minidump", r"C:\Users\DemoUser\AppData\Local\CrashDumps"],
+        scanned_dirs=[
+            r"C:\Windows\Minidump",
+            r"C:\Windows\LiveKernelReports",
+            r"C:\Users\DemoUser\AppData\Local\CrashDumps",
+        ],
     )
 
     return events, hotfixes, dump_result
@@ -495,3 +522,155 @@ def generate_demo_drivers() -> DriverScanResult:
         ),
     ]
     return DriverScanResult(gpus=gpus, drivers=drivers, scanned_at=now)
+
+
+def generate_demo_hardware() -> HardwareScanResult:
+    """Generate realistic CPU, RAM, BIOS, and Disk/SMART health data for Demo Mode."""
+    now = datetime.now()
+    bios_dt = now - timedelta(days=1280)
+    sys_hw = SystemHardwareInfo(
+        cpu_name="AMD Ryzen 7 7800X3D 8-Core Processor",
+        cpu_cores=8,
+        cpu_logical=16,
+        ram_total_bytes=32 * 1024 * 1024 * 1024,
+        ram_sticks=2,
+        ram_speed_mhz=6000,
+        board_manufacturer="ASUSTeK COMPUTER INC.",
+        board_product="ROG STRIX B650E-F GAMING WIFI",
+        bios_vendor="American Megatrends Inc.",
+        bios_version="1616",
+        bios_date=bios_dt,
+        bios_age_days=1280,
+        chassis_type="Desktop",
+        has_battery=False,
+    )
+    disks = [
+        DiskHealthInfo(
+            device_id="0",
+            friendly_name="Samsung SSD 990 PRO 2TB",
+            media_type="NVMe",
+            bus_type="NVMe",
+            size_bytes=2000 * 1024 * 1024 * 1024,
+            health_status="healthy",
+            operational_status="OK",
+            temperature_c=38,
+            wear_pct=4,
+            read_errors=0,
+            write_errors=0,
+            power_on_hours=1420,
+            serial_number="DEMO-S6Z2NJ0T123456",
+        ),
+        DiskHealthInfo(
+            device_id="1",
+            friendly_name="CT1000MX500SSD1",
+            media_type="SSD",
+            bus_type="SATA",
+            size_bytes=1000 * 1024 * 1024 * 1024,
+            health_status="warning",
+            operational_status="OK",
+            temperature_c=46,
+            wear_pct=87,
+            read_errors=3,
+            write_errors=0,
+            power_on_hours=18450,
+            serial_number="DEMO-2104E4E99887",
+        ),
+    ]
+    return HardwareScanResult(system=sys_hw, disks=disks)
+
+
+def generate_demo_wer_crashes() -> list[AppCrashSummary]:
+    """Generate realistic WER / Reliability Monitor app crash summaries for Demo Mode."""
+    now = datetime.now()
+    return [
+        AppCrashSummary(
+            app_name="explorer.exe",
+            faulting_module="Windows.UI.Xaml.dll",
+            exception_code="0xc000027b",
+            crash_count=2,
+            last_seen=now - timedelta(hours=11),
+            is_system_shell=True,
+            sample_message="Faulting application name: explorer.exe, Faulting module name: Windows.UI.Xaml.dll, Exception code: 0xc000027b",
+        ),
+        AppCrashSummary(
+            app_name="Cyberpunk2077.exe",
+            faulting_module="nvwgf2umx.dll",
+            exception_code="0xc0000005",
+            crash_count=3,
+            last_seen=now - timedelta(days=1, hours=5),
+            is_system_shell=False,
+            sample_message="Faulting application name: Cyberpunk2077.exe, Faulting module name: nvwgf2umx.dll, Exception code: 0xc0000005",
+        ),
+        AppCrashSummary(
+            app_name="Discord.exe",
+            faulting_module="libglesv2.dll",
+            exception_code="0xc0000005",
+            crash_count=1,
+            last_seen=now - timedelta(days=3, hours=2),
+            is_system_shell=False,
+            sample_message="Faulting application name: Discord.exe, Faulting module name: libglesv2.dll, Exception code: 0xc0000005",
+        ),
+    ]
+
+
+def generate_demo_baseline_snapshot(current_report) -> dict:
+    """Build a realistic 7-day-old baseline snapshot so Demo Mode showcases Snapshot Diff."""
+    now = datetime.now() - timedelta(days=7)
+    base_score = min(98, int(current_report.health_score) + 18)
+    b_cats = {}
+    for c in current_report.category_scores:
+        b_cats[c.key] = min(100, int(c.score) + (22 if c.key in ("stability", "drivers") else 6))
+    return {
+        "snapshot_id": "demo-baseline-001",
+        "created_at": now.isoformat(timespec="seconds"),
+        "label": "Demo Baseline (7d ago)",
+        "is_baseline": True,
+        "days": int(current_report.days),
+        "health_score": base_score,
+        "health_status": "healthy" if base_score >= 80 else "attention",
+        "categories": b_cats,
+        "bsod_count": max(0, int(current_report.bsod_dump_count) - 2),
+        "lkr_count": 0,
+        "app_crash_count": 1,
+        "critical_events": max(0, int(current_report.critical_event_count) - 4),
+        "incidents": [],
+        "dumps": [],
+        "updates": [
+            {
+                "kb_id": "KB5044284",
+                "title": "Security Update",
+                "category": "security",
+                "installed_on": (now - timedelta(days=10)).strftime("%Y-%m-%d"),
+            }
+        ],
+        "gpus": [
+            {
+                "name": "NVIDIA GeForce RTX 4070",
+                "version": "555.85",
+                "health_state": "healthy",
+            }
+        ],
+        "drivers": [
+            {
+                "device_name": "Intel(R) Wi-Fi 6 AX200 160MHz",
+                "version": "23.60.1.2",
+                "device_class": "Net",
+            }
+        ],
+        "disks": [
+            {
+                "name": "Samsung SSD 990 PRO 2TB",
+                "health_status": "healthy",
+                "wear_pct": 3,
+                "read_errors": 0,
+                "write_errors": 0,
+            },
+            {
+                "name": "CT1000MX500SSD1",
+                "health_status": "healthy",
+                "wear_pct": 82,
+                "read_errors": 0,
+                "write_errors": 0,
+            },
+        ],
+    }

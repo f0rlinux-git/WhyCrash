@@ -489,6 +489,128 @@ def _draw_external_link(p: QPainter, color: QColor) -> None:
     p.drawPath(frame)
 
 
+def _draw_hardware(p: QPainter, color: QColor) -> None:
+    """CPU / chip icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(6.5, 6.5, 11.0, 11.0), 2.0, 2.0)
+    p.drawRoundedRect(QRectF(9.5, 9.5, 5.0, 5.0), 1.0, 1.0)
+    for pos in (9.5, 12.0, 14.5):
+        p.drawLine(QPointF(pos, 3.2), QPointF(pos, 6.5))
+        p.drawLine(QPointF(pos, 17.5), QPointF(pos, 20.8))
+        p.drawLine(QPointF(3.2, pos), QPointF(6.5, pos))
+        p.drawLine(QPointF(17.5, pos), QPointF(20.8, pos))
+
+
+def _draw_disk(p: QPainter, color: QColor) -> None:
+    """SSD / drive icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(3.5, 6.0, 17.0, 12.0), 2.2, 2.2)
+    p.drawLine(QPointF(3.5, 13.5), QPointF(20.5, 13.5))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+    p.drawEllipse(QPointF(7.2, 15.8), 1.1, 1.1)
+    p.drawEllipse(QPointF(10.6, 15.8), 1.1, 1.1)
+
+
+def _draw_tool(p: QPainter, color: QColor) -> None:
+    """Wrench diagnostic tool icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    path.moveTo(14.8, 6.2)
+    path.quadTo(17.8, 4.0, 19.6, 6.4)
+    path.lineTo(17.2, 8.8)
+    path.lineTo(15.2, 6.8)
+    path.closeSubpath()
+    p.drawPath(path)
+    p.drawLine(QPointF(14.6, 9.4), QPointF(5.8, 18.2))
+    p.drawEllipse(QPointF(5.2, 18.8), 1.8, 1.8)
+
+
+def _draw_play(p: QPainter, color: QColor) -> None:
+    """Run triangle icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    tri = QPainterPath()
+    tri.moveTo(7.0, 5.2)
+    tri.lineTo(19.0, 12.0)
+    tri.lineTo(7.0, 18.8)
+    tri.closeSubpath()
+    p.drawPath(tri)
+
+
+def _draw_terminal(p: QPainter, color: QColor) -> None:
+    """Console / terminal prompt icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(3.2, 4.8, 17.6, 14.4), 2.2, 2.2)
+    chev = QPainterPath()
+    chev.moveTo(7.2, 9.5)
+    chev.lineTo(10.5, 12.0)
+    chev.lineTo(7.2, 14.5)
+    p.drawPath(chev)
+    p.drawLine(QPointF(12.2, 14.6), QPointF(16.6, 14.6))
+
+
+def _draw_diff(p: QPainter, color: QColor) -> None:
+    """Split compare arrows icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawLine(QPointF(5.0, 8.5), QPointF(19.0, 8.5))
+    top_arr = QPainterPath()
+    top_arr.moveTo(15.5, 5.2)
+    top_arr.lineTo(19.0, 8.5)
+    top_arr.lineTo(15.5, 11.8)
+    p.drawPath(top_arr)
+    p.drawLine(QPointF(19.0, 15.5), QPointF(5.0, 15.5))
+    bot_arr = QPainterPath()
+    bot_arr.moveTo(8.5, 12.2)
+    bot_arr.lineTo(5.0, 15.5)
+    bot_arr.lineTo(8.5, 18.8)
+    p.drawPath(bot_arr)
+
+
+def _draw_mute(p: QPainter, color: QColor) -> None:
+    """Muted bell slash icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    bell = QPainterPath()
+    bell.moveTo(6.5, 15.8)
+    bell.lineTo(7.4, 9.8)
+    bell.quadTo(12.0, 3.8, 16.6, 9.8)
+    bell.lineTo(17.5, 15.8)
+    p.drawPath(bell)
+    p.drawLine(QPointF(4.8, 15.8), QPointF(19.2, 15.8))
+    p.drawLine(QPointF(10.2, 18.6), QPointF(13.8, 18.6))
+    p.drawLine(QPointF(4.2, 4.2), QPointF(19.8, 19.8))
+
+
+def _draw_zip(p: QPainter, color: QColor) -> None:
+    """Archive box icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(4.0, 5.2, 16.0, 14.0), 2.0, 2.0)
+    p.drawLine(QPointF(4.0, 9.6), QPointF(20.0, 9.6))
+    p.drawLine(QPointF(12.0, 9.6), QPointF(12.0, 15.6))
+    p.drawLine(QPointF(10.2, 12.0), QPointF(13.8, 12.0))
+
+
+def _draw_bell(p: QPainter, color: QColor) -> None:
+    """Notification bell icon."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    bell = QPainterPath()
+    bell.moveTo(5.8, 16.0)
+    bell.lineTo(7.2, 9.6)
+    bell.quadTo(12.0, 3.6, 16.8, 9.6)
+    bell.lineTo(18.2, 16.0)
+    p.drawPath(bell)
+    p.drawLine(QPointF(4.8, 16.0), QPointF(19.2, 16.0))
+    p.drawLine(QPointF(10.2, 18.8), QPointF(13.8, 18.8))
+
+
 def _draw_fallback(p: QPainter, color: QColor) -> None:
     """Minimal circular indicator for unknown icon names."""
     p.setPen(_make_pen(color))
@@ -528,6 +650,15 @@ _ICON_DRAWERS: dict[str, Callable[[QPainter, QColor], None]] = {
     "update": _draw_update,
     "driver": _draw_driver,
     "external_link": _draw_external_link,
+    "hardware": _draw_hardware,
+    "disk": _draw_disk,
+    "tool": _draw_tool,
+    "play": _draw_play,
+    "terminal": _draw_terminal,
+    "diff": _draw_diff,
+    "mute": _draw_mute,
+    "zip": _draw_zip,
+    "bell": _draw_bell,
 }
 
 

@@ -6,6 +6,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Iterable, Sequence
 
 from PyQt6.QtCore import QThread, pyqtSignal
@@ -274,10 +275,81 @@ def group_events(events: Iterable[EventRecord]) -> list[GroupedEvent]:
     return groups
 
 
+def fetch_events_from_evtx(
+    path: Path,
+    max_events: int = 800,
+    timeout: int = 45,
+) -> list[EventRecord]:
+    """Import Critical/Error/Warning records from an external exported .evtx log file."""
+    escaped = str(path).replace("'", "''")
+    limit = max(10, int(max_events))
+    ps_script = (
+        f"$out = New-Object System.Collections.Generic.List[object]; "
+        f"$evts = Get-WinEvent -Path '{escaped}' -MaxEvents {limit} -ErrorAction SilentlyContinue | "
+        "  Where-Object { $_.Level -in @(1,2,3) }; "
+        "if ($evts) { "
+        "  foreach ($e in $evts) { "
+        "    $msg = ''; "
+        "    if ($e.Message) { $msg = $e.Message.Trim() } "
+        "    elseif ($e.Properties -and $e.Properties.Count -gt 0) { "
+        "      $parts = @($e.Properties | ForEach-Object { "
+        "        if ($null -ne $_.Value -and $_.Value -isnot [byte[]]) { $s = $_.Value.ToString().Trim(); if ($s) { $s } } "
+        "      }); "
+        "      if ($parts.Count -gt 0) { $msg = ($parts -join ' | ') } "
+        "    }; "
+        "    if ($msg.Length -gt 2500) { $msg = $msg.Substring(0, 2500) }; "
+        "    $out.Add([PSCustomObject]@{ "
+        "      RecordId = [int64]$e.RecordId; "
+        "      TimeCreated = $e.TimeCreated.ToString('o'); "
+        "      LogName = [string]$e.LogName; "
+        "      ProviderName = [string]$e.ProviderName; "
+        "      Id = [int]$e.Id; "
+        "      Level = [int]$e.Level; "
+        "      Message = $msg "
+        "    }) "
+        "  } "
+        "}; "
+        "if ($out.Count -eq 0) { '[]' } else { "
+        "  $out | Sort-Object TimeCreated -Descending | ConvertTo-Json -Depth 3 -Compress "
+        "}"
+    )
+    rows = run_powershell_json(ps_script, timeout=timeout)
+    tag_name = f"[EXT] {path.name}"
+    records: list[EventRecord] = []
+    for row in rows:
+        ts = parse_iso_datetime(row.get("TimeCreated")) or datetime.now()
+        try:
+            event_id = int(row.get("Id") or 0)
+        except (TypeError, ValueError):
+            event_id = 0
+        try:
+            record_id = int(row.get("RecordId") or 0)
+        except (TypeError, ValueError):
+            record_id = 0
+        try:
+            level = int(row.get("Level") or 3)
+        except (TypeError, ValueError):
+            level = 3
+        records.append(
+            EventRecord(
+                record_id=record_id,
+                time_created=ts,
+                log_name=tag_name,
+                provider=str(row.get("ProviderName") or "Unknown"),
+                event_id=event_id,
+                level=level,
+                message=str(row.get("Message") or ""),
+            )
+        )
+    records.sort(key=lambda r: r.time_created, reverse=True)
+    return records
+
+
 class LiveWatchWorker(QThread):
-    """Background polling worker that streams newly arrived Windows Event Log entries."""
+    """Background polling worker that streams newly arrived Event Log entries and crash dumps."""
 
     new_events = pyqtSignal(list)
+    new_dumps = pyqtSignal(list)
     status_changed = pyqtSignal(str)
     error_occurred = pyqtSignal(str)
 
@@ -286,19 +358,61 @@ class LiveWatchWorker(QThread):
         self.interval_sec = max(2, interval_sec)
         self._running = True
         self._seen: set[tuple[str, int]] = set()
+        self._seen_dumps: set[str] = set()
         self._last_poll = datetime.now() - timedelta(seconds=10)
+        self._poll_counter = 0
 
     def seed_seen(self, events: Iterable[EventRecord]) -> None:
         for ev in events:
             self._seen.add((ev.log_name, ev.record_id))
         self._last_poll = datetime.now() - timedelta(seconds=5)
 
+    def seed_seen_dumps(self, paths: Iterable[str]) -> None:
+        for p in paths:
+            if p:
+                self._seen_dumps.add(str(p).lower())
+
     def stop(self) -> None:
         self._running = False
+
+    def _scan_new_dumps(self) -> list:
+        from .dump_scanner import parse_minidump
+
+        candidates: list[Path] = []
+        for root in (Path(r"C:\Windows\Minidump"), Path(r"C:\Windows\LiveKernelReports")):
+            if not root.exists():
+                continue
+            dirs = [root]
+            if root.name.lower() == "livekernelreports":
+                try:
+                    for ch in root.iterdir():
+                        if ch.is_dir():
+                            dirs.append(ch)
+                except (PermissionError, OSError):
+                    pass
+            for d in dirs:
+                try:
+                    for entry in d.iterdir():
+                        if entry.is_file() and entry.suffix.lower() == ".dmp":
+                            key = str(entry).lower()
+                            if key not in self._seen_dumps:
+                                candidates.append(entry)
+                except (PermissionError, OSError):
+                    continue
+
+        parsed = []
+        for entry in candidates:
+            self._seen_dumps.add(str(entry).lower())
+            try:
+                parsed.append(parse_minidump(entry))
+            except Exception:
+                continue
+        return parsed
 
     def run(self) -> None:
         self.status_changed.emit("running")
         while self._running:
+            self._poll_counter += 1
             try:
                 now = datetime.now()
                 fetched = fetch_events(since=self._last_poll, max_events=50)
@@ -316,6 +430,14 @@ class LiveWatchWorker(QThread):
             except Exception as exc:
                 if self._running:
                     self.error_occurred.emit(str(exc))
+
+            if self._running and self._poll_counter % 3 == 0:
+                try:
+                    fresh_dumps = self._scan_new_dumps()
+                    if fresh_dumps and self._running:
+                        self.new_dumps.emit(fresh_dumps)
+                except Exception:
+                    pass
 
             # Sleep in small slices so stop() responds immediately
             slices = int(self.interval_sec * 4)

@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core.i18n import Translator
-from core.update_analyzer import PendingUpdate, UpdateEntry
+from core.update_analyzer import PendingUpdate, UpdateEntry, translate_update_title
 from core.utils import format_bytes
 from ui.icons import make_icon, make_pixmap
 from ui.styles import get_palette
@@ -291,6 +291,13 @@ class UpdatesTabWidget(QWidget):
             self.pending_panel.setVisible(True)
             self.pending_status_lbl.setText(self._tr.t("upd.checking_pending"))
 
+    def clear_pending_results(self) -> None:
+        self.set_pending_checking(False)
+        self._pending = []
+        self.pending_status_lbl.setText("")
+        self.pending_list_lbl.setText("")
+        self.pending_panel.setVisible(False)
+
     def set_pending_results(self, pending: list[PendingUpdate], error: str = "") -> None:
         self.set_pending_checking(False)
         self._pending = list(pending)
@@ -314,10 +321,11 @@ class UpdatesTabWidget(QWidget):
             cat_col = self._cat_color(u.category)
             sz_txt = f" ({format_bytes(u.size_bytes)})" if u.size_bytes > 0 else ""
             kb_txt = f" <code>{html.escape(u.kb_id)}</code>" if u.kb_id else ""
+            disp_title = translate_update_title(u.title, tr.language)
             lines.append(
                 f"<div style='margin:2px 0;'>"
                 f"<span style='color:{cat_col}; font-weight:700;'>[{html.escape(tr.t('upd.cat_' + u.category).upper())}]</span> "
-                f"{html.escape(u.title)}{kb_txt}<span style='color:{p['text_muted']};'>{html.escape(sz_txt)}</span></div>"
+                f"{html.escape(disp_title)}{kb_txt}<span style='color:{p['text_muted']};'>{html.escape(sz_txt)}</span></div>"
             )
         self.pending_list_lbl.setText("".join(lines))
 
@@ -373,7 +381,8 @@ class UpdatesTabWidget(QWidget):
             if imp == "regressions" and not (u.has_enough_window and u.after_error_count > u.before_error_count):
                 continue
             if query:
-                if query not in f"{u.title} {u.kb_id} {u.category}".lower():
+                disp_q = translate_update_title(u.title, tr.language)
+                if query not in f"{u.title} {disp_q} {u.kb_id} {u.category}".lower():
                     continue
             filtered.append(u)
 
@@ -394,8 +403,9 @@ class UpdatesTabWidget(QWidget):
             cat_item.setFont(self._bold_font)
             cat_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
 
-            title_item = QTableWidgetItem(u.title)
-            title_item.setToolTip(u.title)
+            disp_title = translate_update_title(u.title, tr.language)
+            title_item = QTableWidgetItem(disp_title)
+            title_item.setToolTip(disp_title)
 
             if u.has_enough_window:
                 delta = u.after_error_count - u.before_error_count
@@ -458,7 +468,7 @@ class UpdatesTabWidget(QWidget):
             f"background:{p['card_alt']}; color:{ccol}; border:1px solid {ccol}; "
             "border-radius:10px; padding:3px 10px; font-size:11px; font-weight:700;"
         )
-        self.insp_title_lbl.setText(u.title)
+        self.insp_title_lbl.setText(translate_update_title(u.title, tr.language))
         dt_str = u.installed_on.strftime("%Y-%m-%d %H:%M") if u.installed_on else "N/A"
         chips = [
             (tr.t("col.kb"), u.kb_id or "—"),
@@ -547,6 +557,10 @@ class UpdatesTabWidget(QWidget):
                 tr.t("upd.col_impact"),
             ]
         )
+        self._refresh_summary_pills()
+        self._apply_filters()
+        if not self.pending_panel.isHidden():
+            self.set_pending_results(self._pending)
         self.insp_impact_hdr.setText(tr.t("upd.impact_title"))
         self.before_lbl.setText(tr.t("upd.before_72h"))
         self.after_lbl.setText(tr.t("upd.after_72h"))

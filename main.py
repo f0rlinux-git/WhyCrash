@@ -91,6 +91,7 @@ def _load_app_icon() -> QIcon:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="WhyCrash — Windows Event Log & Minidump Analyzer")
     parser.add_argument("--demo", action="store_true", help="Launch with realistic synthetic demo data.")
+    parser.add_argument("--tray", action="store_true", help="Start minimized in the system tray with Live Sentinel.")
     return parser.parse_args(argv)
 
 
@@ -110,8 +111,11 @@ def main() -> int:
     app.setWindowIcon(icon)
 
     translator = get_translator()
-    window = MainWindow(translator=translator, demo=args.demo, icon=icon)
-    window.show()
+    window = MainWindow(translator=translator, demo=args.demo, icon=icon, start_in_tray=args.tray)
+    if args.tray and window.has_tray_icon():
+        app.setQuitOnLastWindowClosed(False)
+    else:
+        window.show()
     return app.exec()
 
 

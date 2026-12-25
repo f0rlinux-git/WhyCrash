@@ -37,12 +37,20 @@ BUGCHECK_NAMES: dict[str, str] = {
     "0x00000101": "CLOCK_WATCHDOG_TIMEOUT",
     "0x00000109": "CRITICAL_STRUCTURE_CORRUPTION",
     "0x00000116": "VIDEO_TDR_FAILURE",
+    "0x00000117": "VIDEO_TDR_TIMEOUT_DETECTED",
     "0x00000119": "VIDEO_SCHEDULER_INTERNAL_ERROR",
     "0x00000124": "WHEA_UNCORRECTABLE_ERROR",
     "0x00000133": "DPC_WATCHDOG_VIOLATION",
     "0x00000139": "KERNEL_SECURITY_CHECK_FAILURE",
+    "0x00000141": "VIDEO_ENGINE_TIMEOUT_DETECTED",
+    "0x00000144": "BUGCODE_USB3_DRIVER",
     "0x00000154": "UNEXPECTED_STORE_EXCEPTION",
+    "0x00000193": "VIDEO_DXGKRNL_LIVEDUMP",
     "0x0000019C": "WIN32K_POWER_WATCHDOG_TIMEOUT",
+    "0x000001A8": "VIDEO_DXGKRNL_BLACK_SCREEN_LIVEDUMP",
+    "0x000001B8": "VIDEO_MINIPORT_BLACK_SCREEN_LIVEDUMP",
+    "0x000001CC": "EXRESOURCE_TIMEOUT_LIVEDUMP",
+    "0x000001CE": "HYPERVISOR_WATCHDOG_TIMEOUT",
 }
 
 _ARCH_NAMES = {
@@ -140,6 +148,8 @@ class MinidumpInfo:
     modules: list[str] = field(default_factory=list)
     parse_error: str = ""
     is_external: bool = False
+    is_live_kernel: bool = False
+    dump_source: str = ""
     windbg_output: str = ""
 
 
@@ -317,15 +327,46 @@ def _parse_kernel_dump(data: bytes, info: MinidumpInfo, is_64: bool) -> None:
         info.suspected_driver = suspected
 
 
+def _infer_live_kernel_bugcheck(path: Path) -> tuple[str, str]:
+    """Infer fallback bugcheck metadata for LiveKernelReports dumps when header omits it."""
+    joined = f"{path.parent.name} {path.name}".upper()
+    if "WATCHDOG" in joined:
+        return "0x00000141", "VIDEO_ENGINE_TIMEOUT_DETECTED"
+    if "WHEA" in joined:
+        return "0x00000124", "WHEA_UNCORRECTABLE_ERROR"
+    if "USBHUB3" in joined or "USBXHCI" in joined:
+        return "0x00000144", "BUGCODE_USB3_DRIVER"
+    if "POW32K" in joined:
+        return "0x0000019C", "WIN32K_POWER_WATCHDOG_TIMEOUT"
+    return "", ""
+
+
 def parse_minidump(path: Path) -> MinidumpInfo:
-    """Inspect a Windows .dmp file (either MDMP user-mode or PAGEDU64/PAGEDUMP kernel dump)."""
+    """Inspect a Windows .dmp file (MDMP user-mode, LiveKernelReports, or PAGEDU64/PAGEDUMP kernel dump)."""
     stat = path.stat()
+    path_str = str(path)
+    low_path = path_str.lower()
+    is_lkr = "livekernelreports" in low_path
+    if is_lkr:
+        parent_name = path.parent.name
+        dump_source = (
+            f"LiveKernelReports/{parent_name}"
+            if parent_name and parent_name.lower() != "livekernelreports"
+            else "LiveKernelReports"
+        )
+    elif "crashdumps" in low_path:
+        dump_source = "CrashDumps"
+    else:
+        dump_source = "Minidump"
+
     info = MinidumpInfo(
-        path=str(path),
+        path=path_str,
         filename=path.name,
         size_bytes=stat.st_size,
         timestamp=datetime.fromtimestamp(stat.st_mtime),
         dump_format="Unknown",
+        is_live_kernel=is_lkr,
+        dump_source=dump_source,
     )
 
     try:
@@ -334,6 +375,10 @@ def parse_minidump(path: Path) -> MinidumpInfo:
             data = fh.read(4 * 1024 * 1024)
     except PermissionError:
         info.parse_error = "Access denied"
+        if is_lkr and not info.bugcheck_code:
+            code, name = _infer_live_kernel_bugcheck(path)
+            info.bugcheck_code = code
+            info.bugcheck_name = name
         return info
     except OSError as exc:
         info.parse_error = str(exc)
@@ -354,13 +399,35 @@ def parse_minidump(path: Path) -> MinidumpInfo:
         if drivers:
             info.suspected_driver = drivers[0]
 
+    if is_lkr and not info.bugcheck_code:
+        code, name = _infer_live_kernel_bugcheck(path)
+        info.bugcheck_code = code
+        info.bugcheck_name = name
+
     return info
 
 
 def scan_minidumps(extra_dirs: Iterable[Path] | None = None) -> DumpScanResult:
-    """Scan C:\\Windows\\Minidump and %LOCALAPPDATA%\\CrashDumps gracefully."""
+    """Scan C:\\Windows\\Minidump, C:\\Windows\\LiveKernelReports (depth 1-2), and %LOCALAPPDATA%\\CrashDumps."""
     result = DumpScanResult()
-    dirs_to_scan: list[Path] = [Path(r"C:\Windows\Minidump")]
+    minidump_dir = Path(r"C:\Windows\Minidump")
+    lkr_dir = Path(r"C:\Windows\LiveKernelReports")
+    dirs_to_scan: list[Path] = [minidump_dir]
+
+    if lkr_dir.exists():
+        dirs_to_scan.append(lkr_dir)
+        try:
+            for child in lkr_dir.iterdir():
+                if child.is_dir():
+                    dirs_to_scan.append(child)
+                    try:
+                        for grandchild in child.iterdir():
+                            if grandchild.is_dir():
+                                dirs_to_scan.append(grandchild)
+                    except (PermissionError, OSError):
+                        continue
+        except (PermissionError, OSError):
+            pass
 
     local_app = os.environ.get("LOCALAPPDATA")
     if local_app:
@@ -376,10 +443,11 @@ def scan_minidumps(extra_dirs: Iterable[Path] | None = None) -> DumpScanResult:
         result.scanned_dirs.append(str(directory))
         if not directory.exists():
             continue
+        is_minidump_root = "minidump" in str(directory).lower()
         try:
             entries = list(directory.iterdir())
         except PermissionError:
-            if "minidump" in str(directory).lower():
+            if is_minidump_root:
                 result.access_denied = True
             continue
         except OSError as exc:
@@ -395,11 +463,12 @@ def scan_minidumps(extra_dirs: Iterable[Path] | None = None) -> DumpScanResult:
             seen_paths.add(resolved)
             try:
                 info = parse_minidump(entry)
-                if info.parse_error == "Access denied":
+                if info.parse_error == "Access denied" and is_minidump_root:
                     result.access_denied = True
                 result.dumps.append(info)
             except PermissionError:
-                result.access_denied = True
+                if is_minidump_root:
+                    result.access_denied = True
             except OSError:
                 continue
 

@@ -12,7 +12,9 @@ import requests
 from PyQt6.QtCore import QBuffer, QIODevice, QSettings, QThread, pyqtSignal
 from PyQt6.QtGui import QImage
 
-from .analyzer import DiagnosticFinding, DumpFinding
+from .analyzer import AnalysisReport, DiagnosticFinding, DumpFinding
+from .hardware_scanner import format_hardware_summary
+from .incident_engine import CorrelatedIncident
 from .utils import APP_NAME, APP_REPO_URL, anonymize_text
 
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
@@ -379,6 +381,7 @@ def build_event_prompt(
     system_info: dict[str, str],
     language: str,
     anonymize: bool = True,
+    hardware_summary: str = "",
 ) -> tuple[str, str]:
     """Build strictly localized (system_prompt, user_prompt) for a grouped Windows Event finding."""
     lang = _norm_lang(language)
@@ -411,6 +414,8 @@ def build_event_prompt(
         ]
         if corr_lines:
             lines.append("Son Windows Güncellemeleri:\n" + "\n".join(corr_lines))
+        if hardware_summary.strip():
+            lines.append(f"Donanım Özeti:\n{hardware_summary.strip()}")
         lines.append(f"Örnek Olay Mesajı:\n{msg}")
         lines.append("")
         lines.append(_language_reminder(lang))
@@ -441,6 +446,8 @@ def build_event_prompt(
         ]
         if corr_lines:
             lines.append("Actualizaciones recientes de Windows:\n" + "\n".join(corr_lines))
+        if hardware_summary.strip():
+            lines.append(f"Resumen de hardware:\n{hardware_summary.strip()}")
         lines.append(f"Mensaje de evento de muestra:\n{msg}")
         lines.append("")
         lines.append(_language_reminder(lang))
@@ -469,6 +476,8 @@ def build_event_prompt(
     ]
     if corr_lines:
         lines.append("Recent Windows Updates:\n" + "\n".join(corr_lines))
+    if hardware_summary.strip():
+        lines.append(f"Hardware Summary:\n{hardware_summary.strip()}")
     lines.append(f"Sample Event Message:\n{msg}")
     lines.append("")
     lines.append(_language_reminder(lang))
@@ -480,6 +489,7 @@ def build_dump_prompt(
     system_info: dict[str, str],
     language: str,
     anonymize: bool = True,
+    hardware_summary: str = "",
 ) -> tuple[str, str]:
     """Build strictly localized (system_prompt, user_prompt) for a BSOD/Minidump finding."""
     lang = _norm_lang(language)
@@ -516,6 +526,8 @@ def build_dump_prompt(
                 for c in dump_finding.correlations
             ]
             lines.append("Son Windows Güncellemeleri:\n" + "\n".join(corr_lines))
+        if not dump_finding.is_external and hardware_summary.strip():
+            lines.append(f"Donanım Özeti:\n{hardware_summary.strip()}")
         if windbg_txt:
             lines.append(f"WinDbg (!analyze -v) Özeti:\n{windbg_txt}")
         lines.append("")
@@ -549,6 +561,8 @@ def build_dump_prompt(
                 for c in dump_finding.correlations
             ]
             lines.append("Actualizaciones recientes de Windows:\n" + "\n".join(corr_lines))
+        if not dump_finding.is_external and hardware_summary.strip():
+            lines.append(f"Resumen de hardware:\n{hardware_summary.strip()}")
         if windbg_txt:
             lines.append(f"Resumen de WinDbg (!analyze -v):\n{windbg_txt}")
         lines.append("")
@@ -581,6 +595,8 @@ def build_dump_prompt(
             for c in dump_finding.correlations
         ]
         lines.append("Recent Windows Updates:\n" + "\n".join(corr_lines))
+    if not dump_finding.is_external and hardware_summary.strip():
+        lines.append(f"Hardware Summary:\n{hardware_summary.strip()}")
     if windbg_txt:
         lines.append(f"WinDbg (!analyze -v) Summary:\n{windbg_txt}")
     lines.append("")
@@ -657,6 +673,272 @@ def build_bsod_photo_prompt(
         "",
         _language_reminder(lang),
     ]
+    return system_prompt, "\n".join(lines)
+
+
+def build_incident_prompt(
+    incident: CorrelatedIncident,
+    system_info: dict[str, str],
+    language: str,
+    anonymize: bool = True,
+    hardware_summary: str = "",
+    related_updates: list | None = None,
+    related_drivers: list | None = None,
+) -> tuple[str, str]:
+    """Build strictly localized (system_prompt, user_prompt) for a correlated root-cause incident."""
+    lang = _norm_lang(language)
+    title_str = str(incident.title.get(lang) or incident.title.get("en") or incident.incident_id)
+    cause_str = str(incident.probable_cause.get(lang) or incident.probable_cause.get("en") or "")
+
+    timeline_lines: list[str] = []
+    for ref in incident.timeline[:12]:
+        ref_title = anonymize_text(ref.title) if anonymize else ref.title
+        src = ref.provider if ref.is_dump else f"{ref.provider} ({ref.event_id})"
+        timeline_lines.append(
+            f"- [{ref.timestamp.strftime('%Y-%m-%d %H:%M')}] ({ref.severity.upper()}) {src} x{ref.count}: {ref_title}"
+        )
+
+    upd_lines: list[str] = []
+    for u in (related_updates or [])[:5]:
+        u_title = str(getattr(u, "title", u))
+        if anonymize:
+            u_title = anonymize_text(u_title)
+        upd_lines.append(f"- {u_title}")
+
+    drv_lines: list[str] = []
+    for dr in (related_drivers or [])[:6]:
+        drv_lines.append(f"- {dr}")
+
+    hw_clean = anonymize_text(hardware_summary.strip()) if (anonymize and hardware_summary.strip()) else hardware_summary.strip()
+
+    if lang == "tr":
+        system_prompt = (
+            "Sen Kıdemli bir Windows Kök Neden ve Güvenilirlik Mühendisisin. "
+            "Birbiriyle ilişkilendirilmiş bu olay zincirini analiz et: "
+            "(1) tek bir ortak kök neden hipotezi kur, "
+            "(2) olayların zaman çizelgesiyle sürücü/donanım/güncelleme ilişkisini açıkla, "
+            "(3) öncelik sırasına göre güvenli ve uygulanabilir 3 çözüm adımı ver. "
+            + _language_rule(lang)
+        )
+        lines = [
+            f"İşletim Sistemi: {system_info.get('os', 'Windows')} ({system_info.get('version', '')}, {system_info.get('architecture', '')})",
+            f"Olay Kümesi: {title_str}",
+            f"Etkilenen Donanım / Bileşen: {incident.affected_hardware}",
+            f"Önem: {incident.severity} | Güven: {incident.confidence} | Durum: {incident.status}",
+            f"İlişkili Olay Sayısı: {incident.related_event_count} ({incident.distinct_sources} farklı kaynak)",
+            f"Sürücüler: {', '.join(incident.drivers) or 'Yok'}",
+            f"Olası Neden Özeti: {cause_str}",
+        ]
+        if hw_clean:
+            lines.append(f"Donanım & Disk Sağlığı:\n{hw_clean}")
+        if timeline_lines:
+            lines.append("Zaman Çizelgesi:\n" + "\n".join(timeline_lines))
+        if upd_lines:
+            lines.append("İlişkili Güncellemeler:\n" + "\n".join(upd_lines))
+        if drv_lines:
+            lines.append("İlgili Sürücü Sürümleri:\n" + "\n".join(drv_lines))
+        lines.append("")
+        lines.append(_language_reminder(lang))
+        return system_prompt, "\n".join(lines)
+
+    if lang == "es":
+        system_prompt = (
+            "Eres un Ingeniero Senior de Causa Raíz y Confiabilidad de Windows. "
+            "Analiza esta cadena correlacionada de incidentes: "
+            "(1) plantea una hipótesis única de causa raíz, "
+            "(2) conecta la línea de tiempo con controladores, hardware y actualizaciones, "
+            "(3) propone 3 pasos de solución seguros y priorizados. "
+            + _language_rule(lang)
+        )
+        lines = [
+            f"Sistema Operativo: {system_info.get('os', 'Windows')} ({system_info.get('version', '')}, {system_info.get('architecture', '')})",
+            f"Incidente: {title_str}",
+            f"Hardware / Componente afectado: {incident.affected_hardware}",
+            f"Gravedad: {incident.severity} | Confianza: {incident.confidence} | Estado: {incident.status}",
+            f"Eventos relacionados: {incident.related_event_count} ({incident.distinct_sources} fuentes)",
+            f"Controladores: {', '.join(incident.drivers) or 'Ninguno'}",
+            f"Resumen probable: {cause_str}",
+        ]
+        if hw_clean:
+            lines.append(f"Hardware y salud de discos:\n{hw_clean}")
+        if timeline_lines:
+            lines.append("Línea de tiempo:\n" + "\n".join(timeline_lines))
+        if upd_lines:
+            lines.append("Actualizaciones relacionadas:\n" + "\n".join(upd_lines))
+        if drv_lines:
+            lines.append("Versiones de controladores:\n" + "\n".join(drv_lines))
+        lines.append("")
+        lines.append(_language_reminder(lang))
+        return system_prompt, "\n".join(lines)
+
+    system_prompt = (
+        "You are a Senior Windows Root-Cause & Reliability Engineer. "
+        "Analyze this correlated incident cluster: "
+        "(1) identify the single most likely unifying root cause, "
+        "(2) connect the timeline with drivers, hardware, and updates, "
+        "(3) give 3 prioritized, safe, concrete remediation steps. "
+        + _language_rule(lang)
+    )
+    lines = [
+        f"OS: {system_info.get('os', 'Windows')} ({system_info.get('version', '')}, {system_info.get('architecture', '')})",
+        f"Incident: {title_str}",
+        f"Affected Hardware / Component: {incident.affected_hardware}",
+        f"Severity: {incident.severity} | Confidence: {incident.confidence} | Status: {incident.status}",
+        f"Related Events: {incident.related_event_count} ({incident.distinct_sources} distinct sources)",
+        f"Drivers: {', '.join(incident.drivers) or 'None'}",
+        f"Probable Cause Summary: {cause_str}",
+    ]
+    if hw_clean:
+        lines.append(f"Hardware & Disk Health:\n{hw_clean}")
+    if timeline_lines:
+        lines.append("Timeline:\n" + "\n".join(timeline_lines))
+    if upd_lines:
+        lines.append("Related Updates:\n" + "\n".join(upd_lines))
+    if drv_lines:
+        lines.append("Related Driver Versions:\n" + "\n".join(drv_lines))
+    lines.append("")
+    lines.append(_language_reminder(lang))
+    return system_prompt, "\n".join(lines)
+
+
+def build_system_advisor_prompt(
+    report: AnalysisReport,
+    system_info: dict[str, str],
+    language: str,
+    anonymize: bool = True,
+) -> tuple[str, str]:
+    """Build strictly localized system-wide executive summary & Top 3 action plan prompt."""
+    lang = _norm_lang(language)
+    cat_summary = ", ".join(f"{c.key}={c.score}/100 ({c.issue_count})" for c in report.category_scores)
+
+    inc_lines: list[str] = []
+    for inc in report.incidents[:5]:
+        t = str(inc.title.get(lang) or inc.title.get("en") or inc.incident_id)
+        inc_lines.append(f"- [{inc.severity.upper()}] {t} ({inc.affected_hardware}, {inc.related_event_count} events)")
+
+    dmp_lines: list[str] = []
+    for df in report.dump_findings[:5]:
+        d = df.dump
+        tag = "LKR" if df.is_live_kernel else ("EXT" if df.is_external else ("APP" if df.is_user_mode else "BSOD"))
+        dmp_lines.append(f"- [{tag}] {d.filename}: {d.bugcheck_code} {d.bugcheck_name} | driver={d.suspected_driver or 'unknown'}")
+
+    upd_lines: list[str] = []
+    for u in report.update_entries[:5]:
+        u_title = anonymize_text(u.title) if anonymize else u.title
+        dt = u.installed_on.strftime("%Y-%m-%d") if u.installed_on else "N/A"
+        upd_lines.append(f"- [{u.category}] {u_title} ({dt}, impact={getattr(u, 'impact_level', 'none')})")
+
+    drv_lines: list[str] = []
+    if report.driver_scan:
+        for g in report.driver_scan.gpus[:4]:
+            drv_lines.append(
+                f"- GPU: {g.name} v{g.friendly_version} ({g.age_days}d old, crashes={g.crash_count}, state={g.health_state})"
+            )
+        for dr in report.driver_scan.drivers:
+            if dr.error_code != 0 or dr.related_events > 0 or not dr.is_signed:
+                drv_lines.append(
+                    f"- PnP: {dr.device_name} v{dr.driver_version} (err={dr.error_code}, events={dr.related_events}, signed={dr.is_signed})"
+                )
+            if len(drv_lines) >= 8:
+                break
+
+    hw_summary = format_hardware_summary(report.hardware_scan, anonymize=anonymize)
+    wer_lines: list[str] = []
+    for c in (getattr(report, "app_crashes", None) or [])[:4]:
+        shell_tag = " [SHELL]" if c.is_system_shell else ""
+        code_txt = f" ({c.exception_code})" if c.exception_code else ""
+        wer_lines.append(f"- {c.app_name}{shell_tag}: module={c.faulting_module}{code_txt}, x{c.crash_count}")
+
+    if lang == "tr":
+        system_prompt = (
+            "Sen Kıdemli bir Windows Sistem Danışmanısın. "
+            "Tüm sistem tarama özetini değerlendirip: "
+            "(1) 2-3 cümlelik net bir genel durum özeti, "
+            "(2) etki sırasına göre en kritik 3 somut ve güvenli aksiyon adımı (1., 2., 3.) sun. "
+            "Gereksiz teknik dolgu yapma. "
+            + _language_rule(lang)
+        )
+        lines = [
+            f"OS: {system_info.get('os', 'Windows')} ({system_info.get('version', '')}, {system_info.get('architecture', '')})",
+            f"Tarama Penceresi: {report.days} gün",
+            f"Sağlık Skoru: {report.health_score}/100 ({report.health_status}) | Alt Skorlar: {cat_summary}",
+            f"BSOD: {report.bsod_dump_count} | LiveKernel: {report.live_kernel_dump_count} | Uygulama Çökmesi: {report.app_dump_count} | Kritik Olay: {report.critical_event_count}",
+        ]
+        if inc_lines:
+            lines.append("Öne Çıkan Olay Kümeleri:\n" + "\n".join(inc_lines))
+        if dmp_lines:
+            lines.append("Son Dökümler:\n" + "\n".join(dmp_lines))
+        if wer_lines:
+            lines.append("Uygulama Çökme Geçmişi (WER):\n" + "\n".join(wer_lines))
+        if hw_summary:
+            lines.append("Donanım & Disk Sağlığı:\n" + hw_summary)
+        if upd_lines:
+            lines.append("Son Güncellemeler:\n" + "\n".join(upd_lines))
+        if drv_lines:
+            lines.append("Dikkat Çeken Sürücüler:\n" + "\n".join(drv_lines))
+        lines.append("")
+        lines.append(_language_reminder(lang))
+        return system_prompt, "\n".join(lines)
+
+    if lang == "es":
+        system_prompt = (
+            "Eres un Asesor Senior de Sistemas Windows. "
+            "Evalúa el resumen completo del análisis y entrega: "
+            "(1) un diagnóstico ejecutivo de 2-3 frases, "
+            "(2) los 3 pasos de acción prioritarios, concretos y seguros (1., 2., 3.). "
+            "Sé directo y práctico. "
+            + _language_rule(lang)
+        )
+        lines = [
+            f"OS: {system_info.get('os', 'Windows')} ({system_info.get('version', '')}, {system_info.get('architecture', '')})",
+            f"Ventana: {report.days} días",
+            f"Salud: {report.health_score}/100 ({report.health_status}) | Categorías: {cat_summary}",
+            f"BSOD: {report.bsod_dump_count} | LiveKernel: {report.live_kernel_dump_count} | Apps: {report.app_dump_count} | Críticos: {report.critical_event_count}",
+        ]
+        if inc_lines:
+            lines.append("Incidentes principales:\n" + "\n".join(inc_lines))
+        if dmp_lines:
+            lines.append("Volcados recientes:\n" + "\n".join(dmp_lines))
+        if wer_lines:
+            lines.append("Historial de fallos de apps (WER):\n" + "\n".join(wer_lines))
+        if hw_summary:
+            lines.append("Hardware y discos:\n" + hw_summary)
+        if upd_lines:
+            lines.append("Actualizaciones recientes:\n" + "\n".join(upd_lines))
+        if drv_lines:
+            lines.append("Controladores destacados:\n" + "\n".join(drv_lines))
+        lines.append("")
+        lines.append(_language_reminder(lang))
+        return system_prompt, "\n".join(lines)
+
+    system_prompt = (
+        "You are a Senior Windows Systems Advisor. "
+        "Review this complete diagnostic snapshot and deliver: "
+        "(1) a concise 2-3 sentence executive summary of system health, "
+        "(2) the Top 3 prioritized, concrete, safe next actions (1., 2., 3.). "
+        "Stay concise and actionable. "
+        + _language_rule(lang)
+    )
+    lines = [
+        f"OS: {system_info.get('os', 'Windows')} ({system_info.get('version', '')}, {system_info.get('architecture', '')})",
+        f"Scan Window: {report.days} days",
+        f"Health Score: {report.health_score}/100 ({report.health_status}) | Breakdown: {cat_summary}",
+        f"BSOD: {report.bsod_dump_count} | LiveKernel: {report.live_kernel_dump_count} | App Dumps: {report.app_dump_count} | Critical Events: {report.critical_event_count}",
+    ]
+    if inc_lines:
+        lines.append("Top Correlated Incidents:\n" + "\n".join(inc_lines))
+    if dmp_lines:
+        lines.append("Recent Dumps:\n" + "\n".join(dmp_lines))
+    if wer_lines:
+        lines.append("Recent App Crashes (WER):\n" + "\n".join(wer_lines))
+    if hw_summary:
+        lines.append("Hardware & Disk Health:\n" + hw_summary)
+    if upd_lines:
+        lines.append("Recent Updates:\n" + "\n".join(upd_lines))
+    if drv_lines:
+        lines.append("Notable Drivers:\n" + "\n".join(drv_lines))
+    lines.append("")
+    lines.append(_language_reminder(lang))
     return system_prompt, "\n".join(lines)
 
 

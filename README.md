@@ -6,7 +6,7 @@
 *Local-first Windows 10 / 11 Event Log & BSOD Minidump analyzer (EN / TR / ES)*  
 *Analizador local de Registros de Eventos y Minidump BSOD para Windows 10 / 11*
 
-[![Version](https://img.shields.io/badge/Version-v1.2.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.2.0)
+[![Version](https://img.shields.io/badge/Version-v1.3.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.3.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -59,6 +59,30 @@
       <sub><b>TR:</b> Gerçek <code>/auth/key</code> doğrulaması ve canlı katalogdan seçilmiş ücretsiz teknik OpenRouter modelleri.<br><b>EN:</b> Real <code>/auth/key</code> verification and live-verified free technical OpenRouter model chips.<br><b>ES:</b> Verificación real <code>/auth/key</code> y modelos técnicos gratuitos verificados de OpenRouter.</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <strong>Genel Bakış, Olay Kümeleri ve YZ Danışmanı · Overview, Incidents &amp; AI Advisor</strong><br><br>
+      <img src="docs/screenshots/overview-ai-advisor.png" alt="WhyCrash Overview Incidents and System AI Advisor" width="100%"><br>
+      <sub><b>TR:</b> Sağlık puanı v2, 4 alt kategori, ilişkili olay kümeleri ve tüm taramadan 3 adımlı Genel Sistem AI Danışmanı.<br><b>EN:</b> Health Score v2, 4 sub-categories, correlated incident clusters, and 3-step System AI Advisor.<br><b>ES:</b> Puntuación v2, 4 subcategorías, incidentes correlacionados y Asesor IA del sistema con 3 pasos.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>Donanım, BIOS ve Disk/SMART Sağlığı · Hardware &amp; SMART Health</strong><br><br>
+      <img src="docs/screenshots/hardware-smart-health.png" alt="WhyCrash Hardware Profile and Disk SMART Health" width="100%"><br>
+      <sub><b>TR:</b> CPU/RAM/Anakart/BIOS yaşı uyarısı ve fiziksel disk SMART (sıcaklık, yıpranma, hata, çalışma saati) tablosu.<br><b>EN:</b> CPU/RAM/Board/BIOS age warning and physical disk SMART table (temp, wear, errors, power-on hours).<br><b>ES:</b> Perfil CPU/RAM/Placa/BIOS con aviso de antigüedad y tabla SMART de discos (temp., desgaste, errores, horas).</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <strong>Güvenli Teşhis ve Onarım Araç Kutusu · Safe Diagnostic &amp; Repair Toolbox</strong><br><br>
+      <img src="docs/screenshots/repair-toolbox.png" alt="WhyCrash Safe Diagnostic and Repair Toolbox" width="100%"><br>
+      <sub><b>TR:</b> Salt-okunur ve onaylı onarım araçları (<code>DISM</code>, <code>sfc</code>, <code>chkdsk</code>, <code>sleepstudy</code>, <code>batteryreport</code>, <code>mdsched</code>) ve canlı konsol.<br><b>EN:</b> Read-only and confirmed repair tools (<code>DISM</code>, <code>sfc</code>, <code>chkdsk</code>, <code>sleepstudy</code>, <code>batteryreport</code>, <code>mdsched</code>) with live console.<br><b>ES:</b> Herramientas de solo lectura y reparación confirmada con consola en vivo integrada.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>Tarama Karşılaştırması (Ne Değişti?) · Scan Comparison (What Changed?)</strong><br><br>
+      <img src="docs/screenshots/scan-comparison-diff.png" alt="WhyCrash Baseline Snapshot and Diff" width="100%"><br>
+      <sub><b>TR:</b> Referans (baseline) snapshot ile sağlık skoru, sürücü, güncelleme, döküm ve disk değişimlerinin karşılaştırılması.<br><b>EN:</b> Compare against a baseline snapshot for health score, driver, update, dump, and disk SMART changes.<br><b>ES:</b> Compara con una instantánea de referencia los cambios de salud, controladores, actualizaciones, volcados y discos.</sub>
+    </td>
+  </tr>
 </table>
 
 <p align="center">
@@ -75,6 +99,26 @@
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.3.0'da Neler Yeni?
+
+`v1.2.0` sonrası WhyCrash'i sadece olay okuyan bir araç olmaktan çıkarıp donanım sağlığını takip eden, sessiz çökmeleri yakalayan ve güvenli onarıma bağlayan eksiksiz bir masaüstü tanı aracına çevirmek istedim:
+
+- **`LiveKernelReports` (`[LKR]`) Desteği:** Windows mavi ekran vermeden GPU sürücüsü sıfırlandığında (`0x141`, `0x117`, `0x193`, `0x1A8`) veya USB3/WHEA sorunu oluştuğunda `C:\Windows\LiveKernelReports\` altına sessiz dökümler yazar. Bunları da tarayıp **Döküm Türü** filtresine (`Tümü / BSOD / Live Kernel / Uygulama Çökmesi`) ve ilgili olay kümelerine dahil ettim. Tam BSOD olmadıkları için sağlık puanında daha hafif ağırlık alırlar ve açılış BSOD uyarısına karışmazlar.
+- **Donanım, BIOS Yaşı ve Disk/SMART Sağlığı (Yeni 6. Sekme — Donanım & Araçlar):** Harici hiçbir kütüphane eklemeden PowerShell/WMI üzerinden CPU, RAM, anakart, BIOS sürümü/yaşı (3 yıl üstü uyarı) ve fiziksel disk SMART değerlerini (sıcaklık, yıpranma `%`, okuma/yazma hatası, çalışma saati) okuyorum. Sağlıksız veya uyarılı diskler kararlılık skoruna doğrudan yansıyor; rapor ve YZ istemlerinde disk seri numaraları anonim kalıyor.
+- **Güvenli Teşhis & Onarım Araç Kutusu + Akıllı Köprüler:** `DISM /CheckHealth`, `sfc /verifyonly`, `chkdsk C: /scan`, `powercfg /sleepstudy`, `powercfg /batteryreport`, `sfc /scannow`, `DISM /RestoreHealth`, `ipconfig /flushdns` ve `mdsched.exe` araçlarını canlı konsollu tek panelde topladım (`shell=True` kullanılmaz, yönetici kontrolü ve onarım öncesi açık onay penceresi var). Olay, BSOD veya olay kümesi detayından önerilen araca tıkladığında doğrudan ilgili satır vurgulanıp önüne gelir.
+- **Olay Kümesi YZ Analizi & Genel Sistem AI Danışmanı:** Olay kümesi penceresine tüm zaman çizelgesini, sürücüleri, güncellemeleri ve donanım profilini tek kök neden hipotezinde birleştiren YZ analizi ekledim. Genel Bakış'taki **Genel Sistem AI Danışmanı** ise tüm tarama özetinden öncelikli 3 güvenli aksiyon adımı çıkarıyor.
+- **Tarama Geçmişi ve "Ne Değişti?" (Baseline Snapshot & Diff):** Her taramanın kişisel veri içermeyen hafif özetini yerel olarak saklıyorum. Üst çubuktaki **Karşılaştır** penceresinde sağlık skoru, 4 alt kategori, yeni güncellemeler, değişen sürücüler, yeni/çözülen olay kümeleri, yeni dökümler ve disk yıpranma farklarını görebilirsin.
+- **Sistem Tepsisi Nöbetçisi (`--tray`) ve Bildirimler:** İstersen pencereyi kapatınca tepsiye küçültebilir, Windows ile tepside başlatabilir ve yeni **Kritik olay**, **BSOD** veya **`LiveKernelReports`** yakalandığında anlık masaüstü bildirimi alabilirsin.
+- **Harici `.evtx`, Özel Yoksayma (Mute), WER Özeti ve Destek Paketi (`.zip`):**
+  - Başka PC'den dışa aktarılmış `.evtx` günlüklerini butonla veya sürükle-bırak ile açabilirsin (`[EXT]` etiketli).
+  - Zararsız olduğunu bildiğin `Sağlayıcı + Olay ID` çiftlerini tek tıkla **Yoksay** listesine alıp sağlık skorundan hariç tutabilirsin.
+  - `Win32_ReliabilityRecords` üzerinden **Son Uygulama Çökmeleri (WER)** özetini ekledim (`CrashDumps` ve Olay `1000/1002` ile tekilleştirilir, yalnızca *Uygulama ve Servisler*'e düşük/tavanlı etki eder).
+  - Dışa Aktar menüsüne tek tıkla anonim **Destek Paketi (`.zip`)** eklendi (`report.html`, `report.md`, `report.pdf`, `summary.json`).
+- **Önemli Düzeltmeler ve Altyapı:**
+  - Windows Güncelleme başlıkları için çevrimdışı **`TR ↔ EN ↔ ES`** çevirici ekledim; dil değiştirince güncelleme adları da anında seçili dile geçiyor.
+  - Demo Modu'ndan çıkınca örnek bekleyen güvenlik güncellemesi bandının ekranda kalması sorununu düzelttim.
+  - Büyük `main_window.py` dosyasını modüler sekmelere ayırdım ve `tests/` altında 22 testlik otomatik `unittest` paketi oluşturdum.
 
 ### 🎉 v1.2.0'da Neler Yeni?
 
@@ -170,15 +214,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.2.0 paket içeriği (`releases/v1.2.0/`):** `WhyCrash.exe`, `WhyCrash-v1.2.0-win64.zip`, `WhyCrash-v1.2.0-win64.rar`, `SHA256SUMS.txt`
+- **v1.3.0 paket içeriği (`releases/v1.3.0/`):** `WhyCrash.exe`, `WhyCrash-v1.3.0-win64.zip`, `WhyCrash-v1.3.0-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.2.0 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.3.0 (`WhyCrash.exe`) SHA-256:**
 ```text
-df2ef1acd7c9cddbeee74077ad9e6a9f5bd3973b88e650ecbbbe023d01e02515
+02a5a8f16e7a97e3035aef53e91597ca49861894b2a9c2201e5eb284a4dba58a
 ```
 
 ```powershell
@@ -205,6 +249,26 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🎉 What's New in v1.3.0
+
+After `v1.2.0`, I wanted WhyCrash to go beyond reading logs — catching silent kernel resets, checking real hardware/disk health, and connecting diagnostics straight to safe built-in Windows repairs:
+
+- **`LiveKernelReports` (`[LKR]`) Support:** When Windows silently recovers from a GPU reset (`0x141`, `0x117`, `0x193`, `0x1A8`) or USB3/WHEA hiccup without a full Blue Screen, it writes live dumps under `C:\Windows\LiveKernelReports\`. I added depth 1–2 scanning, a new **Dump Type** filter (`All / BSOD / Live Kernel / App Crashes`), lighter Health Score v2 weighting, and incident correlation — while keeping them out of the startup BSOD popup.
+- **Hardware Profile, BIOS Age & Disk/SMART Health (New 6th Tab — Hardware & Tools):** Using native PowerShell/CIM with zero new dependencies, WhyCrash now reads CPU, RAM, motherboard, BIOS version/age (warning when >3 years old), and physical disk SMART metrics (temp, wear `%`, read/write errors, power-on hours). Warning/unhealthy disks affect System Stability, and disk serial numbers are stripped whenever anonymization is enabled.
+- **Safe Diagnostic & Repair Toolbox + Smart Deep-Links:** I bundled 9 curated built-in Windows tools (`DISM /CheckHealth`, `sfc /verifyonly`, `chkdsk C: /scan`, `powercfg /sleepstudy`, `powercfg /batteryreport`, `sfc /scannow`, `DISM /RestoreHealth`, `ipconfig /flushdns`, and `mdsched.exe`) with a live UTF-16-LE-safe console, admin checks, and explicit confirmation prompts for repairs (never `shell=True`). Clicking a recommended check inside an Event, BSOD, or Incident jumps straight to and highlights that tool.
+- **Incident Root-Cause AI & Holistic System AI Advisor:** The Incident modal can now synthesize its entire timeline, drivers, updates, and hardware profile into a single root-cause hypothesis. On Overview, the new **System AI Advisor** turns the full scan into an executive summary plus the top 3 prioritized safe next steps.
+- **Scan History & "What Changed?" (Baseline Snapshot & Diff):** Each scan saves a lightweight, privacy-safe summary locally (no host/user/serial numbers). Click **Compare** in the top bar to see score/category deltas, new updates, changed driver versions, new/resolved incidents, new dumps, and disk SMART wear changes.
+- **System Tray Sentinel (`--tray`) & Notifications:** Minimize to tray on close, optionally launch with Windows in tray mode, and receive desktop notifications whenever Live Sentinel detects new Critical events, BSODs, or `LiveKernelReports` dumps.
+- **External `.evtx`, Custom Mute Rules, WER Summary & Support Bundle (`.zip`):**
+  - Import exported `.evtx` files from another PC via picker or drag-and-drop (`[EXT]` tagged, skipped from local update correlation).
+  - Mute harmless `Provider + Event ID` pairs permanently and recalculate Health Score v2 instantly.
+  - Added a deduplicated **Recent App Crashes (WER)** summary from `Win32_ReliabilityRecords` (low-capped penalty strictly inside *Apps & Services* so occasional game crashes never tank your overall score).
+  - Export a single anonymized **Support Bundle (`.zip`)** containing `report.html`, `report.md`, `report.pdf`, and `summary.json`.
+- **Key Fixes & Architecture:**
+  - Added an offline trilingual (`TR ↔ EN ↔ ES`) Windows Update title translator so switching UI languages updates cumulative, .NET, Defender, and MSRT update titles immediately.
+  - Fixed the Demo Mode pending security update banner lingering after switching back to real scan mode.
+  - Split `main_window.py` into clean modular tab widgets (`overview_tab.py`, `events_tab.py`, `bsod_tab.py`, `hardware_tools_tab.py`) and added a 22-test `unittest` suite under `tests/`.
 
 ### 🎉 What's New in v1.2.0
 
@@ -289,9 +353,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.2.0):**
+- **SHA-256 (`WhyCrash.exe` v1.3.0):**
 ```text
-df2ef1acd7c9cddbeee74077ad9e6a9f5bd3973b88e650ecbbbe023d01e02515
+02a5a8f16e7a97e3035aef53e91597ca49861894b2a9c2201e5eb284a4dba58a
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -303,6 +367,26 @@ df2ef1acd7c9cddbeee74077ad9e6a9f5bd3973b88e650ecbbbe023d01e02515
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades en v1.3.0
+
+Tras `v1.2.0`, quise llevar WhyCrash más allá de leer registros: detectar reinicios silenciosos del kernel, vigilar la salud real del hardware/discos y conectar cada diagnóstico con herramientas seguras de reparación de Windows:
+
+- **Soporte para `LiveKernelReports` (`[LKR]`):** Cuando Windows se recupera en silencio de un bloqueo de GPU (`0x141`, `0x117`, `0x193`, `0x1A8`) o un fallo USB3/WHEA sin pantalla azul completa, guarda volcados en `C:\Windows\LiveKernelReports\`. Ahora los analizo con un nuevo filtro de **Tipo de volcado** (`Todos / BSOD / Live Kernel / Fallos de apps`), penalización más ligera en la puntuación de salud v2 y correlación automática con incidentes.
+- **Perfil de hardware, antigüedad de BIOS y salud SMART de discos (Nueva 6.ª pestaña — Hardware y Herramientas):** Sin dependencias nuevas, leo vía PowerShell/CIM la CPU, RAM, placa base, versión y antigüedad de BIOS (aviso si supera 3 años) y métricas SMART (temperatura, desgaste `%`, errores de lectura/escritura y horas encendido). Los discos con aviso/críticos penalizan la estabilidad del sistema y los números de serie se ocultan al anonimizar.
+- **Caja de diagnóstico y reparación segura + accesos directos inteligentes:** Integré 9 utilidades oficiales de Windows (`DISM /CheckHealth`, `sfc /verifyonly`, `chkdsk C: /scan`, `powercfg /sleepstudy`, `powercfg /batteryreport`, `sfc /scannow`, `DISM /RestoreHealth`, `ipconfig /flushdns` y `mdsched.exe`) con consola en vivo compatible con UTF-16-LE, comprobación de administrador y confirmación explícita para reparaciones (sin `shell=True`). Desde eventos, BSOD o incidentes puedes saltar directo a la herramienta recomendada.
+- **IA de causa raíz en incidentes y Asesor IA del sistema:** El modal de incidentes ahora analiza toda la línea de tiempo, controladores, actualizaciones y hardware para proponer una causa raíz unificada. En Resumen, el **Asesor IA del sistema** sintetiza todo el análisis en un diagnóstico breve y los 3 siguientes pasos seguros prioritarios.
+- **Historial y comparación de análisis (`¿Qué cambió?` / Baseline Diff):** Guardo instantáneas locales ligeras y sin datos personales. Pulsa **Comparar** en la barra superior para ver diferencias de salud, controladores cambiados, nuevas actualizaciones, incidentes nuevos/resueltos, volcados nuevos y desgaste SMART.
+- **Monitor en bandeja del sistema (`--tray`) y notificaciones:** Permite minimizar a la bandeja al cerrar, iniciar con Windows en modo bandeja y recibir avisos nativos ante nuevos eventos críticos, BSOD o volcados `LiveKernelReports`.
+- **`.evtx` externos, reglas de silencio, resumen WER y paquete de soporte (`.zip`):**
+  - Importa registros `.evtx` exportados de otro equipo mediante selector o arrastrar y soltar (`[EXT]`, excluidos de la correlación local de actualizaciones).
+  - Silencia permanentemente pares inofensivos `Proveedor + ID de evento` y recalcula la puntuación al instante.
+  - Añadí un resumen deduplicado de **Fallos recientes de apps (WER)** desde `Win32_ReliabilityRecords` (penalización ligera con tope solo en *Apps y servicios*).
+  - Exporta un único **Paquete de soporte (`.zip`)** anonimizado con `report.html`, `report.md`, `report.pdf` y `summary.json`.
+- **Correcciones clave y arquitectura:**
+  - Añadí un traductor sin conexión (`TR ↔ EN ↔ ES`) para títulos de actualizaciones de Windows; al cambiar el idioma de la interfaz, los títulos se traducen al instante.
+  - Corregí el aviso de actualización de seguridad del Modo Demo que permanecía visible al volver al modo real.
+  - Modularicé `main_window.py` en pestañas separadas (`overview_tab.py`, `events_tab.py`, `bsod_tab.py`, `hardware_tools_tab.py`) y añadí una suite de 22 pruebas `unittest` en `tests/`.
 
 ### 🎉 Novedades en v1.2.0
 
@@ -387,9 +471,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.2.0):**
+- **SHA-256 (`WhyCrash.exe` v1.3.0):**
 ```text
-df2ef1acd7c9cddbeee74077ad9e6a9f5bd3973b88e650ecbbbe023d01e02515
+02a5a8f16e7a97e3035aef53e91597ca49861894b2a9c2201e5eb284a4dba58a
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -401,31 +485,43 @@ df2ef1acd7c9cddbeee74077ad9e6a9f5bd3973b88e650ecbbbe023d01e02515
 WhyCrash/
 ├── main.py                     # Entry point, High-DPI, crash logger
 ├── core/
-│   ├── utils.py                # PyInstaller paths, UAC, anonymizer
+│   ├── utils.py                # PyInstaller paths, UAC, startup registry, anonymizer
 │   ├── i18n.py                 # Live EN / TR / ES translator
-│   ├── event_reader.py         # Hidden PowerShell Get-WinEvent / Get-HotFix + Live Watch
+│   ├── event_reader.py         # Get-WinEvent / .evtx / Get-HotFix + Live Watch & dump sentinel
 │   ├── event_translator.py     # Offline TR <-> EN <-> ES raw event translator
-│   ├── dump_scanner.py         # Pure-Python MDMP/PAGEDU64 parser + WinDbg & winget installer
+│   ├── dump_scanner.py         # MDMP/PAGEDU64 & LiveKernelReports parser + WinDbg installer
 │   ├── bsod_photo.py           # Native Windows.Media.Ocr BSOD photo parser
-│   ├── analyzer.py             # Two-pass KB matcher, Health Score v2, kernel vs app dumps
+│   ├── hardware_scanner.py     # CPU/RAM/Board/BIOS age & disk SMART health scanner
+│   ├── wer_scanner.py          # Win32_ReliabilityRecords app crash summary collector
+│   ├── ignore_rules.py         # QSettings custom muted (provider, event_id) rules
+│   ├── snapshot_manager.py     # Privacy-safe baseline snapshots & diff engine
+│   ├── repair_runner.py        # Safe diagnostic/repair toolbox + smart deep-link recommender
+│   ├── analyzer.py             # KB matcher, Health Score v2, LKR/SMART/WER weighting
 │   ├── incident_engine.py      # Root-cause clustering & trilingual incident timelines
-│   ├── update_analyzer.py      # WUA + HotFix merger, 72h impact & pending update checker
+│   ├── update_analyzer.py      # WUA + HotFix merger, 72h impact & TR/EN/ES title translator
 │   ├── driver_scanner.py       # GPU (NVIDIA/AMD/Intel) & PnP driver health scanner
-│   ├── local_ai.py             # Ollama, LM Studio, OpenRouter & Gemini streaming/vision client
-│   ├── reporter.py             # Anonymized HTML, Markdown & vector PDF exporter
-│   └── demo_data.py            # Synthetic demo dataset
+│   ├── local_ai.py             # Ollama, LM Studio, OpenRouter, Gemini & System Advisor AI
+│   ├── reporter.py             # Anonymized HTML, Markdown, PDF & .zip support bundle exporter
+│   └── demo_data.py            # Synthetic demo dataset (BSOD, LKR, SMART, WER, baseline)
 ├── ui/
-│   ├── main_window.py          # 5-view app shell (Overview, Events, BSOD, Updates, Drivers)
-│   ├── incident_dialog.py      # Correlated incident details & clickable timeline modal
+│   ├── main_window.py          # 6-view shell with System Tray Sentinel (--tray) & drag-and-drop
+│   ├── overview_tab.py         # KPIs, Health v2, Incidents, AI Advisor, Chart & WER summary
+│   ├── events_tab.py           # Events filter/inspector, Mute, .evtx import & smart repair links
+│   ├── bsod_tab.py             # BSOD, LiveKernelReports, App Dumps, WinDbg & smart repair links
 │   ├── updates_tab.py          # Windows Updates tab with category filters & 72h impact
 │   ├── drivers_tab.py          # Featured GPU cards & searchable PnP driver inventory
+│   ├── hardware_tools_tab.py   # Hardware/SMART profile & safe repair toolbox with live console
+│   ├── incident_dialog.py      # Correlated incident timeline, repair links & AI root-cause
+│   ├── diff_dialog.py          # Baseline Snapshot & Diff comparison modal
+│   ├── ignore_rules_dialog.py  # Custom muted rules manager modal
 │   ├── ai_dialog.py            # Local & BYOK Cloud AI settings dialog
 │   ├── bsod_photo_dialog.py    # BSOD Photo Analyzer modal
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
+├── tests/                      # 22-test unittest suite (locales, KB, dumps, WER, diff, i18n)
 ├── data/error_kb.json          # 65 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (348 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (477 keys x 3 languages)
 ├── docs/screenshots/           # Screenshots gallery
 ├── build_exe.py                # Icon generator & PyInstaller --onefile builder
 └── LICENSE                     # MIT License

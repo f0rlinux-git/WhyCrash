@@ -21,9 +21,11 @@ from .event_reader import (
     fetch_hotfixes,
     group_events,
 )
+from .hardware_scanner import HardwareScanResult, scan_hardware
 from .incident_engine import CorrelatedIncident, build_incidents
 from .update_analyzer import UpdateEntry, analyze_update_impacts, fetch_update_history
 from .utils import resource_path
+from .wer_scanner import AppCrashSummary, scan_wer_crashes
 
 _BUGCHECK_RE = re.compile(r"\b(0x[0-9a-fA-F]{3,8})\b")
 _MODULE_RE = re.compile(r"\b([A-Za-z0-9_\-]{2,48}\.(?:sys|dll|exe))\b", re.IGNORECASE)
@@ -51,6 +53,7 @@ class DiagnosticFinding:
     detected_drivers: list[str] = field(default_factory=list)
     bugcheck_code: str = ""
     correlations: list[UpdateCorrelation] = field(default_factory=list)
+    is_custom_muted: bool = False
 
     @property
     def severity_rank(self) -> int:
@@ -94,9 +97,15 @@ class DumpFinding:
         return False
 
     @property
+    def is_live_kernel(self) -> bool:
+        return self.dump.is_live_kernel
+
+    @property
     def finding_id(self) -> str:
         if self.dump.is_external:
             return f"dmp:ext:{self.dump.path}"
+        if self.dump.is_live_kernel:
+            return f"dmp:lkr:{self.dump.filename}"
         return f"dmp:{self.dump.filename}"
 
 
@@ -128,6 +137,8 @@ class AnalysisReport:
     incidents: list[CorrelatedIncident] = field(default_factory=list)
     update_entries: list[UpdateEntry] = field(default_factory=list)
     driver_scan: DriverScanResult | None = None
+    hardware_scan: HardwareScanResult | None = None
+    app_crashes: list[AppCrashSummary] = field(default_factory=list)
 
     @property
     def actionable_findings(self) -> list[DiagnosticFinding]:
@@ -139,7 +150,13 @@ class AnalysisReport:
 
     @property
     def bsod_dump_count(self) -> int:
-        return sum(1 for d in self.dump_findings if not d.is_external and not d.is_user_mode)
+        return sum(
+            1 for d in self.dump_findings if not d.is_external and not d.is_user_mode and not d.is_live_kernel
+        )
+
+    @property
+    def live_kernel_dump_count(self) -> int:
+        return sum(1 for d in self.dump_findings if not d.is_external and d.is_live_kernel)
 
     @property
     def app_dump_count(self) -> int:
@@ -413,7 +430,7 @@ def detect_new_bsod_dumps(
     seen = seen_keys or set()
     fresh: list[DumpFinding] = []
     for df in dump_findings:
-        if df.is_external or df.is_user_mode:
+        if df.is_external or df.is_user_mode or df.is_live_kernel:
             continue
         ts = df.dump.timestamp
         if ts <= prev_open_ts:
@@ -450,15 +467,20 @@ class Analyzer:
         is_demo: bool = False,
         update_entries: list[UpdateEntry] | None = None,
         driver_scan: DriverScanResult | None = None,
+        hardware_scan: HardwareScanResult | None = None,
+        custom_ignores: set[tuple[str, int]] | None = None,
+        app_crashes: list[AppCrashSummary] | None = None,
     ) -> AnalysisReport:
         grouped = group_events(events)
+        ignores = custom_ignores or set()
         findings: list[DiagnosticFinding] = []
         noise_keys: set[tuple[str, int, str]] = set()
         noise_event_count = 0
 
         for grp in grouped:
             kb_entry = self.kb.match_event(grp)
-            is_noise = bool(kb_entry and kb_entry.get("noise", False))
+            is_muted = (grp.provider.strip().lower(), int(grp.event_id)) in ignores
+            is_noise = bool(kb_entry and kb_entry.get("noise", False)) or is_muted
             if is_noise:
                 noise_keys.add(grp.key)
                 noise_event_count += grp.count
@@ -466,7 +488,12 @@ class Analyzer:
             severity = self._infer_severity(grp, kb_entry)
             drivers = extract_drivers(grp.sample_message)
             bug_code = extract_bugcheck_code(grp.sample_message)
-            correlations = correlate_hotfixes(grp.last_seen, hotfixes, window_hours=72) if not is_noise else []
+            is_ext_log = grp.log_name.startswith("[EXT]")
+            correlations = (
+                []
+                if (is_noise or is_ext_log)
+                else correlate_hotfixes(grp.last_seen, hotfixes, window_hours=72)
+            )
 
             findings.append(
                 DiagnosticFinding(
@@ -477,6 +504,7 @@ class Analyzer:
                     detected_drivers=drivers,
                     bugcheck_code=bug_code,
                     correlations=correlations,
+                    is_custom_muted=is_muted,
                 )
             )
 
@@ -495,8 +523,12 @@ class Analyzer:
             corrs = [] if dmp.is_external else correlate_hotfixes(dmp.timestamp, hotfixes, window_hours=72)
             dump_findings.append(DumpFinding(dump=dmp, kb_entry=kb_match, correlations=corrs))
 
+        resolved_wer = list(app_crashes) if app_crashes is not None else []
         health_score, health_status, category_scores, recent_dump_count = self._compute_health_scores(
-            findings, dump_findings
+            findings,
+            dump_findings,
+            hardware_scan=hardware_scan,
+            app_crashes=resolved_wer,
         )
 
         trends = compute_daily_trends(events, days=days, hide_noise=True, noise_keys=noise_keys)
@@ -541,6 +573,8 @@ class Analyzer:
             incidents=incidents,
             update_entries=resolved_updates,
             driver_scan=resolved_drivers,
+            hardware_scan=hardware_scan,
+            app_crashes=resolved_wer,
         )
 
     @staticmethod
@@ -548,6 +582,8 @@ class Analyzer:
         findings: list[DiagnosticFinding],
         dump_findings: list[DumpFinding],
         now: datetime | None = None,
+        hardware_scan: HardwareScanResult | None = None,
+        app_crashes: list[AppCrashSummary] | None = None,
     ) -> tuple[int, str, list[CategoryHealth], int]:
         ref_now = now or datetime.now()
         raw_pen: dict[str, float] = {
@@ -576,6 +612,21 @@ class Analyzer:
                     app_stem = re.sub(r"\.\d+\.dmp$", "", df.dump.filename, flags=re.IGNORECASE).lower()
                     app_key = app_stem or df.dump.filename.lower()
                     app_dump_counts[app_key] = app_dump_counts.get(app_key, 0) + 1
+                continue
+
+            if df.is_live_kernel:
+                # Silent LiveKernelReports dumps carry lighter stability/driver weight than full BSODs
+                if age_days <= 7.0:
+                    raw_pen["stability"] += 7.0
+                elif age_days <= 30.0:
+                    raw_pen["stability"] += 3.0
+                code_u = (df.dump.bugcheck_code or "").upper()
+                suspected_lkr = (df.dump.suspected_driver or "").lower()
+                if age_days <= 30.0 and (
+                    suspected_lkr.endswith(".sys") or code_u in {"0X00000141", "0X00000117", "0X00000193", "0X000001A8"}
+                ):
+                    raw_pen["drivers"] += 4.0
+                    issue_counts["drivers"] += 1
                 continue
 
             if age_days <= 7.0:
@@ -638,6 +689,42 @@ class Analyzer:
 
         issue_counts["stability"] += recent_dump_count
 
+        if app_crashes:
+            # Deduplicate WER records against CrashDumps & Application Error 1000/1002 events
+            seen_apps = set(app_dump_counts.keys())
+            for f in findings:
+                if f.is_noise:
+                    continue
+                if f.group.event_id in (1000, 1002) or "application error" in (f.group.provider or "").lower():
+                    for m in re.finditer(r"([A-Za-z0-9_\-\.]+\.exe)\b", f.group.sample_message or "", re.IGNORECASE):
+                        seen_apps.add(m.group(1).lower())
+            wer_pen = 0.0
+            wer_counted = 0
+            counted_wer_apps: set[str] = set()
+            for c in app_crashes:
+                app_low = c.app_name.lower()
+                if app_low in seen_apps or app_low in counted_wer_apps:
+                    continue
+                counted_wer_apps.add(app_low)
+                wer_counted += 1
+                if c.is_system_shell:
+                    wer_pen += 6.0
+                elif c.crash_count >= 5:
+                    wer_pen += 4.5
+                else:
+                    wer_pen += 1.5
+            if wer_pen > 0.0:
+                raw_pen["apps"] += min(12.0, wer_pen)
+                issue_counts["apps"] += wer_counted
+
+        if hardware_scan is not None:
+            if hardware_scan.unhealthy_disk_count > 0:
+                raw_pen["stability"] += 22.0
+                issue_counts["stability"] += 1
+            elif hardware_scan.warning_disk_count > 0:
+                raw_pen["stability"] += 10.0
+                issue_counts["stability"] += 1
+
         cat_scores: dict[str, int] = {}
         category_list: list[CategoryHealth] = []
         for key in ("stability", "drivers", "network", "apps"):
@@ -670,9 +757,15 @@ class FullScanWorker(QThread):
     scan_finished = pyqtSignal(object)
     scan_failed = pyqtSignal(str)
 
-    def __init__(self, days: int = 7, parent=None) -> None:
+    def __init__(
+        self,
+        days: int = 7,
+        custom_ignores: set[tuple[str, int]] | None = None,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.days = days
+        self.custom_ignores = set(custom_ignores) if custom_ignores else set()
 
     def run(self) -> None:
         try:
@@ -698,6 +791,18 @@ class FullScanWorker(QThread):
             except Exception:
                 driver_scan = None
 
+            self.progress.emit("status.scan_hardware")
+            try:
+                hardware_scan = scan_hardware()
+            except Exception:
+                hardware_scan = None
+
+            self.progress.emit("status.scan_wer")
+            try:
+                app_crashes = scan_wer_crashes(days=max(14, self.days))
+            except Exception:
+                app_crashes = []
+
             self.progress.emit("status.scan_analyze")
             analyzer = Analyzer()
             report = analyzer.analyze(
@@ -708,6 +813,9 @@ class FullScanWorker(QThread):
                 is_demo=False,
                 update_entries=update_entries,
                 driver_scan=driver_scan,
+                hardware_scan=hardware_scan,
+                custom_ignores=self.custom_ignores,
+                app_crashes=app_crashes,
             )
             self.scan_finished.emit(report)
         except Exception as exc:
