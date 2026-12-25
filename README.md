@@ -22,6 +22,10 @@
 <a id="screenshots"></a>
 <h2 align="center">Ekran Görüntüleri · Screenshots · Capturas</h2>
 
+<p align="center">
+  <img src="docs/social-preview.png" alt="WhyCrash v1.3.0 — Windows BSOD, Event Log, LiveKernel &amp; Disk SMART Analyzer" width="100%">
+</p>
+
 <table>
   <tr>
     <td align="center" width="50%" valign="top">
