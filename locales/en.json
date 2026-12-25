@@ -412,7 +412,6 @@
   "tools.done_err": "Finished with exit code {code}",
   "tools.cancelled": "Cancelled by user",
   "tools.demo_notice": "Demo Mode active: commands are simulated safely without modifying Windows.",
-  "tools.drive_recommended": "Windows — Recommended",
   "report.hardware_section": "Hardware & BIOS Profile",
   "report.disks_section": "Disk & SMART Health",
   "report.ai_advisor": "System AI Advisor (Executive Plan)",

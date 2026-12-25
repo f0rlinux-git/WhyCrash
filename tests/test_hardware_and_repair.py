@@ -21,10 +21,7 @@ from core.repair_runner import (
     RepairCommandWorker,
     _ConsoleStreamDecoder,
     _decode_console_bytes,
-    build_chkdsk_fallback_args,
     build_command_args,
-    list_local_drives,
-    sanitize_drive_letter,
 )
 from core.utils import get_system_info
 
@@ -157,57 +154,7 @@ class TestHardwareAndRepair(unittest.TestCase):
         self.assertTrue(any("Repair-Volume (C: -Scan): NoErrorsFound" in ln for ln in lines))
         self.assertEqual(results, [(True, 0, "")])
 
-    def test_drive_letter_helpers_and_custom_drive_fallback(self) -> None:
-        self.assertEqual(sanitize_drive_letter("d:"), "D")
-        self.assertEqual(sanitize_drive_letter(" e:\\ "), "E")
-        args, _ = build_command_args("chkdsk_scan", drive_letter="d:")
-        self.assertEqual(args, ["chkdsk", "D:", "/scan"])
-        fb = build_chkdsk_fallback_args("D")
-        self.assertTrue(any("Repair-Volume -DriveLetter D -Scan" in part for part in fb))
-
-        drives = list_local_drives()
-        self.assertGreaterEqual(len(drives), 1)
-        for ltr, _label, _is_sys in drives:
-            self.assertEqual(len(ltr), 1)
-            self.assertTrue(ltr.isalpha() and ltr.isupper())
-
-        calls: list[list[str]] = []
-
-        class _FakeProc:
-            def __init__(self, payload: bytes, rc: int = 0) -> None:
-                self.stdout = io.BytesIO(payload)
-                self._rc = rc
-
-            def poll(self):
-                return self._rc
-
-            def wait(self, timeout=None):
-                return self._rc
-
-            def terminate(self) -> None:
-                pass
-
-        def fake_popen(args, **kwargs):
-            calls.append(list(args))
-            if len(calls) == 1:
-                raise PermissionError(13, "Erişim engellendi")
-            return _FakeProc(b"Repair-Volume (D: -Scan): NoErrorsFound\r\n", rc=0)
-
-        worker = RepairCommandWorker("chkdsk_scan", demo_mode=False, lang="tr", drive_letter="D")
-        lines: list[str] = []
-        results: list[tuple[bool, int, str]] = []
-        worker.output_line.connect(lines.append)
-        worker.finished_command.connect(lambda ok, rc, det: results.append((ok, rc, det)))
-
-        with patch("core.repair_runner.subprocess.Popen", side_effect=fake_popen):
-            worker.run()
-
-        self.assertEqual(calls[0], ["chkdsk", "D:", "/scan"])
-        self.assertTrue(any("Repair-Volume -DriveLetter D -Scan" in ln for ln in lines))
-        self.assertTrue(any("Repair-Volume (D: -Scan): NoErrorsFound" in ln for ln in lines))
-        self.assertEqual(results, [(True, 0, "")])
-
-    def test_hardware_tools_tab_sfc_and_drive_selector_ui(self) -> None:
+    def test_hardware_tools_tab_runs_sfc_and_chkdsk_ui(self) -> None:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PyQt6.QtWidgets import QApplication, QMessageBox
 
@@ -227,19 +174,13 @@ class TestHardwareAndRepair(unittest.TestCase):
         app.processEvents()
         self.assertIn("[DEMO] > sfc /scannow", tab.console_edit.toPlainText())
 
-        # Verify drive selector switches chkdsk command label & executed command
-        d_idx = tab.drive_combo.findData("D")
-        self.assertGreaterEqual(d_idx, 0)
-        tab.drive_combo.setCurrentIndex(d_idx)
-        app.processEvents()
-        self.assertEqual(tab._action_widgets["chkdsk_scan"]["cmd"].text(), "chkdsk D: /scan")
-
+        # Verify chkdsk C: /scan launches cleanly
         tab._on_run_clicked("chkdsk_scan")
         self.assertIsNotNone(tab._worker)
         assert tab._worker is not None
         self.assertTrue(tab._worker.wait(3000))
         app.processEvents()
-        self.assertIn("[DEMO] > chkdsk D: /scan", tab.console_edit.toPlainText())
+        self.assertIn("[DEMO] > chkdsk C: /scan", tab.console_edit.toPlainText())
 
 
 if __name__ == "__main__":

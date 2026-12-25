@@ -412,7 +412,6 @@
   "tools.done_err": "Çıkış kodu {code} ile bitti",
   "tools.cancelled": "Kullanıcı tarafından durduruldu",
   "tools.demo_notice": "Demo Modu açık: komutlar Windows'u değiştirmeden güvenli şekilde simüle edilir.",
-  "tools.drive_recommended": "Windows — Önerilen",
   "report.hardware_section": "Donanım & BIOS Profili",
   "report.disks_section": "Disk & SMART Sağlığı",
   "report.ai_advisor": "Genel Sistem AI Danışmanı (Aksiyon Planı)",

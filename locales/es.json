@@ -412,7 +412,6 @@
   "tools.done_err": "Finalizado con código {code}",
   "tools.cancelled": "Cancelado por el usuario",
   "tools.demo_notice": "Modo Demo activo: los comandos se simulan de forma segura sin modificar Windows.",
-  "tools.drive_recommended": "Windows — Recomendado",
   "report.hardware_section": "Perfil de hardware y BIOS",
   "report.disks_section": "Salud de discos y SMART",
   "report.ai_advisor": "Asesor IA del sistema (Plan ejecutivo)",
