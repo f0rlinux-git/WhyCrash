@@ -27,7 +27,7 @@ class TestV14Integration(unittest.TestCase):
         return win
 
     def test_app_version_and_demo_hardware_fields(self) -> None:
-        self.assertEqual(APP_VERSION, "1.5.1")
+        self.assertEqual(APP_VERSION, "1.5.2")
         win = self._make_window(demo=True)
         try:
             self.assertIsNotNone(win._report)
@@ -46,11 +46,15 @@ class TestV14Integration(unittest.TestCase):
             self.assertTrue(hw.hags_enabled)
             self.assertEqual(hw.pagefile_mode, "system_managed")
             self.assertEqual(hw.crash_dump_mode, "minidump")
-            dt = win.hardware_tools_tab.disk_table
+            tab = win.hardware_tools_tab
+            dt = tab.disk_table
             self.assertEqual(dt.columnCount(), 9)
             self.assertEqual(dt.item(0, 6).text(), "24.8 TB")
             self.assertIn("38.4 TB", dt.item(0, 6).toolTip())
             self.assertEqual(dt.item(1, 6).text(), "—")
+            self.assertFalse(tab.disk_detail_bar.isHidden())
+            self.assertEqual(tab.disk_pill_read.text(), "Read: 38.4 TB")
+            self.assertEqual(tab.disk_pill_spare.text(), "Spare: 100%")
         finally:
             win.close()
 

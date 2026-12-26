@@ -6,7 +6,7 @@
 *Local-first Windows 10 / 11 Event Log & BSOD Minidump analyzer (EN / TR / ES)*  
 *Analizador local de Registros de Eventos y Minidump BSOD para Windows 10 / 11*
 
-[![Version](https://img.shields.io/badge/Version-v1.5.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.5.1)
+[![Version](https://img.shields.io/badge/Version-v1.5.2-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.5.2)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -103,6 +103,12 @@
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.5.2'da Neler Yeni?
+
+- **Seçili Disk SMART Detay Şeridi (Her Zaman Görünür):** **Disk & SMART Sağlığı** tablosunun hemen altında fareyle üzerine gelmeden doğrudan okunabilen rozet şeridi eklendi — NVMe disklerde **Okunan · Yazılan · Yedek Alan (%) · Açılış · Güvensiz Kapanma · Çalışma Süresi (`~yıl`)**, HDD'lerde ise çalışma süresi ve kısa donanım açıklaması tek satırda gösteriliyor.
+- **Hafif Disk `Yenile` Butonu:** Sadece disk SMART verilerini arka planda tazeleyen `Yenile` butonu eklendi; tüm Olay Günlüğü/BSOD taramasını tekrarlamadan güncel sıcaklık ve TBW değerlerine anında bakılabilir.
+- **Koyu/Açık Tema & TR/EN/ES Cilası:** Detay şeridi hem koyu hem açık temada yüksek kontrastla ve üç dilde tam çeviriyle doğrulandı.
 
 ### 🎉 v1.5.1'da Neler Yeni?
 
@@ -245,9 +251,9 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.5.1 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.5.2 (`WhyCrash.exe`) SHA-256:**
 ```text
-a1c948d7887f462cc558b529b00d991bed953c95cee23cfd08112851d0ed42cd
+9d145848d268a5031818ef55b6bd7aa556f8f1ccd1ab2d9b73eba3c911e61015
 ```
 
 ```powershell
@@ -274,6 +280,12 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🎉 What's New in v1.5.2
+
+- **Selected-Disk SMART Detail Bar (Always Visible):** Added a clean pill bar directly beneath **Disk & SMART Health** so users no longer have to hover — NVMe drives show **Read · Written · Spare (%) · Power Cycles · Unsafe Shutdowns · Readable Uptime**, while spinning HDDs show uptime and a clear one-line note.
+- **Lightweight Disk `Refresh` Button:** Refreshes only physical disk SMART telemetry in the background without re-running Event Log/BSOD/driver scans.
+- **Dark/Light & TR/EN/ES Polish:** Verified single-line layout, contrast, and full localization across Dark and Light themes in all three languages.
 
 ### 🎉 What's New in v1.5.1
 
@@ -399,9 +411,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.5.1):**
+- **SHA-256 (`WhyCrash.exe` v1.5.2):**
 ```text
-a1c948d7887f462cc558b529b00d991bed953c95cee23cfd08112851d0ed42cd
+9d145848d268a5031818ef55b6bd7aa556f8f1ccd1ab2d9b73eba3c911e61015
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -413,6 +425,12 @@ a1c948d7887f462cc558b529b00d991bed953c95cee23cfd08112851d0ed42cd
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades en v1.5.2
+
+- **Barra de Detalle SMART del Disco Seleccionado:** Nueva barra de insignias justo debajo de **Salud de Disco y SMART** para ver sin pasar el cursor **Leído · Escrito · Reserva (%) · Encendidos · Apagados inseguros · Tiempo activo** en NVMe, y el tiempo activo junto a una nota clara en HDD mecánicos.
+- **Botón ligero `Actualizar` para discos:** Refresca únicamente la telemetría SMART de los discos en segundo plano sin repetir todo el análisis de eventos/BSOD.
+- **Pulido Oscuro/Claro y TR/EN/ES:** Diseño en una sola línea, contraste y traducciones verificados en ambos temas y los tres idiomas.
 
 ### 🎉 Novedades en v1.5.1
 
@@ -538,9 +556,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.5.1):**
+- **SHA-256 (`WhyCrash.exe` v1.5.2):**
 ```text
-a1c948d7887f462cc558b529b00d991bed953c95cee23cfd08112851d0ed42cd
+9d145848d268a5031818ef55b6bd7aa556f8f1ccd1ab2d9b73eba3c911e61015
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -591,9 +609,9 @@ WhyCrash/
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 71-test unittest suite (11 files: core, UI, MFT, telemetry, i18n)
+├── tests/                      # 73-test unittest suite (11 files: core, UI, MFT, telemetry, i18n)
 ├── data/error_kb.json          # 65 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (606 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (619 keys x 3 languages)
 ├── docs/screenshots/           # Screenshots gallery
 ├── requirements.txt            # Python dependencies
 ├── build_exe.py                # Icon generator & PyInstaller --onefile builder

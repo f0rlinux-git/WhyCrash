@@ -56,6 +56,8 @@ class DiskHealthInfo:
     data_read_bytes: int | None = None
     power_cycles: int | None = None
     unsafe_shutdowns: int | None = None
+    available_spare_pct: int | None = None
+    available_spare_threshold_pct: int | None = None
 
 
 def format_disk_tbw(size_bytes: int | None) -> str:
@@ -449,6 +451,42 @@ def _build_hardware_ps_script() -> str:
     )
 
 
+_DISK_ONLY_PS_SCRIPT = (
+    "$ErrorActionPreference = 'SilentlyContinue'; "
+    "$diskOut = @(); "
+    "try { "
+    "  $disks = @(Get-PhysicalDisk -ErrorAction SilentlyContinue); "
+    "  foreach ($d in $disks) { "
+    "    $temp = $null; $wear = $null; $rErr = $null; $wErr = $null; $poh = $null; "
+    "    try { "
+    "      $rc = $d | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue; "
+    "      if ($rc) { "
+    "        $temp = $rc.Temperature; $wear = $rc.Wear; "
+    "        $rErr = $rc.ReadErrorsUncorrected; $wErr = $rc.WriteErrorsUncorrected; "
+    "        $poh = $rc.PowerOnHours; "
+    "      } "
+    "    } catch {}; "
+    "    $diskOut += @{ "
+    "      DeviceId = [string]$d.DeviceId; "
+    "      FriendlyName = [string]$d.FriendlyName; "
+    "      MediaType = [string]$d.MediaType; "
+    "      BusType = [string]$d.BusType; "
+    "      Size = [int64]$d.Size; "
+    "      HealthStatus = [string]$d.HealthStatus; "
+    "      OperationalStatus = [string]($d.OperationalStatus -join ', '); "
+    "      Temperature = $temp; "
+    "      Wear = $wear; "
+    "      ReadErrors = $rErr; "
+    "      WriteErrors = $wErr; "
+    "      PowerOnHours = $poh; "
+    "      SerialNumber = [string]$d.SerialNumber; "
+    "    }; "
+    "  } "
+    "} catch {}; "
+    "@{ Disks = @($diskOut) } | ConvertTo-Json -Depth 4 -Compress"
+)
+
+
 def parse_nvme_health_log(log: bytes) -> dict[str, int | None]:
     """Parse a 512-byte NVMe SMART / Health Information Log (Log Page 0x02).
 
@@ -706,81 +744,104 @@ def scan_hardware(timeout: int = 25) -> HardwareScanResult:
     sys_info.has_battery = bool(payload.get("Battery", False))
 
     disks_raw = payload.get("Disks")
+    res.disks = _parse_disks_from_raw(disks_raw)
+    return res
+
+
+def _parse_disks_from_raw(disks_raw: Any) -> list[DiskHealthInfo]:
+    """Convert raw PowerShell disk dicts into enriched DiskHealthInfo objects."""
     if isinstance(disks_raw, dict):
         disks_raw = [disks_raw]
-    if isinstance(disks_raw, list):
-        for item in disks_raw:
-            if not isinstance(item, dict):
-                continue
-            temp = _to_int(item.get("Temperature"))
-            wear = _to_int(item.get("Wear"))
-            r_err = _to_int(item.get("ReadErrors"))
-            w_err = _to_int(item.get("WriteErrors"))
-            poh = _to_int(item.get("PowerOnHours"))
-            dev_id = str(item.get("DeviceId") or "")
-            media_raw = str(item.get("MediaType") or "")
-            bus_raw = str(item.get("BusType") or "")
-            raw_health = str(item.get("HealthStatus") or "")
-            norm_media = _normalize_media_type(media_raw, bus_raw)
-            temp_val = temp if temp is not None and temp > 0 else None
-            wear_val = wear if wear is not None and wear >= 0 else None
-            poh_val = poh
-            r_err_val = r_err
-            w_err_val = w_err
-            written_val: int | None = None
-            read_val: int | None = None
-            cycles_val: int | None = None
-            unsafe_val: int | None = None
-            health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
+    if not isinstance(disks_raw, list):
+        return []
 
-            if norm_media == "NVMe" or "NVME" in bus_raw.upper():
-                nvme = read_nvme_health_log(dev_id)
-                if nvme is not None:
-                    if temp_val is None and nvme["temperature_c"] is not None:
-                        temp_val = nvme["temperature_c"]
-                    if nvme["wear_pct"] is not None and (wear_val is None or (wear_val == 0 and nvme["wear_pct"] > 0)):
-                        wear_val = nvme["wear_pct"]
-                    if poh_val is None and nvme["power_on_hours"] is not None:
-                        poh_val = nvme["power_on_hours"]
-                    if r_err_val is None and w_err_val is None and nvme["media_errors"] == 0:
-                        r_err_val = 0
-                        w_err_val = 0
-                    written_val = nvme.get("data_written_bytes")
-                    read_val = nvme.get("data_read_bytes")
-                    cycles_val = nvme.get("power_cycles")
-                    unsafe_val = nvme.get("unsafe_shutdowns")
-                    health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
-                    if health == "healthy":
-                        spare = nvme["available_spare"]
-                        thresh = nvme["available_spare_threshold"]
-                        if (nvme["critical_warning"] or 0) != 0 or (
-                            spare is not None and thresh is not None and 0 < spare < thresh
-                        ):
-                            health = "warning"
+    disks: list[DiskHealthInfo] = []
+    for item in disks_raw:
+        if not isinstance(item, dict):
+            continue
+        temp = _to_int(item.get("Temperature"))
+        wear = _to_int(item.get("Wear"))
+        r_err = _to_int(item.get("ReadErrors"))
+        w_err = _to_int(item.get("WriteErrors"))
+        poh = _to_int(item.get("PowerOnHours"))
+        dev_id = str(item.get("DeviceId") or "")
+        media_raw = str(item.get("MediaType") or "")
+        bus_raw = str(item.get("BusType") or "")
+        raw_health = str(item.get("HealthStatus") or "")
+        norm_media = _normalize_media_type(media_raw, bus_raw)
+        temp_val = temp if temp is not None and temp > 0 else None
+        wear_val = wear if wear is not None and wear >= 0 else None
+        poh_val = poh
+        r_err_val = r_err
+        w_err_val = w_err
+        written_val: int | None = None
+        read_val: int | None = None
+        cycles_val: int | None = None
+        unsafe_val: int | None = None
+        spare_val: int | None = None
+        spare_thresh_val: int | None = None
+        health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
 
-            res.disks.append(
-                DiskHealthInfo(
-                    device_id=dev_id,
-                    friendly_name=str(item.get("FriendlyName") or "Unknown Disk").strip(),
-                    media_type=norm_media,
-                    bus_type=bus_raw.strip(),
-                    size_bytes=_to_int(item.get("Size")) or 0,
-                    health_status=health,
-                    operational_status=str(item.get("OperationalStatus") or "").strip(),
-                    temperature_c=temp_val,
-                    wear_pct=wear_val,
-                    read_errors=r_err_val,
-                    write_errors=w_err_val,
-                    power_on_hours=poh_val,
-                    serial_number=str(item.get("SerialNumber") or "").strip(),
-                    data_written_bytes=written_val,
-                    data_read_bytes=read_val,
-                    power_cycles=cycles_val,
-                    unsafe_shutdowns=unsafe_val,
-                )
+        if norm_media == "NVMe" or "NVME" in bus_raw.upper():
+            nvme = read_nvme_health_log(dev_id)
+            if nvme is not None:
+                if temp_val is None and nvme["temperature_c"] is not None:
+                    temp_val = nvme["temperature_c"]
+                if nvme["wear_pct"] is not None and (wear_val is None or (wear_val == 0 and nvme["wear_pct"] > 0)):
+                    wear_val = nvme["wear_pct"]
+                if poh_val is None and nvme["power_on_hours"] is not None:
+                    poh_val = nvme["power_on_hours"]
+                if r_err_val is None and w_err_val is None and nvme["media_errors"] == 0:
+                    r_err_val = 0
+                    w_err_val = 0
+                written_val = nvme.get("data_written_bytes")
+                read_val = nvme.get("data_read_bytes")
+                cycles_val = nvme.get("power_cycles")
+                unsafe_val = nvme.get("unsafe_shutdowns")
+                spare_val = nvme.get("available_spare")
+                spare_thresh_val = nvme.get("available_spare_threshold")
+                health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
+                if health == "healthy":
+                    if (nvme["critical_warning"] or 0) != 0 or (
+                        spare_val is not None and spare_thresh_val is not None and 0 < spare_val < spare_thresh_val
+                    ):
+                        health = "warning"
+
+        disks.append(
+            DiskHealthInfo(
+                device_id=dev_id,
+                friendly_name=str(item.get("FriendlyName") or "Unknown Disk").strip(),
+                media_type=norm_media,
+                bus_type=bus_raw.strip(),
+                size_bytes=_to_int(item.get("Size")) or 0,
+                health_status=health,
+                operational_status=str(item.get("OperationalStatus") or "").strip(),
+                temperature_c=temp_val,
+                wear_pct=wear_val,
+                read_errors=r_err_val,
+                write_errors=w_err_val,
+                power_on_hours=poh_val,
+                serial_number=str(item.get("SerialNumber") or "").strip(),
+                data_written_bytes=written_val,
+                data_read_bytes=read_val,
+                power_cycles=cycles_val,
+                unsafe_shutdowns=unsafe_val,
+                available_spare_pct=spare_val,
+                available_spare_threshold_pct=spare_thresh_val,
             )
+        )
+    return disks
 
-    return res
+
+def scan_disks_only() -> list[DiskHealthInfo]:
+    """Lightweight disk-only SMART refresh (skips CPU/RAM/BIOS/TPM/Chassis queries)."""
+    if sys.platform != "win32":
+        return []
+    raw_list = run_powershell_json(_DISK_ONLY_PS_SCRIPT, timeout=15)
+    if not raw_list:
+        return []
+    payload = raw_list[0] if isinstance(raw_list[0], dict) else {}
+    return _parse_disks_from_raw(payload.get("Disks"))
 
 
 def format_hardware_summary(hw: HardwareScanResult | None, anonymize: bool = True) -> str:

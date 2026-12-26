@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from core.demo_data import generate_demo_hardware
 from core.hardware_scanner import (
+    DiskHealthInfo,
     HardwareScanResult,
     SystemHardwareInfo,
     _classify_xmp_expo,
@@ -20,6 +21,7 @@ from core.hardware_scanner import (
     format_disk_tbw,
     format_hardware_summary,
     parse_nvme_health_log,
+    scan_disks_only,
     scan_hardware,
 )
 from core.live_telemetry import LiveTelemetryReader, _NvmlMemory, _NvmlUtilization
@@ -363,6 +365,103 @@ class TestHardwareToolsTabUI(unittest.TestCase):
         tab.shutdown()
         self.assertFalse(tab._telemetry_timer.isActive())
 
+    def test_disk_detail_bar_trilingual_themes_and_hdd_selection(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PyQt6.QtWidgets import QApplication
+
+        from core.i18n import Translator
+        from ui.hardware_tools_tab import HardwareToolsTabWidget
+
+        app = QApplication.instance() or QApplication([])
+        tr = Translator("tr")
+        tab = HardwareToolsTabWidget(tr, theme="dark")
+        hw = HardwareScanResult(
+            system=SystemHardwareInfo(),
+            disks=[
+                DiskHealthInfo(
+                    device_id="1",
+                    friendly_name="ADATA SX8100NP",
+                    media_type="NVMe",
+                    bus_type="NVMe",
+                    size_bytes=512 * 1024**3,
+                    health_status="healthy",
+                    temperature_c=45,
+                    wear_pct=9,
+                    power_on_hours=35718,
+                    data_read_bytes=109_600_000_000_000,
+                    data_written_bytes=82_700_000_000_000,
+                    power_cycles=2865,
+                    unsafe_shutdowns=288,
+                    available_spare_pct=99,
+                    available_spare_threshold_pct=32,
+                ),
+                DiskHealthInfo(
+                    device_id="0",
+                    friendly_name="WDC WD10EZEX-00MFCA0",
+                    media_type="HDD",
+                    bus_type="SATA",
+                    size_bytes=1000 * 1024**3,
+                    health_status="healthy",
+                    temperature_c=42,
+                    wear_pct=0,
+                    read_errors=0,
+                    write_errors=0,
+                    power_on_hours=50553,
+                ),
+            ],
+        )
+        tab.set_data(hw, is_demo=False)
+        app.processEvents()
+
+        # NVMe row auto-selected
+        self.assertEqual(tab.disk_table.currentRow(), 0)
+        self.assertFalse(tab.disk_detail_bar.isHidden())
+        self.assertEqual(tab.disk_pill_read.text(), "Okunan: 109.6 TB")
+        self.assertEqual(tab.disk_pill_written.text(), "Yazılan: 82.7 TB")
+        self.assertEqual(tab.disk_pill_spare.text(), "Yedek Alan: 99%")
+        self.assertEqual(tab.disk_pill_cycles.text(), "Açılış: 2,865")
+        self.assertEqual(tab.disk_pill_unsafe.text(), "Güvensiz Kapanma: 288")
+        self.assertEqual(tab.disk_pill_uptime.text(), "~4.1 yıl")
+        self.assertTrue(tab.disk_detail_note.isHidden())
+
+        # Switch language to EN and ES and toggle Light / Dark themes
+        tr.set_language("en")
+        tab.apply_theme("light")
+        tab.retranslate_ui()
+        self.assertEqual(tab.disk_refresh_btn.text(), "Refresh")
+        self.assertEqual(tab.disk_pill_read.text(), "Read: 109.6 TB")
+        self.assertEqual(tab.disk_pill_spare.text(), "Spare: 99%")
+        self.assertEqual(tab.disk_pill_unsafe.text(), "Unsafe Shutdowns: 288")
+        self.assertEqual(tab.disk_pill_uptime.text(), "~4.1 yr")
+
+        tr.set_language("es")
+        tab.apply_theme("dark")
+        tab.retranslate_ui()
+        self.assertEqual(tab.disk_refresh_btn.text(), "Actualizar")
+        self.assertEqual(tab.disk_pill_read.text(), "Leído: 109.6 TB")
+        self.assertEqual(tab.disk_pill_written.text(), "Escrito: 82.7 TB")
+        self.assertEqual(tab.disk_pill_spare.text(), "Reserva: 99%")
+        self.assertEqual(tab.disk_pill_cycles.text(), "Encendidos: 2,865")
+        self.assertEqual(tab.disk_pill_unsafe.text(), "Apagados inseguros: 288")
+        self.assertEqual(tab.disk_pill_uptime.text(), "~4.1 años")
+
+        # Select HDD row -> pills hide, uptime stays, HDD note shows in each language
+        tab.disk_table.selectRow(1)
+        app.processEvents()
+        self.assertTrue(tab.disk_pill_read.isHidden())
+        self.assertTrue(tab.disk_pill_written.isHidden())
+        self.assertTrue(tab.disk_pill_spare.isHidden())
+        self.assertFalse(tab.disk_pill_uptime.isHidden())
+        self.assertEqual(tab.disk_pill_uptime.text(), "~5.8 años")
+        self.assertFalse(tab.disk_detail_note.isHidden())
+        self.assertIn("HDD", tab.disk_detail_note.text())
+
+        tr.set_language("tr")
+        tab.retranslate_ui()
+        self.assertEqual(tab.disk_pill_uptime.text(), "~5.8 yıl")
+        self.assertIn("Mekanik HDD", tab.disk_detail_note.text())
+        tab.shutdown()
+
 
 class TestNvmeHealthLog(unittest.TestCase):
     def test_format_disk_tbw(self) -> None:
@@ -479,10 +578,40 @@ class TestNvmeHealthLog(unittest.TestCase):
         self.assertEqual(d.data_read_bytes, 109_637_382_144_000)
         self.assertEqual(d.power_cycles, 2865)
         self.assertEqual(d.unsafe_shutdowns, 288)
+        self.assertEqual(d.available_spare_pct, 99)
+        self.assertEqual(d.available_spare_threshold_pct, 10)
         self.assertEqual(d.read_errors, 0)
         self.assertEqual(d.write_errors, 0)
         self.assertEqual(d.health_status, "healthy")
         self.assertIn("written=82.7 TB", format_hardware_summary(res))
+
+    def test_scan_disks_only_mocked(self) -> None:
+        fake_payload = [
+            {
+                "Disks": [
+                    {
+                        "DeviceId": "0",
+                        "FriendlyName": "TEST HDD 1TB",
+                        "MediaType": "HDD",
+                        "BusType": "SATA",
+                        "Size": 1000 * 1024**3,
+                        "HealthStatus": "Healthy",
+                        "Temperature": 39,
+                        "Wear": 0,
+                        "ReadErrors": 0,
+                        "WriteErrors": 0,
+                        "PowerOnHours": 12000,
+                    }
+                ]
+            }
+        ]
+        with patch("core.hardware_scanner.run_powershell_json", return_value=fake_payload):
+            disks = scan_disks_only()
+        self.assertEqual(len(disks), 1)
+        self.assertEqual(disks[0].friendly_name, "TEST HDD 1TB")
+        self.assertEqual(disks[0].media_type, "HDD")
+        self.assertEqual(disks[0].power_on_hours, 12000)
+        self.assertIsNone(disks[0].data_written_bytes)
 
 
 if __name__ == "__main__":

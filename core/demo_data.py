@@ -580,6 +580,8 @@ def generate_demo_hardware() -> HardwareScanResult:
             data_read_bytes=38_400_000_000_000,
             power_cycles=412,
             unsafe_shutdowns=9,
+            available_spare_pct=100,
+            available_spare_threshold_pct=10,
         ),
         DiskHealthInfo(
             device_id="1",

@@ -6,7 +6,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import (
     QColor,
     QDesktopServices,
@@ -37,7 +37,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from core.hardware_scanner import HardwareScanResult, format_disk_tbw
+from core.demo_data import generate_demo_hardware
+from core.hardware_scanner import DiskHealthInfo, HardwareScanResult, format_disk_tbw, scan_disks_only
 from core.i18n import Translator
 from core.live_telemetry import LiveTelemetryReader, LiveTelemetrySample
 from core.repair_runner import REPAIR_ACTIONS, RepairAction, RepairCommandWorker, get_repair_action
@@ -176,6 +177,19 @@ class SparklineWidget(QWidget):
         p.end()
 
 
+class _DiskRefreshWorker(QThread):
+    """Background worker that refreshes physical disk SMART metrics only."""
+
+    finished_disks = pyqtSignal(list)
+
+    def run(self) -> None:
+        try:
+            disks = scan_disks_only()
+        except Exception:
+            disks = []
+        self.finished_disks.emit(disks)
+
+
 class HardwareToolsTabWidget(QWidget):
     """Displays Live Telemetry, CPU/RAM/BIOS/Security profile, Disk SMART, Startup Conflicts, and Repair Toolbox."""
 
@@ -186,6 +200,7 @@ class HardwareToolsTabWidget(QWidget):
         self._hw: HardwareScanResult | None = None
         self._is_demo = False
         self._worker: RepairCommandWorker | None = None
+        self._disk_refresh_worker: _DiskRefreshWorker | None = None
         self._last_report_path: str = ""
         self._mono_font = QFont("Consolas", 10)
         self._bold_font = QFont()
@@ -328,8 +343,13 @@ class HardwareToolsTabWidget(QWidget):
         self.disk_icon_lbl.setFixedSize(16, 16)
         self.disk_title_lbl = QLabel()
         self.disk_title_lbl.setObjectName("sectionTitle")
+        self.disk_refresh_btn = QPushButton()
+        self.disk_refresh_btn.setIconSize(QSize(13, 13))
+        self.disk_refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.disk_refresh_btn.clicked.connect(self.refresh_disk_health)
         dh.addWidget(self.disk_icon_lbl)
         dh.addWidget(self.disk_title_lbl, 1)
+        dh.addWidget(self.disk_refresh_btn)
         dl.addLayout(dh)
 
         self.disk_warn_banner = QFrame()
@@ -353,7 +373,44 @@ class HardwareToolsTabWidget(QWidget):
         self.disk_table.setShowGrid(False)
         self.disk_table.setMinimumHeight(110)
         self.disk_table.setMaximumHeight(200)
+        self.disk_table.itemSelectionChanged.connect(self._render_selected_disk_detail)
         dl.addWidget(self.disk_table)
+
+        self.disk_detail_bar = QFrame()
+        self.disk_detail_bar.setObjectName("diskDetailBar")
+        self._disk_detail_layout = QHBoxLayout(self.disk_detail_bar)
+        ddb = self._disk_detail_layout
+        ddb.setContentsMargins(12, 8, 12, 8)
+        ddb.setSpacing(8)
+        self.disk_detail_name = QLabel()
+        self.disk_detail_name.setFont(self._bold_font)
+        self.disk_pill_read = QLabel()
+        self.disk_pill_written = QLabel()
+        self.disk_pill_spare = QLabel()
+        self.disk_pill_cycles = QLabel()
+        self.disk_pill_unsafe = QLabel()
+        self.disk_pill_uptime = QLabel()
+        self.disk_detail_note = QLabel()
+        self.disk_detail_note.setWordWrap(True)
+        ddb.addWidget(self.disk_detail_name)
+        for pill in (
+            self.disk_pill_read,
+            self.disk_pill_written,
+            self.disk_pill_spare,
+            self.disk_pill_cycles,
+            self.disk_pill_unsafe,
+            self.disk_pill_uptime,
+        ):
+            pill.setVisible(False)
+            ddb.addWidget(pill)
+        self.disk_detail_note.setVisible(False)
+        ddb.addWidget(self.disk_detail_note, 0)
+        ddb.addStretch(1)
+        self._disk_note_idx = ddb.count() - 2
+        self._disk_tail_idx = ddb.count() - 1
+        self.disk_detail_bar.setVisible(False)
+        dl.addWidget(self.disk_detail_bar)
+
         lay.addWidget(disk_card)
 
         # 3. Startup & Conflict Detector Card
@@ -783,6 +840,16 @@ class HardwareToolsTabWidget(QWidget):
         self.live_icon_lbl.setPixmap(make_pixmap("live", p["accent"], 16))
         self.sys_icon_lbl.setPixmap(make_pixmap("hardware", p["primary"], 16))
         self.disk_icon_lbl.setPixmap(make_pixmap("disk", p["accent"], 16))
+        self.disk_refresh_btn.setIcon(make_icon("scan", p["text"], 13))
+        self.disk_detail_bar.setStyleSheet(
+            f"QFrame#diskDetailBar {{ background:{p['input_bg']}; border:1px solid {p['border']}; border-radius:8px; }}"
+        )
+        self.disk_detail_name.setStyleSheet(
+            f"color:{p['text']}; font-size:11px; font-weight:700; border:none; background:transparent;"
+        )
+        self.disk_detail_note.setStyleSheet(
+            f"color:{p['text_muted']}; font-size:11px; border:none; background:transparent;"
+        )
         self.startup_icon_lbl.setPixmap(make_pixmap("shield", p["warning"], 16))
         self.startup_refresh_btn.setIcon(make_icon("scan", p["text"], 13))
         self.tools_icon_lbl.setPixmap(make_pixmap("tool", p["primary"], 16))
@@ -872,6 +939,9 @@ class HardwareToolsTabWidget(QWidget):
 
         self.sys_title_lbl.setText(tr.t("hw.section_system"))
         self.disk_title_lbl.setText(tr.t("hw.section_disks"))
+        self.disk_refresh_btn.setText(
+            tr.t("hw.disk_refreshing") if self._disk_refresh_worker is not None else tr.t("hw.disk_refresh")
+        )
         self.cpu_k.setText(tr.t("hw.cpu"))
         self.ram_k.setText(tr.t("hw.ram"))
         self.board_k.setText(tr.t("hw.board"))
@@ -1055,6 +1125,7 @@ class HardwareToolsTabWidget(QWidget):
             self.bios_hint_lbl.setVisible(False)
             self.disk_warn_banner.setVisible(False)
             self.disk_table.setRowCount(0)
+            self.disk_detail_bar.setVisible(False)
             self._render_security_badges(None)
             return
 
@@ -1113,6 +1184,16 @@ class HardwareToolsTabWidget(QWidget):
         if warn_cnt > 0:
             self.disk_warn_lbl.setText(tr.t("hw.disk_warning_banner", count=warn_cnt))
 
+        prev_dev_id: str | None = None
+        prev_row = self.disk_table.currentRow()
+        if 0 <= prev_row < self.disk_table.rowCount():
+            prev_item = self.disk_table.item(prev_row, 0)
+            if prev_item is not None:
+                prev_data = prev_item.data(Qt.ItemDataRole.UserRole)
+                if prev_data is not None:
+                    prev_dev_id = str(prev_data)
+
+        self.disk_table.blockSignals(True)
         self.disk_table.setRowCount(len(hw.disks))
         color_map = {
             "healthy": p["healthy"],
@@ -1123,6 +1204,7 @@ class HardwareToolsTabWidget(QWidget):
         for row, dk in enumerate(hw.disks):
             name_i = QTableWidgetItem(dk.friendly_name)
             name_i.setFont(self._bold_font)
+            name_i.setData(Qt.ItemDataRole.UserRole, dk.device_id)
             type_i = QTableWidgetItem(dk.media_type)
             type_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             size_i = QTableWidgetItem(format_bytes(dk.size_bytes))
@@ -1183,6 +1265,145 @@ class HardwareToolsTabWidget(QWidget):
                 self.disk_table.setItem(row, col_idx, cell)
         self.disk_table.resizeColumnsToContents()
         self.disk_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        if hw.disks:
+            sel_row = -1
+            if prev_dev_id is not None:
+                for idx, dk in enumerate(hw.disks):
+                    if dk.device_id == prev_dev_id:
+                        sel_row = idx
+                        break
+            if sel_row < 0:
+                for idx, dk in enumerate(hw.disks):
+                    if dk.data_written_bytes is not None or dk.media_type == "NVMe":
+                        sel_row = idx
+                        break
+            if sel_row < 0:
+                sel_row = 0
+            self.disk_table.selectRow(sel_row)
+        self.disk_table.blockSignals(False)
+        self._render_selected_disk_detail()
+
+    def _format_uptime_badge(self, hours: int | None) -> str:
+        if hours is None or hours < 0:
+            return ""
+        tr = self._tr
+        if hours >= 8760:
+            return tr.t("hw.disk_pill_uptime_yr", val=f"{hours / 8760.0:.1f}")
+        if hours >= 720:
+            return tr.t("hw.disk_pill_uptime_mo", val=f"{hours / 720.0:.1f}")
+        if hours >= 24:
+            return tr.t("hw.disk_pill_uptime_d", val=str(int(round(hours / 24.0))))
+        return tr.t("hw.disk_pill_uptime_hr", val=str(hours))
+
+    def _render_selected_disk_detail(self) -> None:
+        hw = self._hw
+        if hw is None or not hw.disks:
+            self.disk_detail_bar.setVisible(False)
+            return
+        row = self.disk_table.currentRow()
+        if row < 0 or row >= len(hw.disks):
+            row = 0
+        dk: DiskHealthInfo = hw.disks[row]
+        tr = self._tr
+
+        self.disk_detail_bar.setVisible(True)
+        self.disk_detail_name.setText(f"{dk.friendly_name} ({dk.media_type})")
+
+        if dk.data_read_bytes is not None:
+            self.disk_pill_read.setText(tr.t("hw.disk_pill_read", val=format_disk_tbw(dk.data_read_bytes)))
+            self._style_pill(self.disk_pill_read, "info")
+            self.disk_pill_read.setVisible(True)
+        else:
+            self.disk_pill_read.setVisible(False)
+
+        if dk.data_written_bytes is not None:
+            self.disk_pill_written.setText(tr.t("hw.disk_pill_written", val=format_disk_tbw(dk.data_written_bytes)))
+            self._style_pill(self.disk_pill_written, "info")
+            self.disk_pill_written.setVisible(True)
+        else:
+            self.disk_pill_written.setVisible(False)
+
+        if dk.available_spare_pct is not None:
+            spare = dk.available_spare_pct
+            thresh = dk.available_spare_threshold_pct
+            if thresh is not None and spare < thresh:
+                spare_lvl = "crit"
+            elif spare <= 20:
+                spare_lvl = "warn"
+            else:
+                spare_lvl = "good"
+            self.disk_pill_spare.setText(tr.t("hw.disk_pill_spare", val=spare))
+            self._style_pill(self.disk_pill_spare, spare_lvl)
+            self.disk_pill_spare.setVisible(True)
+        else:
+            self.disk_pill_spare.setVisible(False)
+
+        if dk.power_cycles is not None:
+            self.disk_pill_cycles.setText(tr.t("hw.disk_pill_cycles", val=f"{dk.power_cycles:,}"))
+            self._style_pill(self.disk_pill_cycles, "muted")
+            self.disk_pill_cycles.setVisible(True)
+        else:
+            self.disk_pill_cycles.setVisible(False)
+
+        if dk.unsafe_shutdowns is not None:
+            self.disk_pill_unsafe.setText(tr.t("hw.disk_pill_unsafe", val=f"{dk.unsafe_shutdowns:,}"))
+            self._style_pill(self.disk_pill_unsafe, "muted")
+            self.disk_pill_unsafe.setVisible(True)
+        else:
+            self.disk_pill_unsafe.setVisible(False)
+
+        uptime_txt = self._format_uptime_badge(dk.power_on_hours)
+        if uptime_txt:
+            self.disk_pill_uptime.setText(uptime_txt)
+            self._style_pill(self.disk_pill_uptime, "muted")
+            self.disk_pill_uptime.setVisible(True)
+        else:
+            self.disk_pill_uptime.setVisible(False)
+
+        has_nvme_extra = any(
+            v is not None
+            for v in (
+                dk.data_written_bytes,
+                dk.data_read_bytes,
+                dk.available_spare_pct,
+                dk.power_cycles,
+                dk.unsafe_shutdowns,
+            )
+        )
+        if not has_nvme_extra:
+            note_key = "hw.disk_hdd_detail_note" if dk.media_type == "HDD" else "hw.disk_sata_detail_note"
+            self.disk_detail_note.setText(tr.t(note_key))
+            self.disk_detail_note.setVisible(True)
+            self._disk_detail_layout.setStretch(self._disk_note_idx, 1)
+            self._disk_detail_layout.setStretch(self._disk_tail_idx, 0)
+        else:
+            self.disk_detail_note.setVisible(False)
+            self._disk_detail_layout.setStretch(self._disk_note_idx, 0)
+            self._disk_detail_layout.setStretch(self._disk_tail_idx, 1)
+
+    def refresh_disk_health(self) -> None:
+        """Refresh only physical disk SMART data in the background."""
+        if self._disk_refresh_worker is not None:
+            return
+        if self._is_demo:
+            if self._hw is not None:
+                self._hw.disks = generate_demo_hardware().disks
+                self._render_hardware()
+            return
+        worker = _DiskRefreshWorker(self)
+        self._disk_refresh_worker = worker
+        self.disk_refresh_btn.setEnabled(False)
+        self.disk_refresh_btn.setText(self._tr.t("hw.disk_refreshing"))
+        worker.finished_disks.connect(self._on_disk_refresh_done)
+        worker.start()
+
+    def _on_disk_refresh_done(self, disks: list) -> None:
+        self._disk_refresh_worker = None
+        self.disk_refresh_btn.setEnabled(True)
+        self.disk_refresh_btn.setText(self._tr.t("hw.disk_refresh"))
+        if disks and self._hw is not None:
+            self._hw.disks = list(disks)
+            self._render_hardware()
 
     def _render_startup(self) -> None:
         p = get_palette(self._theme)
@@ -1357,6 +1578,9 @@ class HardwareToolsTabWidget(QWidget):
     def shutdown(self) -> None:
         self._telemetry_timer.stop()
         self._telemetry_reader.close()
+        if self._disk_refresh_worker is not None:
+            self._disk_refresh_worker.wait(1500)
+            self._disk_refresh_worker = None
         if self._worker is not None:
             self._worker.cancel()
             self._worker.wait(1500)
