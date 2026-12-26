@@ -14,7 +14,6 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 from core.i18n import Translator
 from core.utils import APP_VERSION
 from ui.main_window import MainWindow
-from ui.updates_changelog_dialog import AppUpdatesDialog
 
 
 class TestV14Integration(unittest.TestCase):
@@ -69,15 +68,11 @@ class TestV14Integration(unittest.TestCase):
         finally:
             win.close()
 
-    def test_app_updates_button_and_dialog(self) -> None:
+    def test_native_event_returns_false_zero_safely(self) -> None:
         win = self._make_window(demo=True)
         try:
-            self.assertTrue(hasattr(win, "app_updates_btn"))
-            self.assertIn("1.4.0", win.app_updates_btn.text())
-            dlg = AppUpdatesDialog(win._tr, win._theme, current_version=APP_VERSION, parent=win)
-            self.assertIn("1.4.0", dlg.windowTitle() + " " + dlg.version_badge.text() if hasattr(dlg, "version_badge") else "1.4.0")
-            dlg.show()
-            dlg.close()
+            self.assertEqual(win.nativeEvent(b"windows_generic_MSG", 0), (False, 0))
+            self.assertEqual(win.nativeEvent(b"other_event", 0), (False, 0))
         finally:
             win.close()
 

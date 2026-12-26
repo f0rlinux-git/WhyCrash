@@ -100,7 +100,6 @@ from .incident_dialog import IncidentDetailDialog
 from .overview_tab import OverviewTabWidget
 from .storage_tab import StorageAppsTabWidget
 from .styles import get_palette, get_stylesheet
-from .updates_changelog_dialog import AppUpdatesDialog
 from .updates_tab import UpdatesTabWidget
 
 
@@ -432,13 +431,6 @@ class MainWindow(QMainWindow):
         self.sidebar_ai_model_lbl.setContentsMargins(6, 0, 4, 2)
         lay.addWidget(self.sidebar_ai_model_lbl)
 
-        self.app_updates_btn = QPushButton()
-        self.app_updates_btn.setIconSize(QSize(16, 16))
-        self.app_updates_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.app_updates_btn.setStyleSheet("text-align: left; padding: 8px 11px;")
-        self.app_updates_btn.clicked.connect(self._open_app_updates_dialog)
-        lay.addWidget(self.app_updates_btn)
-
         lay.addStretch(1)
 
         seg = QFrame()
@@ -665,7 +657,6 @@ class MainWindow(QMainWindow):
         self.live_btn.setIcon(make_icon("live", live_col, 16))
         self.demo_btn.setIcon(make_icon("demo", demo_col, 16))
         self.ai_btn.setIcon(make_icon("cloud" if self._ai_config.is_cloud else "ai", ai_col, 16))
-        self.app_updates_btn.setIcon(make_icon("update", primary, 16))
 
         if self._theme == "dark":
             self.theme_btn.setIcon(make_icon("sun", p["warning"], 15))
@@ -723,7 +714,6 @@ class MainWindow(QMainWindow):
         self.export_zip_action.setText(tr.t("toolbar.export_zip"))
         self.export_anon_action.setText(tr.t("toolbar.export_anonymize"))
         self.ai_btn.setText(tr.t("toolbar.ai_settings"))
-        self.app_updates_btn.setText(f"{tr.t('toolbar.app_updates').replace('&', '&&')}  v{APP_VERSION}")
         self.lang_btn.setText(tr.t("toolbar.lang_toggle"))
         for code, act in self.lang_actions.items():
             act.setChecked(code == tr.language)
@@ -917,11 +907,8 @@ class MainWindow(QMainWindow):
                         self._device_change_timer.start()
             except Exception:
                 pass
-        return super().nativeEvent(eventType, message)
-
-    def _open_app_updates_dialog(self) -> None:
-        dlg = AppUpdatesDialog(self._tr, self._theme, current_version=APP_VERSION, parent=self)
-        dlg.exec()
+        # Never call super().nativeEvent(...) on PyQt6 Windows 64-bit — it triggers 0xc0000005 in QtCore.pyd.
+        return False, 0
 
     def _load_demo_data(self) -> None:
         days = self._selected_days()

@@ -109,7 +109,6 @@ WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarı
 - **Depolama & Uygulamalar (Yeni 7. Sekme):** `WM_DEVICECHANGE` USB tak-çıkar algılamalı canlı sürücü kartları, iptal edilebilir disk alanı analizörü (saf `QPainter` halka grafik, 9 kategori, en büyük 25 klasör, anında Windows/sistem dosyaları aç/kapat) ve kayıt defterinden yüklü uygulamalar listesi (arama + sürücü filtresi).
 - **Canlı Sistem İzleyici (Sürücüsüz):** Çekirdek sürücüsü (WinRing0 vb.) kullanmadan Win32 `GetSystemTimes`, `GlobalMemoryStatusEx` ve isteğe bağlı `nvml.dll` (NVIDIA GPU) üzerinden 60 örnekli canlı CPU/RAM/GPU grafikleri.
 - **RAM XMP/EXPO, Güvenlik/Kararlılık ve Başlangıç Çakışma Algılayıcı:** DDR türü, hız, voltaj ve XMP/EXPO durumu; TPM 2.0, Secure Boot, VBS, Hızlı Başlatma, HAGS, Disk Belleği (Pagefile) ve Hata Dökümü rozetleri; çakışan overlay, anti-cheat/tuning ve çoklu antivirüs algılayıcısı.
-- **Güncellemeler & Yenilikler (SHA-256 Doğrulamalı):** Kenar çubuğundan açılan manuel GitHub sürüm kontrolü, `.exe` indirme + `SHA256SUMS.txt` doğrulaması (uyuşmazlıkta dosyayı otomatik siler) ve uygulama içi üç dilli sürüm geçmişi (`data/changelog.json`).
 - **Demo Modu Bilgilendirmesi:** Demo Modu elle açıldığında verilerin simüle edildiğini hatırlatan ("bir daha gösterme" seçenekli) uyarı penceresi.
 
 ### 🎉 v1.3.0'da Neler Yeni?
@@ -267,7 +266,6 @@ By default, everything runs locally on your machine with zero telemetry. Optiona
 - **Storage & Applications (New 7th Tab):** Live drive cards with Windows `WM_DEVICECHANGE` USB plug/unplug detection, cancellable disk space analyzer (pure `QPainter` donut chart, 9 categories, top-25 folders, instant Windows/system toggle), and searchable/filterable installed applications table from `winreg`.
 - **Driverless Live System Monitor:** Rolling 60-sample CPU/RAM/NVIDIA GPU sparklines using pure Win32 APIs (`GetSystemTimes`, `GlobalMemoryStatusEx`) and optional user-mode `nvml.dll` — avoiding kernel drivers (WinRing0 etc.) for anti-cheat and AV safety.
 - **RAM XMP/EXPO, Security/Stability Flags & Startup Conflict Detector:** Detailed DDR/speed/voltage/XMP status; TPM 2.0, Secure Boot, VBS, Fast Startup, HAGS, Pagefile, and Crash Dump pills; and pure-Win32 detection for conflicting overlays, anti-cheat/tuning pairs, and duplicate antivirus suites.
-- **Updates & What's New (SHA-256 Verified):** On-demand GitHub Releases checker in the sidebar with HTTPS-only `.exe` download, `SHA256SUMS.txt` verification (deletes file on mismatch), and a trilingual in-app changelog (`data/changelog.json`).
 - **Demo Mode Notice:** Interactive Demo Mode toggle now shows a clear simulated-data warning with a "Don't show this message again" checkbox.
 
 ### 🎉 What's New in v1.3.0
@@ -393,7 +391,6 @@ Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los prov
 - **Almacenamiento y Aplicaciones (Nueva 7.ª pestaña):** Tarjetas de unidades en vivo con detección USB (`WM_DEVICECHANGE`), analizador de espacio cancelable (gráfico circular `QPainter`, 9 categorías, 25 carpetas más grandes y filtro instantáneo de Windows/sistema) y lista de aplicaciones instaladas desde el registro.
 - **Monitor del Sistema en Vivo (sin drivers):** Gráficos de 60 muestras de CPU/RAM/GPU NVIDIA usando APIs nativas de Win32 (`GetSystemTimes`, `GlobalMemoryStatusEx`) y `nvml.dll` opcional, evitando controladores de kernel por compatibilidad con anti-cheats y antivirus.
 - **RAM XMP/EXPO, Seguridad/Estabilidad y Detector de Conflictos:** Detalle de DDR/velocidad/voltaje/XMP; indicadores de TPM 2.0, Arranque Seguro, VBS, Inicio Rápido, HAGS, archivo de paginación y volcado; y detección de superposiciones, anti-cheat/tuning y antivirus duplicados.
-- **Actualizaciones y Novedades (con verificación SHA-256):** Comprobación bajo demanda de GitHub Releases con descarga HTTPS, verificación `SHA256SUMS.txt` (elimina el archivo si no coincide) e historial trilingüe integrado (`data/changelog.json`).
 - **Aviso de Modo Demo:** Al activar manualmente el Modo Demo se muestra un aviso claro de datos simulados con la opción "No volver a mostrar este aviso".
 
 ### 🎉 Novedades en v1.3.0
