@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PyQt6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
-from PyQt6.QtGui import QAction, QDesktopServices, QDragEnterEvent, QDropEvent, QGuiApplication, QIcon
+from PyQt6.QtGui import QAction, QDesktopServices, QDragEnterEvent, QDragMoveEvent, QDropEvent, QGuiApplication, QIcon
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -80,6 +80,8 @@ from core.utils import (
     APP_NAME,
     APP_VERSION,
     anonymize_text,
+    enable_uipi_file_drop,
+    extract_wm_dropfiles,
     get_system_info,
     is_admin,
     is_startup_enabled,
@@ -160,6 +162,7 @@ class MainWindow(QMainWindow):
         self._device_change_timer.setSingleShot(True)
         self._device_change_timer.setInterval(400)
         self._device_change_timer.timeout.connect(self._on_debounced_device_change)
+        self._uipi_enabled = False
 
         if icon is not None:
             self.setWindowIcon(icon)
@@ -895,6 +898,12 @@ class MainWindow(QMainWindow):
         if hasattr(self, "storage_tab"):
             self.storage_tab.on_device_change()
 
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not self._uipi_enabled and is_admin():
+            self._uipi_enabled = True
+            QTimer.singleShot(0, lambda: enable_uipi_file_drop(int(self.winId())))
+
     def nativeEvent(self, eventType, message):  # noqa: N802, N803
         if os.name == "nt" and eventType in (b"windows_generic_MSG", "windows_generic_MSG"):
             try:
@@ -905,6 +914,10 @@ class MainWindow(QMainWindow):
                     msg = ctypes.wintypes.MSG.from_address(addr)
                     if msg.message == 0x0219 and msg.wParam in (0x8000, 0x8004, 0x0007):
                         self._device_change_timer.start()
+                    elif msg.message == 0x0233 and msg.wParam:  # WM_DROPFILES
+                        paths = extract_wm_dropfiles(int(msg.wParam))
+                        if self._handle_dropped_paths(paths):
+                            return True, 0
             except Exception:
                 pass
         # Never call super().nativeEvent(...) on PyQt6 Windows 64-bit — it triggers 0xc0000005 in QtCore.pyd.
@@ -1595,24 +1608,20 @@ class MainWindow(QMainWindow):
         if sel and sel.dump.path == dump_path:
             self.dumps_tab.dmp_windbg_out.setPlainText(output)
 
-    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
-        if event.mimeData().hasUrls():
-            for url in event.mimeData().urls():
+    def _mime_has_supported_drop(self, mime) -> bool:
+        if mime is not None and mime.hasUrls():
+            for url in mime.urls():
                 if url.isLocalFile():
                     suf = Path(url.toLocalFile()).suffix.lower()
                     if suf in (".dmp", ".evtx") or suf in SUPPORTED_IMAGE_SUFFIXES:
-                        event.acceptProposedAction()
-                        return
-        event.ignore()
+                        return True
+        return False
 
-    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
+    def _handle_dropped_paths(self, paths: list[Path]) -> bool:
         dmp_paths: list[Path] = []
         evtx_paths: list[Path] = []
         img_paths: list[Path] = []
-        for url in event.mimeData().urls():
-            if not url.isLocalFile():
-                continue
-            p = Path(url.toLocalFile())
+        for p in paths:
             suf = p.suffix.lower()
             if suf == ".dmp":
                 dmp_paths.append(p)
@@ -1623,15 +1632,31 @@ class MainWindow(QMainWindow):
 
         if dmp_paths:
             self._load_external_dumps(dmp_paths)
-            event.acceptProposedAction()
-            return
+            return True
         if evtx_paths:
             self._load_external_evtx(evtx_paths)
-            event.acceptProposedAction()
-            return
+            return True
         if img_paths:
             self.switch_view(2)
             self._open_bsod_photo_dialog(img_paths[0])
+            return True
+        return False
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
+        if self._mime_has_supported_drop(event.mimeData()):
+            event.acceptProposedAction()
+            return
+        event.ignore()
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:  # noqa: N802
+        if self._mime_has_supported_drop(event.mimeData()):
+            event.acceptProposedAction()
+            return
+        event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
+        paths = [Path(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
+        if self._handle_dropped_paths(paths):
             event.acceptProposedAction()
             return
         event.ignore()

@@ -2,11 +2,23 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 from typing import Callable
 
-from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtGui import QDragEnterEvent, QDropEvent, QGuiApplication, QPixmap
+from PyQt6.QtCore import QEvent, QMimeData, QSize, Qt, QTimer
+from PyQt6.QtGui import (
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDragMoveEvent,
+    QDropEvent,
+    QGuiApplication,
+    QImage,
+    QKeyEvent,
+    QKeySequence,
+    QPixmap,
+)
 from PyQt6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -30,6 +42,7 @@ from core.bsod_photo import (
 )
 from core.i18n import Translator
 from core.local_ai import AIConfig, LocalAIWorker, build_bsod_photo_prompt
+from core.utils import enable_uipi_file_drop, extract_wm_dropfiles, is_admin
 from ui.icons import make_icon, make_pixmap
 
 
@@ -55,6 +68,8 @@ class BSODPhotoDialog(QDialog):
         self._ocr_worker: BSODPhotoOCRWorker | None = None
         self._ai_worker: LocalAIWorker | None = None
         self._ai_stream_buf: list[str] = []
+        self._temp_images: list[Path] = []
+        self._uipi_enabled = False
 
         self.setMinimumSize(940, 650)
         self.resize(1040, 700)
@@ -131,9 +146,9 @@ class BSODPhotoDialog(QDialog):
         self.preview_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview_lbl.setWordWrap(True)
         self.preview_lbl.setMinimumSize(320, 260)
-        self.preview_lbl.setStyleSheet(
-            f"border: 1px dashed {muted}; border-radius: 8px; padding: 16px; color: {muted};"
-        )
+        self.preview_lbl.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.preview_lbl.installEventFilter(self)
+        self._set_drop_highlight(False)
         left_lay.addWidget(self.preview_lbl, 1)
 
         self.file_info_lbl = QLabel("")
@@ -208,6 +223,7 @@ class BSODPhotoDialog(QDialog):
         kl.addLayout(ocr_lbl_row)
 
         self.ocr_edit = QTextEdit()
+        self.ocr_edit.setAcceptDrops(False)
         self.ocr_edit.setMinimumHeight(88)
         self.ocr_edit.setMaximumHeight(130)
         self.ocr_edit.setPlaceholderText(tr.t("photo.ocr_placeholder"))
@@ -259,6 +275,7 @@ class BSODPhotoDialog(QDialog):
         al.addLayout(ai_btns)
 
         self.ai_out = QTextEdit()
+        self.ai_out.setAcceptDrops(False)
         self.ai_out.setObjectName("aiOutput")
         self.ai_out.setReadOnly(True)
         self.ai_out.setMinimumHeight(140)
@@ -293,22 +310,146 @@ class BSODPhotoDialog(QDialog):
             self.ai_icon_lbl.setPixmap(make_pixmap("ai", primary, 16))
             self.ai_hdr_lbl.setText(tr.t("ai.section_title"))
 
-    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
-        if event.mimeData().hasUrls():
-            for url in event.mimeData().urls():
+    def _set_drop_highlight(self, active: bool) -> None:
+        is_light = self._is_light()
+        primary = "#4f46e5" if is_light else "#818cf8"
+        muted = "#475569" if is_light else "#94a3b8"
+        if active:
+            bg = "rgba(79, 70, 229, 0.08)" if is_light else "rgba(129, 140, 248, 0.12)"
+            self.preview_lbl.setStyleSheet(
+                f"border: 2px dashed {primary}; border-radius: 8px; padding: 16px; "
+                f"color: {primary}; background-color: {bg};"
+            )
+        else:
+            self.preview_lbl.setStyleSheet(
+                f"border: 1px dashed {muted}; border-radius: 8px; padding: 16px; color: {muted};"
+            )
+
+    def _mime_has_image(self, mime: QMimeData | None) -> bool:
+        if mime is None:
+            return False
+        if mime.hasUrls():
+            for url in mime.urls():
                 if url.isLocalFile() and Path(url.toLocalFile()).suffix.lower() in SUPPORTED_IMAGE_SUFFIXES:
-                    event.acceptProposedAction()
+                    return True
+        if mime.hasImage():
+            return True
+        return False
+
+    def _save_temp_image(self, img: QImage) -> Path | None:
+        if img.isNull():
+            return None
+        try:
+            fd, tmp_name = tempfile.mkstemp(prefix="whycrash_drop_", suffix=".png")
+            os.close(fd)
+            tmp_path = Path(tmp_name)
+            if img.save(str(tmp_path), "PNG"):
+                self._temp_images.append(tmp_path)
+                return tmp_path
+            tmp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return None
+
+    def _extract_supported_image_from_mime(self, mime: QMimeData | None) -> Path | None:
+        if mime is None:
+            return None
+        if mime.hasUrls():
+            for url in mime.urls():
+                if url.isLocalFile():
+                    p = Path(url.toLocalFile())
+                    if p.suffix.lower() in SUPPORTED_IMAGE_SUFFIXES and p.exists():
+                        return p
+        if mime.hasImage():
+            img_data = mime.imageData()
+            img = img_data if isinstance(img_data, QImage) else QImage()
+            if img.isNull() and isinstance(img_data, QPixmap):
+                img = img_data.toImage()
+            if not img.isNull():
+                return self._save_temp_image(img)
+        return None
+
+    def _cleanup_temp_images(self) -> None:
+        while self._temp_images:
+            p = self._temp_images.pop()
+            try:
+                p.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not self._uipi_enabled and is_admin():
+            self._uipi_enabled = True
+            QTimer.singleShot(0, lambda: enable_uipi_file_drop(int(self.winId())))
+
+    def nativeEvent(self, eventType, message):  # noqa: N802, N803
+        if os.name == "nt" and eventType in (b"windows_generic_MSG", "windows_generic_MSG"):
+            try:
+                import ctypes.wintypes
+
+                addr = int(message)
+                if addr:
+                    msg = ctypes.wintypes.MSG.from_address(addr)
+                    if msg.message == 0x0233 and msg.wParam:  # WM_DROPFILES
+                        paths = extract_wm_dropfiles(int(msg.wParam))
+                        for p in paths:
+                            if p.suffix.lower() in SUPPORTED_IMAGE_SUFFIXES and p.exists():
+                                self.load_image(p)
+                                return True, 0
+                        return True, 0
+            except Exception:
+                pass
+        # Never call super().nativeEvent(...) on PyQt6 Windows 64-bit — it triggers 0xc0000005 in QtCore.pyd.
+        return False, 0
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if (
+            obj is self.preview_lbl
+            and event.type() == QEvent.Type.MouseButtonRelease
+            and getattr(event, "button", lambda: None)() == Qt.MouseButton.LeftButton
+            and self._image_path is None
+        ):
+            self._on_pick_image()
+            return True
+        return super().eventFilter(obj, event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        if event.matches(QKeySequence.StandardKey.Paste):
+            clip = QGuiApplication.clipboard()
+            mime = clip.mimeData() if clip is not None else None
+            if self._mime_has_image(mime):
+                img_path = self._extract_supported_image_from_mime(mime)
+                if img_path is not None:
+                    self.load_image(img_path)
+                    event.accept()
                     return
+        super().keyPressEvent(event)
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
+        if self._mime_has_image(event.mimeData()):
+            self._set_drop_highlight(True)
+            event.acceptProposedAction()
+            return
         event.ignore()
 
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:  # noqa: N802
+        if self._mime_has_image(event.mimeData()):
+            event.acceptProposedAction()
+            return
+        event.ignore()
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:  # noqa: N802
+        self._set_drop_highlight(False)
+        event.accept()
+
     def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
-        for url in event.mimeData().urls():
-            if url.isLocalFile():
-                p = Path(url.toLocalFile())
-                if p.suffix.lower() in SUPPORTED_IMAGE_SUFFIXES:
-                    self.load_image(p)
-                    event.acceptProposedAction()
-                    return
+        self._set_drop_highlight(False)
+        img_path = self._extract_supported_image_from_mime(event.mimeData())
+        if img_path is not None:
+            self.load_image(img_path)
+            event.acceptProposedAction()
+            return
         event.ignore()
 
     def _on_pick_image(self) -> None:
@@ -500,8 +641,16 @@ class BSODPhotoDialog(QDialog):
         if txt:
             QGuiApplication.clipboard().setText(txt)
 
+    def done(self, result: int) -> None:
+        self._cancel_ai()
+        if self._ocr_worker and self._ocr_worker.isRunning():
+            self._ocr_worker.wait(1500)
+        self._cleanup_temp_images()
+        super().done(result)
+
     def closeEvent(self, event) -> None:  # noqa: N802
         self._cancel_ai()
         if self._ocr_worker and self._ocr_worker.isRunning():
             self._ocr_worker.wait(1500)
+        self._cleanup_temp_images()
         super().closeEvent(event)

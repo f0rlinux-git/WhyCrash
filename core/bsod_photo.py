@@ -17,7 +17,7 @@ from .analyzer import KnowledgeBase
 from .dump_scanner import BUGCHECK_NAMES
 from .utils import subprocess_flags
 
-SUPPORTED_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".bmp", ".webp"})
+SUPPORTED_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".webp", ".tif", ".tiff"})
 
 _TR_ASCII_MAP = str.maketrans({
     "İ": "I",
@@ -111,7 +111,7 @@ def run_windows_ocr(image_path: Path, timeout: int = 20) -> tuple[bool, str, str
     temp_png: Path | None = None
     target_path = image_path
     try:
-        if image_path.suffix.lower() == ".webp":
+        if image_path.suffix.lower() in {".webp", ".jfif", ".tif", ".tiff"}:
             img = QImage(str(image_path))
             if img.isNull():
                 return False, "", f"Could not decode image: {image_path.name}"
@@ -119,7 +119,7 @@ def run_windows_ocr(image_path: Path, timeout: int = 20) -> tuple[bool, str, str
             os.close(fd)
             temp_png = Path(tmp_name)
             if not img.save(str(temp_png), "PNG"):
-                return False, "", f"Could not convert WEBP image to PNG: {image_path.name}"
+                return False, "", f"Could not convert image to PNG: {image_path.name}"
             target_path = temp_png
 
         encoded = base64.b64encode(_PS_OCR_SCRIPT.encode("utf-16-le")).decode("ascii")

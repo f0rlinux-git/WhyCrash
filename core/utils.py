@@ -21,7 +21,7 @@ APP_AUTHOR_URL = "https://github.com/f0rlinux-git"
 APP_REPO_URL = "https://github.com/f0rlinux-git/WhyCrash"
 
 _SID_RE = re.compile(r"\bS-1-\d+(?:-\d+)+\b", re.IGNORECASE)
-_USER_PATH_RE = re.compile(r"([A-Za-z]:\\Users\\)([^\\/:*?\"<>|\r\n]+)", re.IGNORECASE)
+_USER_PATH_RE = re.compile(r"([A-Za-z]:[\\/]Users[\\/])([^\\/:*?\"<>|\r\n]+)", re.IGNORECASE)
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
 _IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _MAC_RE = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
@@ -232,3 +232,71 @@ def set_startup_enabled(enabled: bool) -> bool:
         return True
     except Exception:
         return False
+
+
+def enable_uipi_file_drop(hwnd: int) -> bool:
+    """Allow Explorer WM_DROPFILES into an elevated (Administrator) top-level window on Windows.
+
+    Returns False on non-Windows, invalid HWND, or non-elevated processes (where Qt OLE DnD works normally).
+    """
+    if os.name != "nt" or not hwnd or not is_admin():
+        return False
+    try:
+        ole32 = ctypes.windll.ole32
+        user32 = ctypes.windll.user32
+        shell32 = ctypes.windll.shell32
+
+        hwnd_v = ctypes.c_void_p(int(hwnd))
+
+        ole32.RevokeDragDrop.argtypes = [ctypes.c_void_p]
+        ole32.RevokeDragDrop.restype = ctypes.c_long
+        ole32.RevokeDragDrop(hwnd_v)
+
+        user32.ChangeWindowMessageFilterEx.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint,
+            ctypes.c_uint,
+            ctypes.c_void_p,
+        ]
+        user32.ChangeWindowMessageFilterEx.restype = ctypes.c_int
+        for msg_id in (0x0233, 0x004A, 0x0049):  # WM_DROPFILES, WM_COPYDATA, WM_COPYGLOBALDATA
+            user32.ChangeWindowMessageFilterEx(hwnd_v, msg_id, 1, None)
+
+        shell32.DragAcceptFiles.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        shell32.DragAcceptFiles.restype = None
+        shell32.DragAcceptFiles(hwnd_v, 1)
+        return True
+    except Exception:
+        return False
+
+
+def extract_wm_dropfiles(hdrop: int) -> list[Path]:
+    """Extract local file paths from a Windows WM_DROPFILES HDROP handle and release it safely."""
+    if os.name != "nt" or not hdrop:
+        return []
+    paths: list[Path] = []
+    hdrop_v = ctypes.c_void_p(int(hdrop))
+    try:
+        shell32 = ctypes.windll.shell32
+        shell32.DragQueryFileW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_uint]
+        shell32.DragQueryFileW.restype = ctypes.c_uint
+        shell32.DragFinish.argtypes = [ctypes.c_void_p]
+        shell32.DragFinish.restype = None
+
+        count = int(shell32.DragQueryFileW(hdrop_v, 0xFFFFFFFF, None, 0))
+        for i in range(max(0, count)):
+            length = int(shell32.DragQueryFileW(hdrop_v, i, None, 0))
+            if length <= 0:
+                continue
+            buf = ctypes.create_unicode_buffer(length + 1)
+            copied = int(shell32.DragQueryFileW(hdrop_v, i, buf, length + 1))
+            if copied > 0 and buf.value:
+                paths.append(Path(buf.value))
+    except Exception:
+        return []
+    finally:
+        try:
+            ctypes.windll.shell32.DragFinish(hdrop_v)
+        except Exception:
+            pass
+    return paths
