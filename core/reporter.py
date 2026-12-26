@@ -15,6 +15,7 @@ from PyQt6.QtPrintSupport import QPrinter
 
 from .analyzer import AnalysisReport, DiagnosticFinding
 from .event_translator import translate_event_message
+from .hardware_scanner import format_disk_tbw
 from .i18n import Translator
 from .snapshot_manager import build_snapshot
 from .update_analyzer import translate_update_title
@@ -264,16 +265,18 @@ def generate_markdown_report(
             lines.append(
                 f"| {translator.t('hw.col_disk')} | {translator.t('hw.col_type')} | "
                 f"{translator.t('hw.col_size')} | {translator.t('hw.col_health')} | "
-                f"{translator.t('hw.col_temp')} | {translator.t('hw.col_wear')} | {translator.t('hw.col_errors')} |"
+                f"{translator.t('hw.col_temp')} | {translator.t('hw.col_wear')} | "
+                f"{translator.t('hw.col_written')} | {translator.t('hw.col_errors')} |"
             )
-            lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+            lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
             for dk in hw.disks:
                 temp_s = f"{dk.temperature_c}°C" if dk.temperature_c is not None else "—"
                 wear_s = f"{dk.wear_pct}%" if dk.wear_pct is not None else "—"
+                written_s = format_disk_tbw(dk.data_written_bytes)
                 err_s = f"{dk.read_errors or 0}R/{dk.write_errors or 0}W" if (dk.read_errors is not None or dk.write_errors is not None) else "—"
                 lines.append(
                     f"| {dk.friendly_name} | {dk.media_type} | {format_bytes(dk.size_bytes)} | "
-                    f"{translator.t('hw.status_' + dk.health_status)} | {temp_s} | {wear_s} | {err_s} |"
+                    f"{translator.t('hw.status_' + dk.health_status)} | {temp_s} | {wear_s} | {written_s} | {err_s} |"
                 )
 
     if getattr(report, "app_crashes", None):
@@ -470,6 +473,7 @@ def generate_html_report(
                 f"<td>{esc(translator.t('hw.status_' + dk.health_status))}</td>"
                 f"<td>{f'{dk.temperature_c}°C' if dk.temperature_c is not None else '—'}</td>"
                 f"<td>{f'{dk.wear_pct}%' if dk.wear_pct is not None else '—'}</td>"
+                f"<td>{esc(format_disk_tbw(dk.data_written_bytes))}</td>"
                 f"<td>{f'{dk.read_errors or 0}R/{dk.write_errors or 0}W' if (dk.read_errors is not None or dk.write_errors is not None) else '—'}</td></tr>"
                 for dk in hw.disks
             )
@@ -478,6 +482,7 @@ def generate_html_report(
                 f"<table><tr><th>{esc(translator.t('hw.col_disk'))}</th><th>{esc(translator.t('hw.col_type'))}</th>"
                 f"<th>{esc(translator.t('hw.col_size'))}</th><th>{esc(translator.t('hw.col_health'))}</th>"
                 f"<th>{esc(translator.t('hw.col_temp'))}</th><th>{esc(translator.t('hw.col_wear'))}</th>"
+                f"<th>{esc(translator.t('hw.col_written'))}</th>"
                 f"<th>{esc(translator.t('hw.col_errors'))}</th></tr>{d_rows}</table>"
             )
         hw_html = (
@@ -679,6 +684,7 @@ def generate_pdf_html_report(
                 f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(translator.t("hw.status_" + dk.health_status))}</td>'
                 f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{f"{dk.temperature_c}°C" if dk.temperature_c is not None else "—"}</td>'
                 f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{f"{dk.wear_pct}%" if dk.wear_pct is not None else "—"}</td>'
+                f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{esc(format_disk_tbw(dk.data_written_bytes))}</td>'
                 f'<td style="border-bottom:1px solid #e2e8f0;font-size:8pt;">{f"{dk.read_errors or 0}R/{dk.write_errors or 0}W" if (dk.read_errors is not None or dk.write_errors is not None) else "—"}</td>'
                 f'</tr>'
                 for dk in hw.disks
@@ -692,6 +698,7 @@ def generate_pdf_html_report(
                 f'<th align="left">{esc(translator.t("hw.col_health"))}</th>'
                 f'<th align="left">{esc(translator.t("hw.col_temp"))}</th>'
                 f'<th align="left">{esc(translator.t("hw.col_wear"))}</th>'
+                f'<th align="left">{esc(translator.t("hw.col_written"))}</th>'
                 f'<th align="left">{esc(translator.t("hw.col_errors"))}</th>'
                 f'</tr>{dr_html}</table>'
             )

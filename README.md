@@ -6,7 +6,7 @@
 *Local-first Windows 10 / 11 Event Log & BSOD Minidump analyzer (EN / TR / ES)*  
 *Analizador local de Registros de Eventos y Minidump BSOD para Windows 10 / 11*
 
-[![Version](https://img.shields.io/badge/Version-v1.5.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.5.0)
+[![Version](https://img.shields.io/badge/Version-v1.5.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.5.1)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -103,6 +103,12 @@
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.5.1'da Neler Yeni?
+
+- **Disk & SMART Sağlığı Tablosuna Yeni `Yazılan` (TBW) Sütunu:** NVMe SSD'lerin kendi donanım/firmware sayacından (`Log Page 0x02`, `DataUnitsWritten`) okunan **gerçek toplam yazılan veri** artık ayrı sütunda (örn. `82.7 TB`) gösteriliyor; hiçbir tahmin veya ek sürücü kullanılmıyor.
+- **NVMe SMART Detay İpucu & Rapor Desteği:** Satırın üzerine gelince **Okunan · Yazılan · Açılış Sayısı · Güvensiz Kapanma** sayaçları görünüyor; yeni `Yazılan` sütunu Markdown, HTML ve PDF raporlarına da eklendi.
+- **Mekanik HDD'ler Neden `—` Gösteriyor?** Dönen plakalı HDD'lerde NAND flash hücresi olmadığı için yıpranma (`%`) ve TBW sayacı bulunmuyor; masaüstü SATA HDD'ler de bu değeri firmware'de raporlamadığı için tahmin uydurmak yerine temizce `—` gösteriliyor.
 
 ### 🎉 v1.5.0'da Neler Yeni?
 
@@ -269,6 +275,12 @@ I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
 
+### 🎉 What's New in v1.5.1
+
+- **Dedicated `Written` (TBW) Column in Disk & SMART Health:** Reads real lifetime bytes written (`DataUnitsWritten` from NVMe SMART Log Page `0x02`) straight from SSD firmware with zero guesswork and zero kernel drivers.
+- **NVMe SMART Hover Tooltip & Report Support:** Hovering an NVMe row displays **Read · Written · Power Cycles · Unsafe Shutdowns**, and Markdown/HTML/PDF reports now include the `Written` column.
+- **Why Do Mechanical HDDs Show `—`?** Spinning HDDs have no NAND flash cells (no wear `%` or TBW endurance counter) and consumer desktop SATA HDDs typically do not report lifetime write counters in firmware — WhyCrash shows `—` instead of fabricating estimates.
+
 ### 🎉 What's New in v1.5.0
 
 - **Read-Only NTFS `$MFT` Disk Analyzer (`core/ntfs_mft.py`) + Parallel Fallback:** When elevated on NTFS volumes, WhyCrash reads `$MFT` directly (`GENERIC_READ` only) to index over a million files in seconds, seamlessly falling back to parallel `os.scandir` when unprivileged, non-NTFS, or blocked.
@@ -401,6 +413,12 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades en v1.5.1
+
+- **Nueva columna `Escrito` (TBW) en Salud de Disco y SMART:** Muestra los bytes escritos reales (`DataUnitsWritten` desde NVMe SMART Log Page `0x02`) leídos directamente del firmware del SSD, sin estimaciones ni controladores de kernel.
+- **Información emergente SMART NVMe y reportes:** Al pasar el cursor por una fila NVMe se muestran **Leído · Escrito · Encendidos · Apagados inseguros**, y los informes Markdown, HTML y PDF incluyen la nueva columna.
+- **¿Por qué los HDD mecánicos muestran `—`?** Los discos giratorios no tienen memoria NAND (ni desgaste `%` ni contador TBW) y la mayoría de los HDD SATA de escritorio no exponen contadores de escritura total; WhyCrash muestra `—` en lugar de inventar valores.
 
 ### 🎉 Novedades en v1.5.0
 

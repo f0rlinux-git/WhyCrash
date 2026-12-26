@@ -17,6 +17,7 @@ from core.hardware_scanner import (
     _parse_pagefile_mode,
     _probe_tpm_tbs,
     _read_security_stability_registry,
+    format_disk_tbw,
     format_hardware_summary,
     parse_nvme_health_log,
     scan_hardware,
@@ -364,6 +365,14 @@ class TestHardwareToolsTabUI(unittest.TestCase):
 
 
 class TestNvmeHealthLog(unittest.TestCase):
+    def test_format_disk_tbw(self) -> None:
+        self.assertEqual(format_disk_tbw(None), "—")
+        self.assertEqual(format_disk_tbw(-10), "—")
+        self.assertEqual(format_disk_tbw(0), "0.0 MB")
+        self.assertEqual(format_disk_tbw(500_000_000), "500.0 MB")
+        self.assertEqual(format_disk_tbw(450_000_000_000), "450.0 GB")
+        self.assertEqual(format_disk_tbw(82_668_804_096_000), "82.7 TB")
+
     def test_parse_nvme_health_log_with_dirty_upper64(self) -> None:
         import struct
 
@@ -373,30 +382,56 @@ class TestNvmeHealthLog(unittest.TestCase):
         log[3] = 99  # available spare
         log[4] = 10  # spare threshold
         log[5] = 9  # percentage used (wear)
+        # DataUnitsRead / DataUnitsWritten: lower 64 real, upper 64 garbage
+        struct.pack_into("<QQ", log, 32, 214_135_512, 0xAABBCCDDEEFF1122)
+        struct.pack_into("<QQ", log, 48, 161_462_508, 0x9988776655443322)
+        # PowerCycles: lower 64 = 2865, upper 64 = garbage
+        struct.pack_into("<QQ", log, 112, 2865, 0x123456789ABCDEF0)
         # PowerOnHours: lower 64 = 35718, upper 64 = garbage bytes
         struct.pack_into("<QQ", log, 128, 35718, 0xED800E6185DFA091)
+        # UnsafeShutdowns: lower 64 = 288, upper 64 = garbage bytes
+        struct.pack_into("<QQ", log, 144, 288, 0x0FEDCBA987654321)
         # MediaErrors: lower 64 = 0, upper 64 = garbage bytes
         struct.pack_into("<QQ", log, 160, 0, 0x59D9834F40D976E5)
 
         parsed = parse_nvme_health_log(bytes(log))
         self.assertEqual(parsed["temperature_c"], 46)
         self.assertEqual(parsed["wear_pct"], 9)
+        self.assertEqual(parsed["data_read_bytes"], 109_637_382_144_000)
+        self.assertEqual(parsed["data_written_bytes"], 82_668_804_096_000)
+        self.assertEqual(format_disk_tbw(parsed["data_read_bytes"]), "109.6 TB")
+        self.assertEqual(format_disk_tbw(parsed["data_written_bytes"]), "82.7 TB")
+        self.assertEqual(parsed["power_cycles"], 2865)
         self.assertEqual(parsed["power_on_hours"], 35718)
+        self.assertEqual(parsed["unsafe_shutdowns"], 288)
         self.assertEqual(parsed["media_errors"], 0)
         self.assertEqual(parsed["critical_warning"], 0)
 
     def test_parse_nvme_health_log_out_of_range_and_short(self) -> None:
         import struct
 
-        self.assertIsNone(parse_nvme_health_log(b"\x00" * 10)["power_on_hours"])
+        short = parse_nvme_health_log(b"\x00" * 10)
+        self.assertIsNone(short["power_on_hours"])
+        self.assertIsNone(short["data_written_bytes"])
+        self.assertIsNone(short["data_read_bytes"])
+        self.assertIsNone(short["power_cycles"])
+        self.assertIsNone(short["unsafe_shutdowns"])
         bad = bytearray(512)
         struct.pack_into("<H", bad, 1, 900)  # bogus temp
         bad[5] = 250  # bogus wear
+        struct.pack_into("<Q", bad, 32, 999_999_999_999)  # bogus read units
+        struct.pack_into("<Q", bad, 48, 999_999_999_999)  # bogus written units
+        struct.pack_into("<Q", bad, 112, 99_999_999)  # bogus power cycles
         struct.pack_into("<Q", bad, 128, 999_999_999)  # bogus hours
+        struct.pack_into("<Q", bad, 144, 99_999_999)  # bogus unsafe shutdowns
         parsed = parse_nvme_health_log(bytes(bad))
         self.assertIsNone(parsed["temperature_c"])
         self.assertIsNone(parsed["wear_pct"])
+        self.assertIsNone(parsed["data_read_bytes"])
+        self.assertIsNone(parsed["data_written_bytes"])
+        self.assertIsNone(parsed["power_cycles"])
         self.assertIsNone(parsed["power_on_hours"])
+        self.assertIsNone(parsed["unsafe_shutdowns"])
 
     def test_scan_hardware_enriches_nvme_disk(self) -> None:
         fake_payload = [
@@ -424,7 +459,11 @@ class TestNvmeHealthLog(unittest.TestCase):
             "available_spare": 99,
             "available_spare_threshold": 10,
             "wear_pct": 9,
+            "data_read_bytes": 109_637_382_144_000,
+            "data_written_bytes": 82_668_804_096_000,
+            "power_cycles": 2865,
             "power_on_hours": 35718,
+            "unsafe_shutdowns": 288,
             "media_errors": 0,
         }
         with (
@@ -436,9 +475,14 @@ class TestNvmeHealthLog(unittest.TestCase):
         d = res.disks[0]
         self.assertEqual(d.power_on_hours, 35718)
         self.assertEqual(d.wear_pct, 9)
+        self.assertEqual(d.data_written_bytes, 82_668_804_096_000)
+        self.assertEqual(d.data_read_bytes, 109_637_382_144_000)
+        self.assertEqual(d.power_cycles, 2865)
+        self.assertEqual(d.unsafe_shutdowns, 288)
         self.assertEqual(d.read_errors, 0)
         self.assertEqual(d.write_errors, 0)
         self.assertEqual(d.health_status, "healthy")
+        self.assertIn("written=82.7 TB", format_hardware_summary(res))
 
 
 if __name__ == "__main__":

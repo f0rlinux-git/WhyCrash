@@ -37,7 +37,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from core.hardware_scanner import HardwareScanResult
+from core.hardware_scanner import HardwareScanResult, format_disk_tbw
 from core.i18n import Translator
 from core.live_telemetry import LiveTelemetryReader, LiveTelemetrySample
 from core.repair_runner import REPAIR_ACTIONS, RepairAction, RepairCommandWorker, get_repair_action
@@ -343,7 +343,7 @@ class HardwareToolsTabWidget(QWidget):
         dl.addWidget(self.disk_warn_banner)
 
         self.disk_table = QTableWidget()
-        self.disk_table.setColumnCount(8)
+        self.disk_table.setColumnCount(9)
         self.disk_table.setAlternatingRowColors(True)
         self.disk_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.disk_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -886,6 +886,7 @@ class HardwareToolsTabWidget(QWidget):
             tr.t("hw.col_health"),
             tr.t("hw.col_temp"),
             tr.t("hw.col_wear"),
+            tr.t("hw.col_written"),
             tr.t("hw.col_errors"),
             tr.t("hw.col_hours"),
         ])
@@ -1141,6 +1142,9 @@ class HardwareToolsTabWidget(QWidget):
             wear_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             if dk.wear_pct is not None and dk.wear_pct >= 85:
                 wear_i.setForeground(QColor(p["warning"]))
+            written_i = QTableWidgetItem(format_disk_tbw(dk.data_written_bytes))
+            written_i.setFont(self._mono_font)
+            written_i.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             err_txt = (
                 f"{dk.read_errors or 0} / {dk.write_errors or 0}"
                 if (dk.read_errors is not None or dk.write_errors is not None)
@@ -1155,14 +1159,28 @@ class HardwareToolsTabWidget(QWidget):
             hrs_i.setFont(self._mono_font)
             hrs_i.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
-            self.disk_table.setItem(row, 0, name_i)
-            self.disk_table.setItem(row, 1, type_i)
-            self.disk_table.setItem(row, 2, size_i)
-            self.disk_table.setItem(row, 3, hp_i)
-            self.disk_table.setItem(row, 4, temp_i)
-            self.disk_table.setItem(row, 5, wear_i)
-            self.disk_table.setItem(row, 6, err_i)
-            self.disk_table.setItem(row, 7, hrs_i)
+            row_items = (name_i, type_i, size_i, hp_i, temp_i, wear_i, written_i, err_i, hrs_i)
+            has_nvme_extra = any(
+                v is not None
+                for v in (dk.data_written_bytes, dk.data_read_bytes, dk.power_cycles, dk.unsafe_shutdowns)
+            )
+            if has_nvme_extra:
+                tip = tr.t(
+                    "hw.disk_nvme_tooltip",
+                    read=format_disk_tbw(dk.data_read_bytes),
+                    written=format_disk_tbw(dk.data_written_bytes),
+                    cycles=f"{dk.power_cycles:,}" if dk.power_cycles is not None else "—",
+                    unsafe=f"{dk.unsafe_shutdowns:,}" if dk.unsafe_shutdowns is not None else "—",
+                )
+                for cell in row_items:
+                    cell.setToolTip(tip)
+            elif dk.media_type == "HDD":
+                hdd_tip = tr.t("hw.disk_hdd_wear_tooltip")
+                wear_i.setToolTip(hdd_tip)
+                written_i.setToolTip(hdd_tip)
+
+            for col_idx, cell in enumerate(row_items):
+                self.disk_table.setItem(row, col_idx, cell)
         self.disk_table.resizeColumnsToContents()
         self.disk_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
 

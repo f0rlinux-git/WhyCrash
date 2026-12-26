@@ -576,6 +576,10 @@ def generate_demo_hardware() -> HardwareScanResult:
             write_errors=0,
             power_on_hours=1420,
             serial_number="DEMO-S6Z2NJ0T123456",
+            data_written_bytes=24_800_000_000_000,
+            data_read_bytes=38_400_000_000_000,
+            power_cycles=412,
+            unsafe_shutdowns=9,
         ),
         DiskHealthInfo(
             device_id="1",

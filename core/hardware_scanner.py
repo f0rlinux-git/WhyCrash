@@ -52,6 +52,25 @@ class DiskHealthInfo:
     write_errors: int | None = None
     power_on_hours: int | None = None
     serial_number: str = ""
+    data_written_bytes: int | None = None
+    data_read_bytes: int | None = None
+    power_cycles: int | None = None
+    unsafe_shutdowns: int | None = None
+
+
+def format_disk_tbw(size_bytes: int | None) -> str:
+    """Format disk TBW/read-written byte counters using decimal SI units."""
+    if size_bytes is None or size_bytes < 0:
+        return "—"
+    if size_bytes >= 1_000_000_000_000:
+        return f"{size_bytes / 1_000_000_000_000:.1f} TB"
+    if size_bytes >= 1_000_000_000:
+        return f"{size_bytes / 1_000_000_000:.1f} GB"
+    if size_bytes >= 1_000_000:
+        return f"{size_bytes / 1_000_000:.1f} MB"
+    if size_bytes == 0:
+        return "0.0 MB"
+    return f"{size_bytes / 1_000_000:.2f} MB"
 
 
 @dataclass(slots=True)
@@ -443,7 +462,11 @@ def parse_nvme_health_log(log: bytes) -> dict[str, int | None]:
             "available_spare": None,
             "available_spare_threshold": None,
             "wear_pct": None,
+            "data_read_bytes": None,
+            "data_written_bytes": None,
+            "power_cycles": None,
             "power_on_hours": None,
+            "unsafe_shutdowns": None,
             "media_errors": None,
         }
 
@@ -453,8 +476,16 @@ def parse_nvme_health_log(log: bytes) -> dict[str, int | None]:
     avail_spare = int(log[3]) if log[3] <= 100 else None
     avail_thresh = int(log[4]) if log[4] <= 100 else None
     wear_pct = int(log[5]) if log[5] <= 100 else None
+    read_units = struct.unpack_from("<Q", log, 32)[0]
+    data_read_bytes = int(read_units) * 512_000 if (0 <= read_units <= 100_000_000_000) else None
+    written_units = struct.unpack_from("<Q", log, 48)[0]
+    data_written_bytes = int(written_units) * 512_000 if (0 <= written_units <= 100_000_000_000) else None
+    cycles_raw = struct.unpack_from("<Q", log, 112)[0]
+    power_cycles = int(cycles_raw) if (0 <= cycles_raw <= 10_000_000) else None
     poh_raw = struct.unpack_from("<Q", log, 128)[0]
     power_on_hours = int(poh_raw) if (0 <= poh_raw <= 500_000) else None
+    unsafe_raw = struct.unpack_from("<Q", log, 144)[0]
+    unsafe_shutdowns = int(unsafe_raw) if (0 <= unsafe_raw <= 10_000_000) else None
     media_errors = int(struct.unpack_from("<Q", log, 160)[0])
 
     return {
@@ -463,7 +494,11 @@ def parse_nvme_health_log(log: bytes) -> dict[str, int | None]:
         "available_spare": avail_spare,
         "available_spare_threshold": avail_thresh,
         "wear_pct": wear_pct,
+        "data_read_bytes": data_read_bytes,
+        "data_written_bytes": data_written_bytes,
+        "power_cycles": power_cycles,
         "power_on_hours": power_on_hours,
+        "unsafe_shutdowns": unsafe_shutdowns,
         "media_errors": media_errors,
     }
 
@@ -692,6 +727,10 @@ def scan_hardware(timeout: int = 25) -> HardwareScanResult:
             poh_val = poh
             r_err_val = r_err
             w_err_val = w_err
+            written_val: int | None = None
+            read_val: int | None = None
+            cycles_val: int | None = None
+            unsafe_val: int | None = None
             health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
 
             if norm_media == "NVMe" or "NVME" in bus_raw.upper():
@@ -706,6 +745,10 @@ def scan_hardware(timeout: int = 25) -> HardwareScanResult:
                     if r_err_val is None and w_err_val is None and nvme["media_errors"] == 0:
                         r_err_val = 0
                         w_err_val = 0
+                    written_val = nvme.get("data_written_bytes")
+                    read_val = nvme.get("data_read_bytes")
+                    cycles_val = nvme.get("power_cycles")
+                    unsafe_val = nvme.get("unsafe_shutdowns")
                     health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
                     if health == "healthy":
                         spare = nvme["available_spare"]
@@ -730,6 +773,10 @@ def scan_hardware(timeout: int = 25) -> HardwareScanResult:
                     write_errors=w_err_val,
                     power_on_hours=poh_val,
                     serial_number=str(item.get("SerialNumber") or "").strip(),
+                    data_written_bytes=written_val,
+                    data_read_bytes=read_val,
+                    power_cycles=cycles_val,
+                    unsafe_shutdowns=unsafe_val,
                 )
             )
 
@@ -800,6 +847,8 @@ def format_hardware_summary(hw: HardwareScanResult | None, anonymize: bool = Tru
                 extras.append(f"temp={d.temperature_c}C")
             if d.wear_pct is not None:
                 extras.append(f"wear={d.wear_pct}%")
+            if d.data_written_bytes is not None:
+                extras.append(f"written={format_disk_tbw(d.data_written_bytes)}")
             if d.read_errors is not None or d.write_errors is not None:
                 extras.append(f"errors={d.read_errors or 0}R/{d.write_errors or 0}W")
             if not anonymize and d.serial_number:
