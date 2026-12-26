@@ -24,6 +24,45 @@ _VENDOR_URLS = {
 _GPU_HEALTH_RANK = {"error": 0, "warning": 1, "outdated": 2, "attention": 3, "healthy": 4}
 _DRV_HEALTH_RANK = {"critical": 0, "warning": 1, "outdated": 2, "healthy": 3}
 
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
+_GENERIC_DRIVER_TOKENS = frozenset({
+    "intel", "microsoft", "windows", "device", "driver", "controller", "adapter",
+    "generic", "standard", "high", "definition", "audio", "system", "root", "port",
+    "ports", "composite", "series", "host", "virtual", "express", "bluetooth", "network",
+    "manager", "register", "registers", "bridge", "client", "server", "service", "services",
+    "queue", "print", "printer", "local", "remote", "volume", "volumes", "storage", "spaces",
+    "kernel", "debug", "debugger", "control", "consumer", "compliant", "dynamic", "application",
+    "loader", "interface", "connect", "connection", "ethernet", "wireless", "radio", "disk",
+    "drive", "drives", "media", "wave", "extensible", "software", "component", "components",
+    "extension", "filter", "monitor", "mouse", "keyboard", "camera", "scanner", "human",
+    "input", "output", "power", "thermal", "processor", "core", "xeon", "pentium", "celeron",
+    "ryzen", "athlon", "epyc", "chipset", "family", "pcie", "sata", "ahci", "nvme", "scsi",
+    "raid", "smbus", "acpi", "serial", "parallel", "channel", "slot", "dock", "dram", "sram",
+    "vram", "base", "main", "primary", "secondary", "internal", "external", "default", "basic",
+    "legacy", "enhanced", "advanced", "integrated", "dedicated", "graphics", "display",
+    "video", "sound", "speaker", "microphone", "headset", "webcam", "touchpad", "fingerprint",
+    "sensor", "battery", "button", "switch", "panel", "board", "card", "chip", "module",
+    "unit", "node", "path", "link", "line", "mode", "type", "class", "model", "gaussian",
+    "mixture", "generation", "enumerator", "redirector", "provider", "proxy", "miniport",
+    "protocol", "transport", "endpoint", "codec", "mixer", "tuner", "capture", "render",
+    "shadow", "copy", "partition", "logical", "physical", "removable", "optical", "cdrom",
+    "floppy", "tape", "smart", "reader", "writer", "usb2", "usb3", "xhci", "ehci", "ohci",
+    "uhci", "uart", "gpio", "apic", "hpet", "timer", "clock", "cmos", "bios", "uefi",
+    "firmware", "security", "trusted", "platform", "crypto", "hyper", "loopback", "tunnel",
+    "teredo", "isatap", "wlan", "wwan", "ndis", "hidclass", "unknown", "other", "compatible",
+    "compat", "direct", "shared", "common", "global", "public", "private", "user", "admin",
+    "auto", "manual", "active", "passive", "ready", "free", "open", "close", "read", "write",
+    "data", "info", "file", "name", "text", "time", "date", "size", "rate", "load", "boot",
+    "init", "sync", "work", "task", "proc", "exec", "call", "send", "recv", "start", "stop",
+})
+
+
+def _is_placeholder_driver_date(dt: datetime | None) -> bool:
+    """Return True for sentinel/placeholder dates (Microsoft inbox 2006-06-21, Intel INF 1970/1968, or missing)."""
+    if dt is None or dt.year < 2000:
+        return True
+    return (dt.year, dt.month, dt.day) == (2006, 6, 21)
+
 
 @dataclass(slots=True)
 class GpuDriverInfo:
@@ -229,10 +268,12 @@ def cross_reference_drivers(
     local_dumps = [df for df in dump_findings if not df.is_external]
 
     # Build lightweight search corpus per finding
-    finding_texts: list[tuple[int, str]] = []
+    finding_corpus: list[tuple[int, str, set[str], set[str]]] = []
     for f in non_noise:
         txt = f"{f.group.provider} {f.group.sample_message} {' '.join(f.detected_drivers)}".lower()
-        finding_texts.append((f.group.count, txt))
+        words = set(_TOKEN_RE.findall(txt))
+        driver_stems = {d.lower().removesuffix(".sys").removesuffix(".dll") for d in f.detected_drivers}
+        finding_corpus.append((f.group.count, txt, words, driver_stems))
 
     for gpu in scan_result.gpus:
         tokens = _gpu_match_tokens(gpu.vendor)
@@ -241,7 +282,7 @@ def cross_reference_drivers(
             dtxt = f"{df.dump.suspected_driver} {df.dump.bugcheck_name}".lower()
             if tokens and any(t in dtxt for t in tokens):
                 crash_cnt += 1
-        for cnt, txt in finding_texts:
+        for _cnt, txt, _words, _driver_stems in finding_corpus:
             if tokens and any(t in txt for t in tokens):
                 if "display" in txt or "nvlddmkm" in txt or "amdkmdag" in txt or "igdkmd" in txt or "tdr" in txt:
                     crash_cnt += 1
@@ -250,9 +291,9 @@ def cross_reference_drivers(
             gpu.health_state = "error"
         elif gpu.crash_count > 0:
             gpu.health_state = "warning"
-        elif gpu.age_days > 365:
+        elif gpu.age_days > 365 and not _is_placeholder_driver_date(gpu.driver_date):
             gpu.health_state = "outdated"
-        elif gpu.age_days > 180:
+        elif gpu.age_days > 180 and not _is_placeholder_driver_date(gpu.driver_date):
             gpu.health_state = "attention"
         else:
             gpu.health_state = "healthy"
@@ -261,15 +302,16 @@ def cross_reference_drivers(
         dev_low = drv.device_name.lower()
         cls_low = drv.device_class.lower()
         # Extract meaningful device keywords (e.g. "ax200", "nvlddmkm", "realtek", "rtx")
-        tokens = [w for w in re.split(r"[^a-z0-9]+", dev_low) if len(w) >= 4 and w not in {
-            "intel", "microsoft", "windows", "device", "driver", "controller", "adapter",
-            "generic", "standard", "high", "definition", "audio", "system", "root", "port",
-            "composite", "series", "host", "virtual", "express", "bluetooth", "network",
-        }]
+        tokens = [
+            w for w in _TOKEN_RE.findall(dev_low)
+            if len(w) >= 4 and not w.isdigit() and w not in _GENERIC_DRIVER_TOKENS
+        ]
         related = 0
-        for _cnt, txt in finding_texts:
-            if any(t in txt for t in tokens[:4]):
-                related += 1
+        if tokens:
+            key_tokens = tokens[:4]
+            for _cnt, _txt, words, driver_stems in finding_corpus:
+                if any(t in words or t in driver_stems for t in key_tokens):
+                    related += 1
         for df in local_dumps:
             sd = (df.dump.suspected_driver or "").lower()
             if cls_low == "display" and (
@@ -278,7 +320,7 @@ def cross_reference_drivers(
                 or ("intel" in dev_low and "igdkmd" in sd)
             ):
                 related += 1
-            elif sd and any(t in sd for t in tokens[:3]):
+            elif sd and tokens and any(t in sd for t in tokens[:3]):
                 related += 1
         drv.related_events = related
 
@@ -286,7 +328,11 @@ def cross_reference_drivers(
             drv.health_state = "critical"
         elif not drv.is_signed or drv.related_events >= 2:
             drv.health_state = "warning"
-        elif drv.age_days > 730 and cls_low in _KEY_DRIVER_CLASSES:
+        elif (
+            drv.age_days > 730
+            and cls_low in _KEY_DRIVER_CLASSES
+            and not _is_placeholder_driver_date(drv.driver_date)
+        ):
             drv.health_state = "outdated"
         else:
             drv.health_state = "healthy"

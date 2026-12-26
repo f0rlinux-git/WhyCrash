@@ -38,6 +38,12 @@ Bilgisayarın aniden kapandı, oyun oynarken ekran dondu, mavi ekran verdi ya da
 | **🤖 İsteğe Bağlı 4 Farklı Yapay Zeka Desteği** | **Hiç yapay zeka kurmadan da %100 çalışır!** İstersen sorunlarını senin için yorumlayıp **3 adımlı sade çözüm planı** çıkarması için şu **4 seçenekten** birini bağlayabilirsin:<br>• **Kendi bilgisayarında (ücretsiz & internetsiz):** **Ollama** veya **LM Studio** — verilerin bilgisayarından hiç çıkmaz.<br>• **Bulut yapay zeka (kendi API anahtarınla):** **Google Gemini** veya **OpenRouter** *(ücretsiz modeller dahil)* — seçtiğinde bilgisayar ve kullanıcı adın otomatik gizlenir. |
 | **🔒 Gizlilik, "Ne Değişti?" Kıyaslaması & Paylaşılabilir Raporlar** | **Reklam, üyelik veya telemetri yok** — varsayılan olarak her şey kendi PC'nde kalır. İki taramayı **Karşılaştır** diyerek sonradan nelerin değiştiğini görebilir, arka planda **sistem tepsisinde (`--tray`) nöbetçi** çalıştırıp yeni çökmede anında bildirim alabilir ve forum/teknik destek için kişisel bilgilerin gizlendiği **logolu HTML, Markdown, PDF ve `.zip`** raporu oluşturabilirsin. |
 
+> [!NOTE]
+> **Sürücü ve Döküm Tarihleri Neden Bazen `2006-06-21`, `1970-01-01` veya Gelecek Bir Tarih Görünebilir?**
+> - **`2006-06-21`:** Microsoft'un tüm yerleşik (inbox) Windows sürücülerine kasten verdiği standart tarihtir; üretici (OEM) sürücülerinin her zaman daha yeni sayılıp öncelik kazanması için kullanılır — hata veya bozuk sürücü değildir.
+> - **`1970-01-01` (veya `1968-07-18`):** Intel yonga seti (Chipset INF) sürücülerinde bilerek kullanılan yer tutucu tarihlerdir ya da zaman damgası boş olan kayıtlarda görünür.
+> - **Anormal geçmiş/gelecek tarihler (BIOS pili & sistem saati):** WhyCrash, tarihleri doğrudan Windows sistem saatinden, Olay Günlüğü'nden ve `.dmp` dosyalarından okur. BIOS/CMOS pili zayıfladığında veya Windows Zaman (`W32Time`) servisi kapalıyken sistem saati kayabilir; bu durumda Windows **Ayarlar → Zaman ve dil → Tarih ve saat → Şimdi eşitle** seçeneğiyle saati eşitlemeniz önerilir.
+
 <details>
 <summary><b>🇬🇧 English — What can you do with WhyCrash? (Simple Guide)</b></summary>
 
@@ -54,6 +60,12 @@ Your PC suddenly restarted, a game froze, a blue screen flashed by, or your SSD 
 | **🛠️ Drivers, Startup Conflicts & Safe Repair** | Spot outdated/problematic GPU & PnP drivers and conflicting background tools (**overlapping overlays, anti-cheat conflicts, duplicate antivirus**). Run Windows' built-in diagnostic and repair tools (`DISM`, `sfc`, `chkdsk`, memory check, battery & sleep reports) from one confirmed live console — no memorizing commands. |
 | **🤖 Optional AI Support — 4 Choices, Your Rules** | **Works 100% offline with zero AI required!** Whenever you want a friendly **3-step plain-language action plan**, connect any of these **4 options**:<br>• **On your own PC (free & offline):** **Ollama** or **LM Studio** — your data never leaves your computer.<br>• **Cloud AI (bring your own API key):** **Google Gemini** or **OpenRouter** *(including free models)* — PC name and username are automatically hidden when selected. |
 | **🔒 Privacy, "What Changed?" Diff & Shareable Reports** | **No ads, no accounts, no telemetry.** Compare baseline snapshots to see what changed over time, run the quiet **System Tray Sentinel (`--tray`)** for instant crash alerts, and export anonymized, branded **HTML, Markdown, PDF & `.zip`** reports ready for forums or tech support. |
+
+> [!NOTE]
+> **Why do some driver or dump dates show `2006-06-21`, `1970-01-01`, or an unusual date?**
+> - **`2006-06-21`:** Microsoft's intentional baseline timestamp for built-in Windows inbox drivers so vendor/OEM drivers always take priority — it does not mean the driver is broken.
+> - **`1970-01-01` (or `1968-07-18`):** Placeholder dates commonly used by Intel Chipset INF packages (or records without a timestamp).
+> - **Unusual past/future timestamps (CMOS battery & system clock):** WhyCrash reads timestamps directly from Windows Event Logs, `.dmp` files, and the OS clock. If a weak BIOS battery or stopped Windows Time (`W32Time`) service causes clock drift, resync via Windows **Settings → Time & language → Date & time → Sync now**.
 
 </details>
 
@@ -73,6 +85,12 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 | **🛠️ Controladores, Conflictos y Reparación Segura** | Detecta controladores GPU/PnP antiguos o problemáticos y programas que chocan en segundo plano (**overlays, anti-cheat, antivirus duplicados**). Ejecuta herramientas seguras de Windows (`DISM`, `sfc`, `chkdsk`, prueba de memoria, informes de batería y suspensión) desde una consola en vivo y con confirmación previa. |
 | **🤖 IA Opcional — 4 Proveedores, Tú Eliges** | **Funciona al 100% sin IA ni internet.** Si deseas un **plan de acción claro en 3 pasos**, puedes conectar cualquiera de estas **4 opciones**:<br>• **En tu propio PC (gratis y sin internet):** **Ollama** o **LM Studio** — tus datos nunca salen de tu equipo.<br>• **IA en la nube (con tu propia clave API):** **Google Gemini** u **OpenRouter** *(incluye modelos gratuitos)* — oculta automáticamente tu nombre de PC y usuario. |
 | **🔒 Privacidad, Comparación e Informes Compartibles** | **Sin anuncios, sin cuentas, sin telemetría.** Compara escaneos anteriores (*¿Qué cambió?*), activa el **centinela en la bandeja (`--tray`)** para avisos inmediatos y exporta informes anónimos con logotipo en **HTML, Markdown, PDF y `.zip`**. |
+
+> [!NOTE]
+> **¿Por qué algunas fechas de controladores o volcados muestran `2006-06-21`, `1970-01-01` o una fecha inusual?**
+> - **`2006-06-21`:** Fecha estándar asignada intencionalmente por Microsoft a los controladores integrados de Windows para que los drivers OEM siempre tengan prioridad — no indica un fallo.
+> - **`1970-01-01` (o `1968-07-18`):** Fechas de marcador usadas habitualmente por paquetes Intel Chipset INF o registros sin marca de tiempo.
+> - **Fechas pasadas/futuras anómalas (pila CMOS y reloj del sistema):** WhyCrash lee las fechas directamente de Windows y de los archivos `.dmp`. Si una pila BIOS agotada o el servicio `W32Time` detenido desincronizan el reloj, sincronízalo en **Configuración → Hora e idioma → Fecha y hora → Sincronizar ahora**.
 
 </details>
 
@@ -181,6 +199,7 @@ WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarı
   - **Yenilenen Vektör PDF Tasarımı & Eksik Donanım/SMART Verileri:** Koyu üst şerit, kategori sağlık ilerleme çubukları, tablo/kart bölünmesini önleyen sayfalama ve **`Sayfa X / Y`** üst/alt bilgisi eklendi; `.md`, `.html`, `.pdf` ve `summary.json` çıktılarının tamamı artık **10 sütunlu Disk & SMART tablosunu** (**Okunan · Yazılan · Çalışma Saati** + NVMe **Açılış / Güvensiz Kapanma / Yedek Alan %**), **RAM DDR/XMP/EXPO** ve **Güvenlik/Kararlılık** rozetlerini içeriyor.
   - **%100 Gizlilik & Aktif Dil Uyumu:** `Kişisel verileri anonimleştir` açıkken `.md`, `.html`, `.pdf` ve destek paketi `.zip` içindeki `summary.json` dahil 4 çıktıda da kişisel bilgiler ve disk seri numaraları temizleniyor; tüm rapor etiketleri aktif uygulama diline (TR/EN/ES) birebir uyuyor.
   - **BSOD Fotoğraf & Ana Pencere Sürükle-Bırak Düzeltmesi:** Hem normal hem **Yönetici (Admin)** modunda (`WM_DROPFILES` / UIPI) sürükle-bırak çalışacak şekilde düzeltildi; `Ctrl+V` ile görsel yapıştırma ve `.jfif` / `.tif` / `.tiff` formatları eklendi.
+  - **Sürücü Sağlığı & Yanlış Pozitif Düzeltmesi:** Microsoft yerleşik (`2006-06-21`) ve Intel yonga seti (`1970-01-01` / `1968-07-18`) yer tutucu tarihli sürücüler artık gereksiz yere `ESKİ` olarak işaretlenmiyor; sürücü olay eşleştirmesi tam kelime eşleşmesine geçirilip genel sözcükler (`manager`, `register`, `client`, `local`, `core`, sayılar vb.) filtrelenerek sağlıklı sürücülerdeki yanlış pozitif `UYARI` etiketleri kaldırıldı.
 
 ### 🎉 v1.5.1'da Neler Yeni?
 
@@ -325,7 +344,7 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 
 **WhyCrash v1.5.2 (`WhyCrash.exe`) SHA-256:**
 ```text
-86fa72f93d757ce5c0f740542bac348f8c91891587fa2bc415ea08ec015f4575
+f2a12390ac4a318db3a76eae83e82175bcc242693dd0df0240b70de2b251a843
 ```
 
 ```powershell
@@ -362,6 +381,7 @@ By default, everything runs locally on your machine with zero telemetry. Optiona
   - **Redesigned Vector PDF & Full Hardware/SMART Export:** Added a dark executive banner, category health progress bars, break-safe pagination, and **`Page X / Y`** headers/footers; `.md`, `.html`, `.pdf`, and `summary.json` now include the **10-column Disk & SMART table** (**Read · Written · Power-On Hours** + NVMe **Power Cycles / Unsafe Shutdowns / Spare %**), **RAM DDR/XMP/EXPO**, and **Security & Stability** flags.
   - **Strict Privacy & Active-Language Parity:** When anonymization is enabled, personal data and disk serial numbers are stripped across all 4 formats (`.md`, `.html`, `.pdf`, and `summary.json` inside `.zip`); all report labels strictly match the active UI language (EN/TR/ES).
   - **BSOD Photo & Window Drag-and-Drop Fix:** Fixed drag-and-drop in both standard and **Administrator** modes (Windows UIPI `WM_DROPFILES`), plus `Ctrl+V` clipboard paste and `.jfif` / `.tif` / `.tiff` support.
+  - **Driver Health & False-Positive Fix:** Microsoft inbox (`2006-06-21`) and Intel chipset placeholder (`1970-01-01` / `1968-07-18`) drivers are no longer falsely flagged as `OUTDATED`; driver event cross-referencing now uses whole-word matching and filters out generic terms (`manager`, `register`, `client`, `local`, `core`, pure numbers, etc.) to eliminate false-positive `WARNING` badges on healthy drivers.
 
 ### 🎉 What's New in v1.5.1
 
@@ -489,7 +509,7 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.5.2):**
 ```text
-86fa72f93d757ce5c0f740542bac348f8c91891587fa2bc415ea08ec015f4575
+f2a12390ac4a318db3a76eae83e82175bcc242693dd0df0240b70de2b251a843
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -511,6 +531,7 @@ Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los prov
   - **PDF Vectorial Rediseñado y Hardware/SMART Completo:** Nuevo encabezado oscuro, barras de progreso de salud, paginación sin cortes y encabezados/pies **`Página X / Y`**; `.md`, `.html`, `.pdf` y `summary.json` incluyen ahora la **tabla de 10 columnas de Disco y SMART** (**Leído · Escrito · Horas encendido** + detalles NVMe), **RAM DDR/XMP/EXPO** e indicadores de **Seguridad y Estabilidad**.
   - **Privacidad Estricta e Idioma Activo:** Al activar la anonimización se ocultan datos personales y números de serie en los 4 formatos (`.md`, `.html`, `.pdf` y `summary.json` dentro del `.zip`); todas las etiquetas coinciden con el idioma activo (ES/EN/TR).
   - **Corrección de Arrastrar y Soltar (BSOD Foto y Ventana):** Corregido tanto en modo normal como **Administrador** (`WM_DROPFILES` / UIPI), con pegado por `Ctrl+V` y soporte para `.jfif` / `.tif` / `.tiff`.
+  - **Salud de Controladores y Corrección de Falsos Positivos:** Los controladores integrados de Microsoft (`2006-06-21`) y marcadores Intel Chipset (`1970-01-01` / `1968-07-18`) ya no se marcan como `ANTIGUO`; el cruce de eventos usa coincidencia por palabra completa y filtra términos genéricos (`manager`, `register`, `client`, `local`, `core`, números, etc.) para evitar falsos positivos de `ADVERTENCIA`.
 
 ### 🎉 Novedades en v1.5.1
 
@@ -638,7 +659,7 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.5.2):**
 ```text
-86fa72f93d757ce5c0f740542bac348f8c91891587fa2bc415ea08ec015f4575
+f2a12390ac4a318db3a76eae83e82175bcc242693dd0df0240b70de2b251a843
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
