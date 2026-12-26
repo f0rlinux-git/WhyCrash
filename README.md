@@ -177,6 +177,10 @@ WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarı
 - **Seçili Disk SMART Detay Şeridi (Her Zaman Görünür):** **Disk & SMART Sağlığı** tablosunun hemen altında fareyle üzerine gelmeden doğrudan okunabilen rozet şeridi eklendi — NVMe disklerde **Okunan · Yazılan · Yedek Alan (%) · Açılış · Güvensiz Kapanma · Çalışma Süresi (`~yıl`)**, HDD'lerde ise çalışma süresi ve kısa donanım açıklaması tek satırda gösteriliyor.
 - **Hafif Disk `Yenile` Butonu:** Sadece disk SMART verilerini arka planda tazeleyen `Yenile` butonu eklendi; tüm Olay Günlüğü/BSOD taramasını tekrarlamadan güncel sıcaklık ve TBW değerlerine anında bakılabilir.
 - **Koyu/Açık Tema & TR/EN/ES Cilası:** Detay şeridi hem koyu hem açık temada yüksek kontrastla ve üç dilde tam çeviriyle doğrulandı.
+- **Mini Güncelleme — PDF Rapor, Gizlilik ve Sürükle-Bırak Düzeltmesi:**
+  - **Yenilenen Vektör PDF Tasarımı & Eksik Donanım/SMART Verileri:** Koyu üst şerit, kategori sağlık ilerleme çubukları, tablo/kart bölünmesini önleyen sayfalama ve **`Sayfa X / Y`** üst/alt bilgisi eklendi; `.md`, `.html`, `.pdf` ve `summary.json` çıktılarının tamamı artık **10 sütunlu Disk & SMART tablosunu** (**Okunan · Yazılan · Çalışma Saati** + NVMe **Açılış / Güvensiz Kapanma / Yedek Alan %**), **RAM DDR/XMP/EXPO** ve **Güvenlik/Kararlılık** rozetlerini içeriyor.
+  - **%100 Gizlilik & Aktif Dil Uyumu:** `Kişisel verileri anonimleştir` açıkken `.md`, `.html`, `.pdf` ve destek paketi `.zip` içindeki `summary.json` dahil 4 çıktıda da kişisel bilgiler ve disk seri numaraları temizleniyor; tüm rapor etiketleri aktif uygulama diline (TR/EN/ES) birebir uyuyor.
+  - **BSOD Fotoğraf & Ana Pencere Sürükle-Bırak Düzeltmesi:** Hem normal hem **Yönetici (Admin)** modunda (`WM_DROPFILES` / UIPI) sürükle-bırak çalışacak şekilde düzeltildi; `Ctrl+V` ile görsel yapıştırma ve `.jfif` / `.tif` / `.tiff` formatları eklendi.
 
 ### 🎉 v1.5.1'da Neler Yeni?
 
@@ -321,7 +325,7 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 
 **WhyCrash v1.5.2 (`WhyCrash.exe`) SHA-256:**
 ```text
-bd57203e8eb2b01ba724d2f044ea738778eaa3065946cde3f0189f59c1a491cd
+86fa72f93d757ce5c0f740542bac348f8c91891587fa2bc415ea08ec015f4575
 ```
 
 ```powershell
@@ -354,6 +358,10 @@ By default, everything runs locally on your machine with zero telemetry. Optiona
 - **Selected-Disk SMART Detail Bar (Always Visible):** Added a clean pill bar directly beneath **Disk & SMART Health** so users no longer have to hover — NVMe drives show **Read · Written · Spare (%) · Power Cycles · Unsafe Shutdowns · Readable Uptime**, while spinning HDDs show uptime and a clear one-line note.
 - **Lightweight Disk `Refresh` Button:** Refreshes only physical disk SMART telemetry in the background without re-running Event Log/BSOD/driver scans.
 - **Dark/Light & TR/EN/ES Polish:** Verified single-line layout, contrast, and full localization across Dark and Light themes in all three languages.
+- **Mini Update — PDF Report, Privacy & Drag-and-Drop Fix:**
+  - **Redesigned Vector PDF & Full Hardware/SMART Export:** Added a dark executive banner, category health progress bars, break-safe pagination, and **`Page X / Y`** headers/footers; `.md`, `.html`, `.pdf`, and `summary.json` now include the **10-column Disk & SMART table** (**Read · Written · Power-On Hours** + NVMe **Power Cycles / Unsafe Shutdowns / Spare %**), **RAM DDR/XMP/EXPO**, and **Security & Stability** flags.
+  - **Strict Privacy & Active-Language Parity:** When anonymization is enabled, personal data and disk serial numbers are stripped across all 4 formats (`.md`, `.html`, `.pdf`, and `summary.json` inside `.zip`); all report labels strictly match the active UI language (EN/TR/ES).
+  - **BSOD Photo & Window Drag-and-Drop Fix:** Fixed drag-and-drop in both standard and **Administrator** modes (Windows UIPI `WM_DROPFILES`), plus `Ctrl+V` clipboard paste and `.jfif` / `.tif` / `.tiff` support.
 
 ### 🎉 What's New in v1.5.1
 
@@ -481,7 +489,7 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.5.2):**
 ```text
-bd57203e8eb2b01ba724d2f044ea738778eaa3065946cde3f0189f59c1a491cd
+86fa72f93d757ce5c0f740542bac348f8c91891587fa2bc415ea08ec015f4575
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -499,6 +507,10 @@ Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los prov
 - **Barra de Detalle SMART del Disco Seleccionado:** Nueva barra de insignias justo debajo de **Salud de Disco y SMART** para ver sin pasar el cursor **Leído · Escrito · Reserva (%) · Encendidos · Apagados inseguros · Tiempo activo** en NVMe, y el tiempo activo junto a una nota clara en HDD mecánicos.
 - **Botón ligero `Actualizar` para discos:** Refresca únicamente la telemetría SMART de los discos en segundo plano sin repetir todo el análisis de eventos/BSOD.
 - **Pulido Oscuro/Claro y TR/EN/ES:** Diseño en una sola línea, contraste y traducciones verificados en ambos temas y los tres idiomas.
+- **Mini actualización — Reporte PDF, Privacidad y Arrastrar/Soltar:**
+  - **PDF Vectorial Rediseñado y Hardware/SMART Completo:** Nuevo encabezado oscuro, barras de progreso de salud, paginación sin cortes y encabezados/pies **`Página X / Y`**; `.md`, `.html`, `.pdf` y `summary.json` incluyen ahora la **tabla de 10 columnas de Disco y SMART** (**Leído · Escrito · Horas encendido** + detalles NVMe), **RAM DDR/XMP/EXPO** e indicadores de **Seguridad y Estabilidad**.
+  - **Privacidad Estricta e Idioma Activo:** Al activar la anonimización se ocultan datos personales y números de serie en los 4 formatos (`.md`, `.html`, `.pdf` y `summary.json` dentro del `.zip`); todas las etiquetas coinciden con el idioma activo (ES/EN/TR).
+  - **Corrección de Arrastrar y Soltar (BSOD Foto y Ventana):** Corregido tanto en modo normal como **Administrador** (`WM_DROPFILES` / UIPI), con pegado por `Ctrl+V` y soporte para `.jfif` / `.tif` / `.tiff`.
 
 ### 🎉 Novedades en v1.5.1
 
@@ -626,7 +638,7 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.5.2):**
 ```text
-bd57203e8eb2b01ba724d2f044ea738778eaa3065946cde3f0189f59c1a491cd
+86fa72f93d757ce5c0f740542bac348f8c91891587fa2bc415ea08ec015f4575
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
