@@ -613,6 +613,29 @@ def _draw_bell(p: QPainter, color: QColor) -> None:
     p.drawLine(QPointF(10.2, 18.8), QPointF(13.8, 18.8))
 
 
+def _draw_trash(p: QPainter, color: QColor) -> None:
+    """Clean trash can icon for safe delete / cleanup actions."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawLine(QPointF(4.5, 6.8), QPointF(19.5, 6.8))
+    handle = QPainterPath()
+    handle.moveTo(9.2, 6.8)
+    handle.lineTo(9.2, 4.8)
+    handle.quadTo(12.0, 3.8, 14.8, 4.8)
+    handle.lineTo(14.8, 6.8)
+    p.drawPath(handle)
+    body = QPainterPath()
+    body.moveTo(6.4, 6.8)
+    body.lineTo(7.4, 19.2)
+    body.quadTo(7.6, 20.2, 8.6, 20.2)
+    body.lineTo(15.4, 20.2)
+    body.quadTo(16.4, 20.2, 16.6, 19.2)
+    body.lineTo(17.6, 6.8)
+    p.drawPath(body)
+    p.drawLine(QPointF(10.2, 10.6), QPointF(10.5, 16.6))
+    p.drawLine(QPointF(13.8, 10.6), QPointF(13.5, 16.6))
+
+
 def _draw_fallback(p: QPainter, color: QColor) -> None:
     """Minimal circular indicator for unknown icon names."""
     p.setPen(_make_pen(color))
@@ -661,6 +684,7 @@ _ICON_DRAWERS: dict[str, Callable[[QPainter, QColor], None]] = {
     "mute": _draw_mute,
     "zip": _draw_zip,
     "bell": _draw_bell,
+    "trash": _draw_trash,
 }
 
 

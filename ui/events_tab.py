@@ -49,6 +49,7 @@ class EventsTabWidget(QWidget):
     manage_ignores_requested = pyqtSignal()
     toggle_mute_requested = pyqtSignal(str, int)
     open_repair_tool_requested = pyqtSignal(str)
+    clear_logs_requested = pyqtSignal()
 
     def __init__(self, translator: Translator, theme: str = "dark", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -146,6 +147,13 @@ class EventsTabWidget(QWidget):
         self.import_evtx_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.import_evtx_btn.clicked.connect(self.import_evtx_requested.emit)
         bl.addWidget(self.import_evtx_btn)
+
+        self.clear_logs_btn = QPushButton()
+        self.clear_logs_btn.setProperty("variant", "danger")
+        self.clear_logs_btn.setIconSize(QSize(14, 14))
+        self.clear_logs_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_logs_btn.clicked.connect(self.clear_logs_requested.emit)
+        bl.addWidget(self.clear_logs_btn)
         lay.addWidget(bar)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -234,9 +242,9 @@ class EventsTabWidget(QWidget):
         # Smart Repair Deep-Link Bar
         self.evt_rec_box = QFrame()
         self.evt_rec_box.setObjectName("inspectorCard")
-        self.evt_rec_lay = QHBoxLayout(self.evt_rec_box)
-        self.evt_rec_lay.setContentsMargins(14, 8, 14, 8)
-        self.evt_rec_lay.setSpacing(8)
+        self.evt_rec_lay = QVBoxLayout(self.evt_rec_box)
+        self.evt_rec_lay.setContentsMargins(14, 10, 14, 10)
+        self.evt_rec_lay.setSpacing(6)
         self.evt_rec_box.setVisible(False)
         il.addWidget(self.evt_rec_box)
 
@@ -408,6 +416,7 @@ class EventsTabWidget(QWidget):
         self.evt_ai_copy_btn.setIcon(make_icon("copy", text, 14))
         self.evt_raw_icon.setPixmap(make_pixmap("code", p["accent"], 16))
         self.evt_copy_anon_btn.setIcon(make_icon("copy", text, 14))
+        self.clear_logs_btn.setIcon(make_icon("trash", "#ffffff", 14))
 
     def retranslate_ui(self, is_cloud: bool = False, provider_label: str = "") -> None:
         tr = self._tr
@@ -479,6 +488,8 @@ class EventsTabWidget(QWidget):
         self.evt_raw_edit.setPlaceholderText(tr.t("inspector.raw_empty"))
         self.evt_copy_anon_btn.setText(tr.t("inspector.copy_anon"))
         self.import_evtx_btn.setText(tr.t("evtx.import_btn"))
+        self.clear_logs_btn.setText(tr.t("evlog.clear_btn"))
+        self.clear_logs_btn.setToolTip(tr.t("evlog.clear_tip"))
         self.set_muted_count(getattr(self, "_muted_count", 0))
         self.evt_mute_btn.setIcon(make_icon("mute", get_palette(self._theme)["text_muted"], 13))
         if self._selected_finding is not None:
@@ -764,7 +775,9 @@ class EventsTabWidget(QWidget):
                 w.deleteLater()
         rec_ids = recommend_actions_for_finding(f)
         if rec_ids:
-            self.evt_rec_lay.addWidget(QLabel(f"<b>{tr.t('repair_link.prefix')}</b>"))
+            pref_lbl = QLabel(f"<b>{tr.t('repair_link.prefix')}</b>")
+            pref_lbl.setWordWrap(True)
+            self.evt_rec_lay.addWidget(pref_lbl)
             for aid in rec_ids:
                 act = get_repair_action(aid)
                 if act is None:
@@ -773,8 +786,7 @@ class EventsTabWidget(QWidget):
                 btn.setCursor(Qt.CursorShape.PointingHandCursor)
                 btn.setIcon(make_icon("tool", p["primary"], 13))
                 btn.clicked.connect(lambda _=False, target_id=aid: self.open_repair_tool_requested.emit(target_id))
-                self.evt_rec_lay.addWidget(btn)
-            self.evt_rec_lay.addStretch(1)
+                self.evt_rec_lay.addWidget(btn, alignment=Qt.AlignmentFlag.AlignLeft)
             self.evt_rec_box.setVisible(True)
         else:
             self.evt_rec_box.setVisible(False)

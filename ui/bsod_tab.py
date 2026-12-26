@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Callable
 
 from PyQt6.QtCore import QDate, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont
+from PyQt6.QtGui import QColor, QFont, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -48,6 +49,8 @@ class BsodTabWidget(QWidget):
     cancel_ai_requested = pyqtSignal()
     copy_text_requested = pyqtSignal(str)
     open_repair_tool_requested = pyqtSignal(str)
+    delete_dump_requested = pyqtSignal(object)
+    cleanup_old_dumps_requested = pyqtSignal()
 
     def __init__(self, translator: Translator, theme: str = "dark", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -94,6 +97,10 @@ class BsodTabWidget(QWidget):
         self.dumps_hdr_icon.setFixedSize(16, 16)
         self.dumps_hdr_lbl = QLabel()
         self.dumps_hdr_lbl.setObjectName("mutedLabel")
+        self.cleanup_old_btn = QPushButton()
+        self.cleanup_old_btn.setIconSize(QSize(15, 15))
+        self.cleanup_old_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cleanup_old_btn.clicked.connect(self.cleanup_old_dumps_requested.emit)
         self.photo_bsod_btn = QPushButton()
         self.photo_bsod_btn.setIconSize(QSize(15, 15))
         self.photo_bsod_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -105,6 +112,7 @@ class BsodTabWidget(QWidget):
         self.inspect_dmp_btn.clicked.connect(self.inspect_dump_requested.emit)
         hl.addWidget(self.dumps_hdr_icon)
         hl.addWidget(self.dumps_hdr_lbl, 1)
+        hl.addWidget(self.cleanup_old_btn)
         hl.addWidget(self.photo_bsod_btn)
         hl.addWidget(self.inspect_dmp_btn)
         lay.addWidget(hdr)
@@ -176,6 +184,13 @@ class BsodTabWidget(QWidget):
         self._configure_table(self.dumps_table, ["", "", "", "", ""], row_height=34)
         self.dumps_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.dumps_table.itemSelectionChanged.connect(self._on_dump_selected)
+        self.dumps_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.dumps_table.customContextMenuRequested.connect(self._on_dump_context_menu)
+        self._delete_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Delete), self.dumps_table)
+        self._delete_shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+        self._delete_shortcut.activated.connect(
+            lambda: self.delete_dump_requested.emit(self._selected_dump) if self._selected_dump else None
+        )
         splitter.addWidget(self.dumps_table)
 
         scroll = QScrollArea()
@@ -185,6 +200,7 @@ class BsodTabWidget(QWidget):
 
         insp_wrap = QWidget()
         insp_wrap.setMinimumWidth(0)
+        self._insp_wrap = insp_wrap
         il = QVBoxLayout(insp_wrap)
         il.setContentsMargins(6, 2, 8, 14)
         il.setSpacing(10)
@@ -213,6 +229,15 @@ class BsodTabWidget(QWidget):
         dmp_pill_row.addWidget(self.dmp_lkr_badge_lbl)
         dmp_pill_row.addWidget(self.dmp_ext_badge_lbl)
         dmp_pill_row.addStretch(1)
+        self.dmp_delete_btn = QPushButton()
+        self.dmp_delete_btn.setProperty("variant", "danger")
+        self.dmp_delete_btn.setIconSize(QSize(13, 13))
+        self.dmp_delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dmp_delete_btn.setVisible(False)
+        self.dmp_delete_btn.clicked.connect(
+            lambda: self.delete_dump_requested.emit(self._selected_dump) if self._selected_dump else None
+        )
+        dmp_pill_row.addWidget(self.dmp_delete_btn)
         hc_lay.addLayout(dmp_pill_row)
 
         self.dmp_title_lbl = QLabel()
@@ -250,9 +275,9 @@ class BsodTabWidget(QWidget):
         # Smart Repair Deep-Link Bar
         self.dmp_rec_box = QFrame()
         self.dmp_rec_box.setObjectName("inspectorCard")
-        self.dmp_rec_lay = QHBoxLayout(self.dmp_rec_box)
-        self.dmp_rec_lay.setContentsMargins(14, 8, 14, 8)
-        self.dmp_rec_lay.setSpacing(8)
+        self.dmp_rec_lay = QVBoxLayout(self.dmp_rec_box)
+        self.dmp_rec_lay.setContentsMargins(14, 10, 14, 10)
+        self.dmp_rec_lay.setSpacing(6)
         self.dmp_rec_box.setVisible(False)
         il.addWidget(self.dmp_rec_box)
 
@@ -265,6 +290,7 @@ class BsodTabWidget(QWidget):
         self.dmp_meta_hdr.setObjectName("sectionTitle")
         self.dmp_meta_table = QTableWidget()
         self._configure_table(self.dmp_meta_table, ["Key", "Value"], row_height=28)
+        self.dmp_meta_table.setMinimumWidth(0)
         self.dmp_meta_table.setWordWrap(False)
         self.dmp_meta_table.horizontalHeader().setVisible(False)
         self.dmp_meta_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -312,6 +338,7 @@ class BsodTabWidget(QWidget):
         wd_hdr_row.setSpacing(8)
         self.dmp_windbg_hdr = QLabel()
         self.dmp_windbg_hdr.setObjectName("sectionTitle")
+        self._make_wrappable(self.dmp_windbg_hdr)
         self.dmp_windbg_install_btn = QPushButton()
         self.dmp_windbg_install_btn.setProperty("variant", "primary")
         self.dmp_windbg_install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -422,12 +449,20 @@ class BsodTabWidget(QWidget):
         self.dmp_ai_cancel_btn.setIcon(make_icon("x", text, 14))
         self.dmp_ai_copy_btn.setIcon(make_icon("copy", text, 14))
         self.photo_bsod_btn.setIcon(make_icon("camera", text, 15))
+        self.cleanup_old_btn.setIcon(make_icon("trash", text, 15))
+        self.dmp_delete_btn.setIcon(make_icon("trash", "#ffffff", 13))
 
     def retranslate_ui(self, is_cloud: bool = False, provider_label: str = "") -> None:
         tr = self._tr
         self.dumps_hdr_lbl.setText(tr.t("dumps.header"))
+        self.cleanup_old_btn.setText(tr.t("dumps.cleanup_30d_btn"))
+        self.cleanup_old_btn.setToolTip(tr.t("dumps.cleanup_30d_tip"))
         self.photo_bsod_btn.setText(tr.t("dumps.photo_btn"))
         self.inspect_dmp_btn.setText(tr.t("dumps.inspect_btn"))
+        if self._selected_dump is not None:
+            self.dmp_delete_btn.setText(
+                tr.t("dumps.remove_ext_btn" if self._selected_dump.is_external else "dumps.delete_btn")
+            )
         self.dmp_search_edit.setPlaceholderText(tr.t("filter.dumps_search_placeholder"))
 
         prev_type = self.dmp_type_filter.currentData() or "all"
@@ -593,6 +628,7 @@ class BsodTabWidget(QWidget):
             self.dmp_badge_lbl.setVisible(False)
             self.dmp_lkr_badge_lbl.setVisible(False)
             self.dmp_ext_badge_lbl.setVisible(False)
+            self.dmp_delete_btn.setVisible(False)
             self.dmp_title_lbl.setText(self._tr.t("dumps.empty"))
             self.dmp_summary_lbl.setText("")
             self.dmp_corr_box.setVisible(False)
@@ -612,10 +648,30 @@ class BsodTabWidget(QWidget):
             self.dmp_search_edit.clear()
         for r, df in enumerate(self._filtered_dumps):
             if df.finding_id == finding_id:
+                self.dumps_table.blockSignals(True)
                 self.dumps_table.selectRow(r)
+                self.dumps_table.blockSignals(False)
                 self._show_dump_detail(df)
                 return True
         return False
+
+    def _on_dump_context_menu(self, pos) -> None:
+        item = self.dumps_table.itemAt(pos)
+        if item is None:
+            return
+        row = item.row()
+        if not (0 <= row < len(self._filtered_dumps)):
+            return
+        self.dumps_table.selectRow(row)
+        df = self._filtered_dumps[row]
+        menu = QMenu(self)
+        act_text = self._tr.t("dumps.remove_ext_btn" if df.is_external else "dumps.delete_btn")
+        delete_act = menu.addAction(
+            make_icon("trash", get_palette(self._theme)["critical"], 14),
+            act_text,
+        )
+        delete_act.triggered.connect(lambda _=False, target=df: self.delete_dump_requested.emit(target))
+        menu.exec(self.dumps_table.viewport().mapToGlobal(pos))
 
     def _on_dump_selected(self) -> None:
         rows = self.dumps_table.selectionModel().selectedRows()
@@ -632,6 +688,8 @@ class BsodTabWidget(QWidget):
         d = df.dump
 
         self.dmp_badge_lbl.setVisible(True)
+        self.dmp_delete_btn.setText(tr.t("dumps.remove_ext_btn" if df.is_external else "dumps.delete_btn"))
+        self.dmp_delete_btn.setVisible(True)
         self.dmp_badge_lbl.setText(f"{d.bugcheck_code or 'DUMP'} • {d.dump_format}")
         badge_fg = p["accent"] if df.is_live_kernel else p["critical"]
         badge_bg = p["accent_soft"] if df.is_live_kernel else p.get("critical_soft", p["accent_soft"])
@@ -702,7 +760,9 @@ class BsodTabWidget(QWidget):
                 w.deleteLater()
         rec_ids = recommend_actions_for_dump(df)
         if rec_ids:
-            self.dmp_rec_lay.addWidget(QLabel(f"<b>{tr.t('repair_link.prefix')}</b>"))
+            pref_lbl = QLabel(f"<b>{tr.t('repair_link.prefix')}</b>")
+            pref_lbl.setWordWrap(True)
+            self.dmp_rec_lay.addWidget(pref_lbl)
             for aid in rec_ids:
                 act = get_repair_action(aid)
                 if act is None:
@@ -711,8 +771,7 @@ class BsodTabWidget(QWidget):
                 btn.setCursor(Qt.CursorShape.PointingHandCursor)
                 btn.setIcon(make_icon("tool", p["primary"], 13))
                 btn.clicked.connect(lambda _=False, target_id=aid: self.open_repair_tool_requested.emit(target_id))
-                self.dmp_rec_lay.addWidget(btn)
-            self.dmp_rec_lay.addStretch(1)
+                self.dmp_rec_lay.addWidget(btn, alignment=Qt.AlignmentFlag.AlignLeft)
             self.dmp_rec_box.setVisible(True)
         else:
             self.dmp_rec_box.setVisible(False)

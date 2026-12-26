@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.5.2-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.5.2)
+[![Version](https://img.shields.io/badge/Version-v1.6.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.6.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -190,6 +190,15 @@ Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyi
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
 
+### 🎉 v1.6.0'da Neler Yeni?
+
+> **Neden bu güncellemeyi getirdim?** Bir çökme sorununu çözdükten sonra bile eski `.dmp` dosyaları ve geçmiş Olay Günlüğü kayıtları listede kalıp sağlık puanını düşürmeye devam ediyordu. Karmaşık sistem klasörleriyle uğraşmadan, Windows dosyalarına zarar vermeden eski kayıtları doğrudan uygulama içinden güvenle temizleyebilmen için **v1.6.0**'ı hazırladım.
+
+- **Güvenli Çökme Dökümü Silme (Geri Dönüşüm Kutusu):** **BSOD ve Minidump** sekmesinde seçili dökümü detay kartındaki **`Sil`** butonuyla, listede **sağ tık → `Sil`** menüsüyle veya **`Delete`** tuşuyla silebilirsin. Dosyalar kalıcı olarak yok edilmez, onay sonrası Windows **Geri Dönüşüm Kutusu'na** gönderilir; sağlık puanı anında güncellenir. Harici (`[EXT]`) dosyalarda diskteki dosyaya dokunulmaz, yalnızca listeden kaldırılır.
+- **Tek Tıkla `30+ Gün Temizle`:** 30 günden eski tüm yerel çökme dökümlerini (`Minidump`, `LiveKernelReports`, `CrashDumps`) onay alarak topluca Geri Dönüşüm Kutusu'na taşır ve sağlık puanını anında tazeler (sistem klasörleri için gerekirse tek tıkla UAC yönlendirmesi yapar).
+- **Güvenli Windows Olay Günlüğü Sıfırlama (`System` / `Application`):** **Olaylar** sekmesindeki **`Günlüğü Sıfırla...`** penceresinden yalnızca `System` ve/veya `Application` günlüklerini güvenle sıfırlayabilirsin. Varsayılan olarak açık **`.evtx` yedekleme** (`Belgeler\WhyCrash_Backups`) ile eski kayıtlar korunur; Windows **`Security` günlüğüne kesinlikle dokunulmaz** (antivirüs/Defender uyarılarını önler). Temizlik sonrası tarama ve sağlık puanı otomatik yenilenir.
+- **Arayüz & Yerleşim Düzeltmesi:** **BSOD** ve **Olaylar** sekmelerindeki *Önerilen Araç Kutusu Kontrolleri* çubuğu dikey düzene alınarak uzun Türkçe/İspanyolca butonların sağ paneli taşırması ve `Sil` butonunu gizlemesi tamamen giderildi.
+
 ### 🎉 v1.5.2'da Neler Yeni?
 
 - **Seçili Disk SMART Detay Şeridi (Her Zaman Görünür):** **Disk & SMART Sağlığı** tablosunun hemen altında fareyle üzerine gelmeden doğrudan okunabilen rozet şeridi eklendi — NVMe disklerde **Okunan · Yazılan · Yedek Alan (%) · Açılış · Güvensiz Kapanma · Çalışma Süresi (`~yıl`)**, HDD'lerde ise çalışma süresi ve kısa donanım açıklaması tek satırda gösteriliyor.
@@ -336,15 +345,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.3.0 paket içeriği (`releases/v1.3.0/`):** `WhyCrash.exe`, `WhyCrash-v1.3.0-win64.zip`, `WhyCrash-v1.3.0-win64.rar`, `SHA256SUMS.txt`
+- **v1.6.0 paket içeriği (`releases/v1.6.0/`):** `WhyCrash.exe`, `WhyCrash-v1.6.0-win64.zip`, `WhyCrash-v1.6.0-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.5.2 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.6.0 (`WhyCrash.exe`) SHA-256:**
 ```text
-f2a12390ac4a318db3a76eae83e82175bcc242693dd0df0240b70de2b251a843
+157c86d71677a5a3fecc72deca741a091581cc6ed95efffb73c671c864ceb25b
 ```
 
 ```powershell
@@ -371,6 +380,15 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🎉 What's New in v1.6.0
+
+> **Why I built this update:** Even after fixing a crash or driver issue, old Windows `.dmp` files and past Event Log entries kept sitting in the list and lowering your Health Score. I built **v1.6.0** so you can safely clean up old history right inside WhyCrash — with confirmations, Recycle Bin safety, and optional `.evtx` backups — without hunting through system folders or risking Windows files.
+
+- **Safe Crash Dump Deletion (Recycle Bin):** Delete the selected dump via the **BSOD & Minidump** inspector **`Delete`** button, the table **right-click menu**, or the **`Delete`** key. Local files move to the **Windows Recycle Bin** after confirmation and Health Score refreshes immediately. External (`[EXT]`) dumps are only removed from the list without touching the original file.
+- **One-Click `Clean 30+ Days`:** Moves all local crash dumps older than 30 days (`Minidump`, `LiveKernelReports`, `CrashDumps`) to the Recycle Bin with one confirmation and instant re-analysis (with clean UAC relaunch guidance for system dump folders).
+- **Safe Windows Event Log Reset (`System` / `Application` only):** The new **`Clear Logs...`** dialog in **Events** clears `System` and/or `Application` channels without affecting Windows files or drivers. Includes **`.evtx` backup enabled by default** (`Documents\WhyCrash_Backups`) and strictly **never touches the Windows `Security` audit log** (preventing AV/Defender alerts). Automatically rescans and refreshes Health Score afterward.
+- **Inspector Layout Fix:** Switched the *Recommended Toolbox Checks* bar in both **BSOD** and **Events** tabs to a clean vertical layout so long localized buttons never push the `Delete` button off the right edge.
 
 ### 🎉 What's New in v1.5.2
 
@@ -507,9 +525,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.5.2):**
+- **SHA-256 (`WhyCrash.exe` v1.6.0):**
 ```text
-f2a12390ac4a318db3a76eae83e82175bcc242693dd0df0240b70de2b251a843
+157c86d71677a5a3fecc72deca741a091581cc6ed95efffb73c671c864ceb25b
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -521,6 +539,15 @@ f2a12390ac4a318db3a76eae83e82175bcc242693dd0df0240b70de2b251a843
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades en v1.6.0
+
+> **¿Por qué lancé esta actualización?** Incluso después de solucionar un fallo o un controlador, los volcados `.dmp` antiguos y los registros pasados seguían ocupando la lista y bajando tu puntuación de salud. Creé **v1.6.0** para que puedas limpiar el historial antiguo directamente desde WhyCrash de forma segura — con confirmación, Papelera de reciclaje y copias `.evtx` opcionales — sin tocar carpetas del sistema ni dañar Windows.
+
+- **Eliminación Segura de Volcados (Papelera de reciclaje):** Elimina el volcado seleccionado desde el botón **`Eliminar`** del inspector, el **menú de clic derecho** en la tabla o la tecla **`Supr` (`Delete`)**. Los archivos locales se envían a la **Papelera de reciclaje** tras confirmar y la puntuación se recalcula al instante. Los volcados externos (`[EXT]`) solo se quitan de la lista sin tocar el archivo original.
+- **`Limpiar +30 días` con un clic:** Envía a la Papelera todos los volcados locales con más de 30 días (`Minidump`, `LiveKernelReports`, `CrashDumps`) tras confirmación y actualiza la puntuación al momento (con aviso UAC si se requieren permisos de Administrador).
+- **Limpieza Segura de Registros de Windows (`System` / `Application`):** El nuevo diálogo **`Limpiar registros...`** en **Eventos** vacía `System` y/o `Application` sin afectar archivos ni controladores. Incluye **copia `.evtx` activada por defecto** (`Documentos\WhyCrash_Backups`) y **nunca toca el registro `Security`** (evita alertas de antivirus/Defender). Tras limpiar, el análisis y la puntuación se actualizan automáticamente.
+- **Corrección de diseño del inspector:** La barra de *Controles recomendados* en **BSOD** y **Eventos** ahora usa diseño vertical para que los botones largos nunca desplacen el botón `Eliminar` fuera de la pantalla.
 
 ### 🎉 Novedades en v1.5.2
 
@@ -657,9 +684,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.5.2):**
+- **SHA-256 (`WhyCrash.exe` v1.6.0):**
 ```text
-f2a12390ac4a318db3a76eae83e82175bcc242693dd0df0240b70de2b251a843
+157c86d71677a5a3fecc72deca741a091581cc6ed95efffb73c671c864ceb25b
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -684,6 +711,7 @@ WhyCrash/
 │   ├── storage_scanner.py      # Live drives, hybrid disk analyzer & installed apps reader
 │   ├── wer_scanner.py          # Win32_ReliabilityRecords app crash summary collector
 │   ├── ignore_rules.py         # QSettings custom muted (provider, event_id) rules
+│   ├── log_cleaner.py          # Recycle Bin dump cleanup & System/Application event log reset
 │   ├── snapshot_manager.py     # Privacy-safe baseline snapshots & diff engine
 │   ├── repair_runner.py        # Safe diagnostic/repair toolbox + smart deep-link recommender
 │   ├── analyzer.py             # KB matcher, Health Score v2, LKR/SMART/WER weighting
@@ -705,14 +733,15 @@ WhyCrash/
 │   ├── incident_dialog.py      # Correlated incident timeline, repair links & AI root-cause
 │   ├── diff_dialog.py          # Baseline Snapshot & Diff comparison modal
 │   ├── ignore_rules_dialog.py  # Custom muted rules manager modal
+│   ├── clear_logs_dialog.py    # Safe System/Application event log reset modal with .evtx backup
 │   ├── ai_dialog.py            # Local & BYOK Cloud AI settings dialog
 │   ├── bsod_photo_dialog.py    # BSOD Photo Analyzer modal
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 73-test unittest suite (11 files: core, UI, MFT, telemetry, i18n)
+├── tests/                      # 93-test unittest suite (14 files: core, UI, MFT, telemetry, i18n)
 ├── data/error_kb.json          # 65 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (619 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (685 keys x 3 languages)
 ├── assets/
 │   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
 │   └── icon.ico                # Multi-resolution Windows app icon

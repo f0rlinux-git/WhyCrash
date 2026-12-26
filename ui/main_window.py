@@ -13,6 +13,7 @@ from PyQt6.QtGui import QAction, QDesktopServices, QDragEnterEvent, QDragMoveEve
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -72,6 +73,14 @@ from core.reporter import (
     generate_html_report,
     generate_markdown_report,
 )
+from core.log_cleaner import (
+    EventLogClearResult,
+    EventLogClearWorker,
+    delete_dump_file,
+    delete_old_dumps,
+    find_old_dumps,
+    requires_admin_for_dump,
+)
 from core.snapshot_manager import build_snapshot, list_snapshots, save_snapshot
 from core.update_analyzer import PendingUpdate, PendingUpdatesWorker
 from core.utils import (
@@ -82,6 +91,7 @@ from core.utils import (
     anonymize_text,
     enable_uipi_file_drop,
     extract_wm_dropfiles,
+    format_bytes,
     get_system_info,
     is_admin,
     is_startup_enabled,
@@ -92,6 +102,7 @@ from core.utils import (
 from .ai_dialog import AISettingsDialog
 from .bsod_photo_dialog import BSODPhotoDialog
 from .bsod_tab import BsodTabWidget
+from .clear_logs_dialog import ClearEventLogsDialog
 from .diff_dialog import SnapshotDiffDialog
 from .drivers_tab import DriversTabWidget
 from .events_tab import EventsTabWidget
@@ -148,6 +159,7 @@ class MainWindow(QMainWindow):
         self._windbg_worker: WinDbgWorker | None = None
         self._windbg_install_worker: WinDbgInstallWorker | None = None
         self._pending_worker: PendingUpdatesWorker | None = None
+        self._clear_logs_worker: EventLogClearWorker | None = None
         self._pending_security_dismissed = False
         self._pending_updates_checked_once = False
 
@@ -262,6 +274,7 @@ class MainWindow(QMainWindow):
         self.events_tab.manage_ignores_requested.connect(self._open_ignore_rules_dialog)
         self.events_tab.toggle_mute_requested.connect(self._toggle_mute_rule)
         self.events_tab.open_repair_tool_requested.connect(self._open_repair_tool)
+        self.events_tab.clear_logs_requested.connect(self._on_clear_event_logs)
 
         self.dumps_tab = BsodTabWidget(self._tr, self._theme, self)
         self.dumps_tab.inspect_dump_requested.connect(self._open_manual_dump)
@@ -273,6 +286,8 @@ class MainWindow(QMainWindow):
         self.dumps_tab.cancel_ai_requested.connect(self._cancel_ai)
         self.dumps_tab.copy_text_requested.connect(self._copy_text)
         self.dumps_tab.open_repair_tool_requested.connect(self._open_repair_tool)
+        self.dumps_tab.delete_dump_requested.connect(self._on_delete_selected_dump)
+        self.dumps_tab.cleanup_old_dumps_requested.connect(self._on_cleanup_old_dumps)
 
         self.updates_tab = UpdatesTabWidget(self._tr, self._theme, self)
         self.updates_tab.check_pending_requested.connect(self._on_check_pending_updates)
@@ -1515,6 +1530,223 @@ class MainWindow(QMainWindow):
         self._render_report()
         self.dumps_tab.dumps_table.selectRow(0)
 
+    # ------------------------------------------------------------------
+    # Safe Crash Dump Cleanup & Event Log Reset (System / Application)
+    # ------------------------------------------------------------------
+    def _prompt_relaunch_for_dump_delete(self) -> None:
+        ans = QMessageBox.question(
+            self,
+            APP_NAME,
+            self._tr.t("dumps.delete_admin_needed"),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if ans == QMessageBox.StandardButton.Yes:
+            self._on_relaunch_admin()
+
+    def _on_delete_selected_dump(self, df: DumpFinding) -> None:
+        if self._report is None or df is None:
+            return
+        d = df.dump
+        target_path = Path(d.path)
+
+        if df.is_external:
+            self._report.dump_result.dumps = [
+                item for item in self._report.dump_result.dumps if item.path != d.path
+            ]
+            self._reanalyze_current()
+            self.status_label.setText(self._tr.t("dumps.remove_ext_status", filename=d.filename))
+            return
+
+        if self._demo_mode:
+            ans = QMessageBox.question(
+                self,
+                self._tr.t("dumps.delete_confirm_title"),
+                self._tr.t("dumps.delete_demo_body", filename=d.filename),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+            self._report.dump_result.dumps = [
+                item for item in self._report.dump_result.dumps if item.path != d.path
+            ]
+            self._reanalyze_current()
+            self.status_label.setText(
+                self._tr.t("dumps.delete_ok_status", filename=d.filename, size=format_bytes(d.size_bytes))
+            )
+            return
+
+        if requires_admin_for_dump(target_path) and not is_admin():
+            self._prompt_relaunch_for_dump_delete()
+            return
+
+        ans = QMessageBox.question(
+            self,
+            self._tr.t("dumps.delete_confirm_title"),
+            self._tr.t(
+                "dumps.delete_confirm_body",
+                filename=d.filename,
+                size=format_bytes(d.size_bytes),
+                path=d.path,
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+
+        res = delete_dump_file(target_path, use_recycle_bin=True)
+        if res.ok:
+            self._report.dump_result.dumps = [
+                item for item in self._report.dump_result.dumps if item.path != d.path
+            ]
+            self._reanalyze_current()
+            self.status_label.setText(
+                self._tr.t(
+                    "dumps.delete_ok_status",
+                    filename=d.filename,
+                    size=format_bytes(res.bytes_freed or d.size_bytes),
+                )
+            )
+        elif res.needs_admin:
+            self._prompt_relaunch_for_dump_delete()
+        else:
+            QMessageBox.warning(
+                self,
+                APP_NAME,
+                self._tr.t("dumps.delete_failed", filename=d.filename, error=res.error),
+            )
+
+    def _on_cleanup_old_dumps(self) -> None:
+        if self._report is None:
+            return
+        old = find_old_dumps(self._report.dump_result.dumps, older_than_days=30)
+        if not old:
+            QMessageBox.information(self, APP_NAME, self._tr.t("dumps.cleanup_none"))
+            return
+
+        total_size = sum(d.size_bytes for d in old)
+        ans = QMessageBox.question(
+            self,
+            self._tr.t("dumps.cleanup_confirm_title"),
+            self._tr.t("dumps.cleanup_confirm_body", count=len(old), size=format_bytes(total_size)),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+
+        if self._demo_mode:
+            old_paths = {d.path for d in old}
+            self._report.dump_result.dumps = [
+                item for item in self._report.dump_result.dumps if item.path not in old_paths
+            ]
+            self._reanalyze_current()
+            self.status_label.setText(
+                self._tr.t("dumps.cleanup_ok_status", count=len(old), size=format_bytes(total_size))
+            )
+            return
+
+        res = delete_old_dumps(old, older_than_days=30, use_recycle_bin=True)
+        if res.deleted_paths:
+            deleted_set = set(res.deleted_paths)
+            self._report.dump_result.dumps = [
+                item for item in self._report.dump_result.dumps if item.path not in deleted_set
+            ]
+            self._reanalyze_current()
+
+        if res.needs_admin_paths and not res.deleted_paths:
+            self._prompt_relaunch_for_dump_delete()
+        elif res.needs_admin_paths:
+            QMessageBox.information(
+                self,
+                APP_NAME,
+                self._tr.t(
+                    "dumps.cleanup_partial_admin",
+                    deleted=len(res.deleted_paths),
+                    size=format_bytes(res.total_bytes_freed),
+                    skipped=len(res.needs_admin_paths),
+                ),
+            )
+        elif res.failed_paths:
+            first_path, first_err = res.failed_paths[0]
+            QMessageBox.warning(
+                self,
+                APP_NAME,
+                self._tr.t("dumps.delete_failed", filename=Path(first_path).name, error=first_err),
+            )
+        else:
+            self.status_label.setText(
+                self._tr.t(
+                    "dumps.cleanup_ok_status",
+                    count=len(res.deleted_paths),
+                    size=format_bytes(res.total_bytes_freed),
+                )
+            )
+
+    def _on_clear_event_logs(self) -> None:
+        if self._clear_logs_worker is not None and self._clear_logs_worker.isRunning():
+            return
+        dlg = ClearEventLogsDialog(
+            self._tr,
+            self._theme,
+            is_admin_mode=is_admin(),
+            demo_mode=self._demo_mode,
+            parent=self,
+        )
+        dlg.relaunch_admin_requested.connect(self._on_relaunch_admin)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        channels = dlg.selected_channels
+        if not channels:
+            return
+        self.status_label.setText(self._tr.t("evlog.clearing_status"))
+        self._clear_logs_worker = EventLogClearWorker(
+            channels=channels,
+            backup_dir=dlg.backup_dir,
+            demo_mode=self._demo_mode,
+            parent=self,
+        )
+        self._clear_logs_worker.finished_clear.connect(self._on_event_logs_cleared)
+        self._clear_logs_worker.start()
+
+    def _on_event_logs_cleared(self, res: EventLogClearResult) -> None:
+        channels_str = ", ".join(res.cleared_channels)
+        if res.simulated:
+            if self._report is not None:
+                cleared_set = set(res.cleared_channels)
+                self._report.raw_events = [
+                    ev for ev in self._report.raw_events if ev.log_name not in cleared_set
+                ]
+                self._reanalyze_current()
+            QMessageBox.information(
+                self,
+                self._tr.t("evlog.cleared_title"),
+                self._tr.t("evlog.cleared_demo_body", channels=channels_str),
+            )
+            return
+
+        if res.ok:
+            if res.backup_files:
+                body = self._tr.t(
+                    "evlog.cleared_body_backup",
+                    channels=channels_str,
+                    backups="\n".join(res.backup_files),
+                )
+            else:
+                body = self._tr.t("evlog.cleared_body", channels=channels_str)
+            QMessageBox.information(self, self._tr.t("evlog.cleared_title"), body)
+            self.start_scan()
+            return
+
+        err_text = "\n".join(res.errors) or "Unknown error"
+        QMessageBox.warning(
+            self,
+            APP_NAME,
+            self._tr.t("evlog.clear_failed", error=err_text),
+        )
+
     def _open_bsod_photo_dialog(self, initial_image: Path | None = None) -> None:
         def _open_settings_and_return() -> AIConfig:
             self._open_ai_settings()
@@ -1531,6 +1763,8 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def _install_windbg(self) -> None:
+        if self._clear_logs_worker and self._clear_logs_worker.isRunning():
+            self._clear_logs_worker.wait(1500)
         if self._windbg_install_worker and self._windbg_install_worker.isRunning():
             return
         self.dumps_tab.dmp_windbg_install_btn.setEnabled(False)
@@ -1933,6 +2167,8 @@ class MainWindow(QMainWindow):
         self._device_change_timer.stop()
         self.hardware_tools_tab.shutdown()
         self.storage_tab.shutdown()
+        if self._clear_logs_worker and self._clear_logs_worker.isRunning():
+            self._clear_logs_worker.wait(1500)
         if self._windbg_install_worker and self._windbg_install_worker.isRunning():
             self._windbg_install_worker.wait(1500)
         if self._windbg_worker and self._windbg_worker.isRunning():
