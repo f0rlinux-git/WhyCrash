@@ -23,6 +23,8 @@ from PyQt6.QtGui import (
     QRadialGradient,
 )
 
+from core.utils import resource_path
+
 _ICON_CACHE: dict[tuple[str, str, int], QPixmap] = {}
 _BRAND_CACHE: dict[int, QPixmap] = {}
 
@@ -700,14 +702,30 @@ def make_icon(name: str, color: str = "#94a3b8", size: int = 18) -> QIcon:
 
 
 def make_brand_pixmap(size: int = 32) -> QPixmap:
-    """Render the WhyCrash brand mark: obsidian rounded tile, sky pulse, red peak dot."""
+    """Render the WhyCrash Black-Box Sentinel logo (loads assets/logo.png with vector fallback)."""
     px_size = max(16, int(size))
     cached = _BRAND_CACHE.get(px_size)
     if cached is not None and not cached.isNull():
         return cached
 
     dpr = 2.0
-    pm = QPixmap(int(round(px_size * dpr)), int(round(px_size * dpr)))
+    target_px = int(round(px_size * dpr))
+
+    logo_path = resource_path("assets/logo.png")
+    if logo_path.exists():
+        src = QPixmap(str(logo_path))
+        if not src.isNull():
+            scaled = src.scaled(
+                target_px,
+                target_px,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            scaled.setDevicePixelRatio(dpr)
+            _BRAND_CACHE[px_size] = scaled
+            return scaled
+
+    pm = QPixmap(target_px, target_px)
     pm.setDevicePixelRatio(dpr)
     pm.fill(Qt.GlobalColor.transparent)
 
@@ -718,65 +736,48 @@ def make_brand_pixmap(size: int = 32) -> QPixmap:
     scale = px_size / 32.0
     painter.scale(scale, scale)
 
-    # Rounded dark slate tile background
     bg_grad = QLinearGradient(0.0, 0.0, 32.0, 32.0)
     bg_grad.setColorAt(0.0, QColor("#182238"))
     bg_grad.setColorAt(0.55, QColor("#0e1422"))
     bg_grad.setColorAt(1.0, QColor("#090d16"))
 
+    border_grad = QLinearGradient(0.0, 0.0, 32.0, 32.0)
+    border_grad.setColorAt(0.0, QColor("#38bdf8"))
+    border_grad.setColorAt(0.55, QColor("#6366f1"))
+    border_grad.setColorAt(1.0, QColor("#818cf8"))
+
     tile = QRectF(1.25, 1.25, 29.5, 29.5)
     painter.setBrush(QBrush(bg_grad))
-    border_grad = QLinearGradient(0.0, 0.0, 32.0, 32.0)
-    border_grad.setColorAt(0.0, QColor("#6366f1"))
-    border_grad.setColorAt(0.55, QColor("#38bdf8"))
-    border_grad.setColorAt(1.0, QColor("#1e293b"))
-    painter.setPen(QPen(QBrush(border_grad), 1.35))
-    painter.drawRoundedRect(tile, 8.0, 8.0)
+    painter.setPen(QPen(QBrush(border_grad), 1.25))
+    painter.drawRoundedRect(tile, 7.5, 7.5)
 
-    # Subtle inner shield/horizon glow
-    glow = QRadialGradient(QPointF(19.0, 10.5), 11.0)
-    glow.setColorAt(0.0, QColor(248, 113, 113, 55))
-    glow.setColorAt(1.0, QColor(248, 113, 113, 0))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QBrush(glow))
-    painter.drawRoundedRect(tile.adjusted(1.0, 1.0, -1.0, -1.0), 7.0, 7.0)
-
-    # Sky-blue diagnostic pulse waveform
-    wave = QPainterPath()
-    wave.moveTo(4.8, 18.2)
-    wave.lineTo(9.4, 18.2)
-    wave.lineTo(12.0, 22.8)
-    wave.lineTo(16.6, 9.4)
-    wave.lineTo(20.0, 19.8)
-    wave.lineTo(22.4, 16.4)
-    wave.lineTo(27.2, 16.4)
-
-    wave_pen = QPen(
-        QColor("#38bdf8"),
-        2.35,
-        Qt.PenStyle.SolidLine,
-        Qt.PenCapStyle.RoundCap,
-        Qt.PenJoinStyle.RoundJoin,
-    )
+    ring_rect = QRectF(7.0, 7.0, 18.0, 18.0)
     painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.setPen(wave_pen)
+    painter.setPen(QPen(QBrush(border_grad), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+    for start_deg, span_deg in ((25, 58), (97, 76), (187, 78), (279, 56)):
+        painter.drawArc(ring_rect, start_deg * 16, span_deg * 16)
+
+    wave = QPainterPath()
+    wave.moveTo(16.0, 16.0)
+    wave.lineTo(18.8, 16.0)
+    wave.lineTo(20.4, 12.2)
+    wave.lineTo(22.4, 19.6)
+    wave.lineTo(23.8, 16.0)
+    wave.lineTo(26.8, 16.0)
+    painter.setPen(
+        QPen(QColor("#818cf8"), 1.65, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    )
     painter.drawPath(wave)
 
-    # Soft red halo around crash peak dot
-    peak = QPointF(16.6, 9.4)
-    dot_halo = QRadialGradient(peak, 5.2)
-    dot_halo.setColorAt(0.0, QColor(248, 113, 113, 165))
-    dot_halo.setColorAt(0.55, QColor(239, 68, 68, 70))
+    peak = QPointF(18.2, 19.8)
+    dot_halo = QRadialGradient(peak, 3.8)
+    dot_halo.setColorAt(0.0, QColor(239, 68, 68, 150))
     dot_halo.setColorAt(1.0, QColor(239, 68, 68, 0))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(QBrush(dot_halo))
-    painter.drawEllipse(peak, 5.2, 5.2)
-
-    # Crisp red crash peak dot with inner highlight
-    painter.setBrush(QColor("#f87171"))
-    painter.drawEllipse(peak, 2.55, 2.55)
-    painter.setBrush(QColor("#fecaca"))
-    painter.drawEllipse(QPointF(16.1, 8.9), 0.75, 0.75)
+    painter.drawEllipse(peak, 3.8, 3.8)
+    painter.setBrush(QColor("#ef4444"))
+    painter.drawEllipse(peak, 1.7, 1.7)
 
     painter.end()
 

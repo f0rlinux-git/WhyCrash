@@ -1,10 +1,12 @@
 <div align="center">
 
+<img src="assets/logo.png" alt="WhyCrash Logo" width="88">
+
 # WhyCrash
 
-**Windows 10 / 11 için yerel çalışan Olay Günlüğü ve Mavi Ekran (BSOD) analiz aracı**  
-*Local-first Windows 10 / 11 Event Log & BSOD Minidump analyzer (EN / TR / ES)*  
-*Analizador local de Registros de Eventos y Minidump BSOD para Windows 10 / 11*
+**Bilgisayarın neden çöktüğünü, donanımının sağlığını ve diskinin neyle dolduğunu tek ekranda, herkesin anlayabileceği sade bir dille gösteren ücretsiz Windows aracı.**  
+*Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
+*Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
 [![Version](https://img.shields.io/badge/Version-v1.5.2-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.5.2)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
@@ -20,10 +22,64 @@
 </div>
 
 <a id="screenshots"></a>
-<h2 align="center">Ekran Görüntüleri · Screenshots · Capturas</h2>
+<h2 align="center">WhyCrash ile Neler Yapabilirsin? · What You Can Do · ¿Qué Puedes Hacer?</h2>
+
+### 🇹🇷 İndirdiğinde Tek Programla Nelere Bakabilirsin?
+
+Bilgisayarın aniden kapandı, oyun oynarken ekran dondu, mavi ekran verdi ya da *"SSD'm neden bu kadar doldu?"* diye merak ediyorsun. Normalde bunun için Windows'un karmaşık menüleri arasında kaybolman veya 4-5 farklı program kurman gerekir. **WhyCrash**, tüm bunları **tek bir ekranda, sade ve anlaşılır bir dille** önüne serer:
+
+| Özellik | Günlük Hayatta İşine Nasıl Yarar? |
+| :--- | :--- |
+| **🔵 Mavi Ekran (BSOD), Gizli Çökmeler & Fotoğraftan Okuma** | Bilgisayarın neden kapandığını ve hangi sürücü/dosyanın suçlu olduğunu tek tıkla görürsün. Mavi ekran vermeden gerçekleşen **sessiz ekran kartı/USB çökmelerini (`LiveKernelReports`)** ve **uygulama çökmelerini (WER)** de yakalar. Telefonla çektiğin mavi ekran fotoğrafını sürükleyip bırakarak bile okutup ne anlama geldiğini öğrenebilirsin. Arkadaşının `.dmp` veya `.evtx` dosyasını da inceleyebilir, istersen tek tıkla WinDbg `!analyze -v` çalıştırabilirsin. |
+| **📋 Sade Olay Günlüğü & Güncelleme Etki Kontrolü** | Windows'un anlaşılmaz hata kodlarını **65 hazır çözüm kuralıyla** günlük dile çevirir ve önemsiz sistem gürültüsünü gizler. İlgili hataları tek bir **Kök Neden Kartı** altında toplar. *"Hatalar son Windows güncellemesinden sonra mı başladı?"* sorusunu 72 saatlik önce/sonra karşılaştırmasıyla net olarak gösterir. |
+| **📈 Canlı Sistem İzleyici, Donanım & SSD Ömrü (NVMe SMART)** | **Oyunların anti-cheat sistemini veya antivirüsünü bozan riskli sürücüleri kurmadan** işlemci, RAM ve NVIDIA ekran kartını canlı grafiklerle takip edersin. RAM'inin **XMP/EXPO** ile gerçek hızında çalışıp çalışmadığına, **TPM 2.0 / Secure Boot / VBS / HAGS** ayarlarına, BIOS yaşına ve SSD'nin **sıcaklığına, yıpranma yüzdesine (`%`), toplam kaç TB veri yazıldığına (`TBW`) ve çalışma süresine** doğrudan bakarsın. |
+| **💾 Saniyeler İçinde "Diskim Neden Doldu?" Analizi** | `NTFS $MFT` motoruyla yüz binlerce dosyayı saniyeler içinde tarayıp **renkli grafik ve etkileşimli alan haritasıyla** en çok yer kaplayan klasörleri ve en büyük 100 dosyayı gösterir. USB bellek/harici disk takıp çıkardığında canlı kartlar anında güncellenir; **Yüklü Uygulamalar** listesi de elinin altındadır. |
+| **🛠️ Sürücüler, Çakışan Programlar & Tek Tıkla Güvenli Onarım** | Ekran kartı ve donanım sürücülerinin eski/sorunlu olup olmadığını kontrol eder; arka planda birbirini bozan programları (**çift antivirüs, oyun overlay'leri, anti-cheat çakışmaları**) yakalar. Komut ezberlemeden Windows'un güvenli bakım araçlarını (`DISM`, `sfc`, `chkdsk`, bellek testi, pil & uyku raporu) onaylı ve canlı konsollu tek panelden çalıştırırsın. |
+| **🤖 İsteğe Bağlı 4 Farklı Yapay Zeka Desteği** | **Hiç yapay zeka kurmadan da %100 çalışır!** İstersen sorunlarını senin için yorumlayıp **3 adımlı sade çözüm planı** çıkarması için şu **4 seçenekten** birini bağlayabilirsin:<br>• **Kendi bilgisayarında (ücretsiz & internetsiz):** **Ollama** veya **LM Studio** — verilerin bilgisayarından hiç çıkmaz.<br>• **Bulut yapay zeka (kendi API anahtarınla):** **Google Gemini** veya **OpenRouter** *(ücretsiz modeller dahil)* — seçtiğinde bilgisayar ve kullanıcı adın otomatik gizlenir. |
+| **🔒 Gizlilik, "Ne Değişti?" Kıyaslaması & Paylaşılabilir Raporlar** | **Reklam, üyelik veya telemetri yok** — varsayılan olarak her şey kendi PC'nde kalır. İki taramayı **Karşılaştır** diyerek sonradan nelerin değiştiğini görebilir, arka planda **sistem tepsisinde (`--tray`) nöbetçi** çalıştırıp yeni çökmede anında bildirim alabilir ve forum/teknik destek için kişisel bilgilerin gizlendiği **logolu HTML, Markdown, PDF ve `.zip`** raporu oluşturabilirsin. |
+
+<details>
+<summary><b>🇬🇧 English — What can you do with WhyCrash? (Simple Guide)</b></summary>
+
+<br>
+
+Your PC suddenly restarted, a game froze, a blue screen flashed by, or your SSD mysteriously ran out of space. Instead of hunting through confusing Windows tools or installing five separate utilities, **WhyCrash** puts the answers on **one clean, plain-language screen**:
+
+| Feature | How It Helps You Every Day |
+| :--- | :--- |
+| **🔵 BSOD, Silent Crashes & Photo Reading** | Instantly see why Windows crashed and which driver or file caused it. Also catches silent **GPU/USB/WHEA resets (`LiveKernelReports`)** and **app crashes (WER)**. Drop in a **phone photo of a blue screen** to read it offline, drag-and-drop someone else's `.dmp` / `.evtx` files, or run optional one-click WinDbg `!analyze -v`. |
+| **📋 Plain-English Event Logs & Update Check** | Translates cryptic Windows error codes using **65 built-in troubleshooting rules**, filters out harmless noise, groups related failures into **Root-Cause Cards**, and checks whether issues started within **72 hours of a Windows Update**. |
+| **📈 Live System Monitor, Hardware & SSD Health (NVMe SMART)** | Track live CPU, RAM & NVIDIA GPU graphs **without installing risky kernel drivers** (safe for anti-cheat & antivirus!). Check if RAM **XMP/EXPO** is enabled, view **TPM 2.0 / Secure Boot / VBS / HAGS** flags, BIOS age warnings, and real NVMe **temperature, wear (`%`), total written (`TBW`), spare (`%`), and uptime**. |
+| **💾 Fast "What's Filling My Drive?" Analyzer** | Indexes hundreds of thousands of files in seconds (`NTFS $MFT`) with a **category chart, folder tree, interactive space map, and Top 100 largest files**. Includes live USB hot-plug drive cards and a searchable **Installed Apps** list. |
+| **🛠️ Drivers, Startup Conflicts & Safe Repair** | Spot outdated/problematic GPU & PnP drivers and conflicting background tools (**overlapping overlays, anti-cheat conflicts, duplicate antivirus**). Run Windows' built-in diagnostic and repair tools (`DISM`, `sfc`, `chkdsk`, memory check, battery & sleep reports) from one confirmed live console — no memorizing commands. |
+| **🤖 Optional AI Support — 4 Choices, Your Rules** | **Works 100% offline with zero AI required!** Whenever you want a friendly **3-step plain-language action plan**, connect any of these **4 options**:<br>• **On your own PC (free & offline):** **Ollama** or **LM Studio** — your data never leaves your computer.<br>• **Cloud AI (bring your own API key):** **Google Gemini** or **OpenRouter** *(including free models)* — PC name and username are automatically hidden when selected. |
+| **🔒 Privacy, "What Changed?" Diff & Shareable Reports** | **No ads, no accounts, no telemetry.** Compare baseline snapshots to see what changed over time, run the quiet **System Tray Sentinel (`--tray`)** for instant crash alerts, and export anonymized, branded **HTML, Markdown, PDF & `.zip`** reports ready for forums or tech support. |
+
+</details>
+
+<details>
+<summary><b>🇪🇸 Español — ¿Qué puedes hacer con WhyCrash? (Guía sencilla)</b></summary>
+
+<br>
+
+Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o tu SSD se llenó sin explicación. En lugar de perderte entre menús técnicos o instalar cinco programas distintos, **WhyCrash** te muestra todo en **una sola pantalla y en lenguaje claro**:
+
+| Función | ¿En qué te ayuda en el día a día? |
+| :--- | :--- |
+| **🔵 Pantalla Azul (BSOD), Fallos Silenciosos y Fotos** | Descubre al instante por qué se cerró Windows y qué controlador o archivo lo provocó. También detecta **reinicios silenciosos de GPU/USB/WHEA (`LiveKernelReports`)** y **cierres de apps (WER)**. Puedes arrastrar una **foto hecha con el móvil** para leerla sin conexión, abrir archivos `.dmp` / `.evtx` de otro PC o ejecutar WinDbg `!analyze -v` opcional. |
+| **📋 Registros Fáciles de Entender y Control de Actualizaciones** | Traduce códigos confusos de Windows con **65 reglas integradas**, oculta el ruido sin importancia, agrupa fallos relacionados en **Tarjetas de Causa Raíz** y te muestra si los errores comenzaron tras una **actualización de Windows (±72 h)**. |
+| **📈 Monitor en Vivo, Hardware y Vida del SSD (NVMe SMART)** | Observa gráficas en vivo de CPU, RAM y GPU NVIDIA **sin instalar drivers de kernel riesgosos** (seguro con anti-cheats y antivirus). Revisa si tu RAM usa **XMP/EXPO**, el estado de **TPM 2.0 / Arranque Seguro / VBS / HAGS**, la edad del BIOS y los datos reales NVMe: **temperatura, desgaste (`%`), total escrito (`TBW`), reserva (`%`) y tiempo de uso**. |
+| **💾 Analizador Rápido "¿Qué ocupa mi disco?"** | Escanea cientos de miles de archivos en segundos (`NTFS $MFT`) con **gráfico circular, árbol de carpetas, mapa visual de espacio y los 100 archivos más grandes**. Incluye tarjetas en vivo con detección USB y lista buscable de **Aplicaciones Instaladas**. |
+| **🛠️ Controladores, Conflictos y Reparación Segura** | Detecta controladores GPU/PnP antiguos o problemáticos y programas que chocan en segundo plano (**overlays, anti-cheat, antivirus duplicados**). Ejecuta herramientas seguras de Windows (`DISM`, `sfc`, `chkdsk`, prueba de memoria, informes de batería y suspensión) desde una consola en vivo y con confirmación previa. |
+| **🤖 IA Opcional — 4 Proveedores, Tú Eliges** | **Funciona al 100% sin IA ni internet.** Si deseas un **plan de acción claro en 3 pasos**, puedes conectar cualquiera de estas **4 opciones**:<br>• **En tu propio PC (gratis y sin internet):** **Ollama** o **LM Studio** — tus datos nunca salen de tu equipo.<br>• **IA en la nube (con tu propia clave API):** **Google Gemini** u **OpenRouter** *(incluye modelos gratuitos)* — oculta automáticamente tu nombre de PC y usuario. |
+| **🔒 Privacidad, Comparación e Informes Compartibles** | **Sin anuncios, sin cuentas, sin telemetría.** Compara escaneos anteriores (*¿Qué cambió?*), activa el **centinela en la bandeja (`--tray`)** para avisos inmediatos y exporta informes anónimos con logotipo en **HTML, Markdown, PDF y `.zip`**. |
+
+</details>
+
+<br>
 
 <p align="center">
-  <img src="docs/social-preview.png" alt="WhyCrash v1.3.0 — Windows BSOD, Event Log, LiveKernel &amp; Disk SMART Analyzer" width="100%">
+  <img src="docs/social-preview.png" alt="WhyCrash — Local-First Windows 10/11 Crash, Hardware, NVMe SMART &amp; Disk Space Analyzer" width="100%">
 </p>
 
 <table>
@@ -612,7 +668,12 @@ WhyCrash/
 ├── tests/                      # 73-test unittest suite (11 files: core, UI, MFT, telemetry, i18n)
 ├── data/error_kb.json          # 65 audited trilingual (EN/TR/ES) diagnostic rules
 ├── locales/{en,tr,es}.json     # UI catalogs (619 keys x 3 languages)
-├── docs/screenshots/           # Screenshots gallery
+├── assets/
+│   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
+│   └── icon.ico                # Multi-resolution Windows app icon
+├── docs/
+│   ├── social-preview.png      # Evergreen GitHub social preview banner (1280x640)
+│   └── screenshots/            # Screenshots gallery
 ├── requirements.txt            # Python dependencies
 ├── build_exe.py                # Icon generator & PyInstaller --onefile builder
 └── LICENSE                     # MIT License

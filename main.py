@@ -80,11 +80,12 @@ def _build_fallback_icon() -> QIcon:
 
 
 def _load_app_icon() -> QIcon:
-    icon_file = resource_path("assets/icon.ico")
-    if icon_file.exists():
-        icon = QIcon(str(icon_file))
-        if not icon.isNull():
-            return icon
+    for rel in ("assets/icon.ico", "assets/logo.png"):
+        icon_file = resource_path(rel)
+        if icon_file.exists():
+            icon = QIcon(str(icon_file))
+            if not icon.isNull():
+                return icon
     return _build_fallback_icon()
 
 

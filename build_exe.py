@@ -10,50 +10,78 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+LOGO_PNG_PATH = ROOT / "assets" / "logo.png"
 ICON_PATH = ROOT / "assets" / "icon.ico"
 DIST_EXE = ROOT / "dist" / "WhyCrash.exe"
 
 
 def _render_icon_png(size: int) -> bytes:
-    """Render a crisp PNG icon frame using PyQt6 QPainter (zero extra dependencies)."""
+    """Render a crisp PNG icon frame from assets/logo.png (with vector Black-Box Sentinel fallback)."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PyQt6.QtCore import QBuffer, QIODevice, QPointF, QRectF, Qt
-    from PyQt6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+    from PyQt6.QtGui import QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen
 
     img = QImage(size, size, QImage.Format.Format_ARGB32)
     img.fill(Qt.GlobalColor.transparent)
 
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    s = size / 128.0
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
-    # Background rounded slate tile with subtle sky-blue frame
-    p.setBrush(QColor("#0f172a"))
-    p.setPen(QPen(QColor("#38bdf8"), max(1.2, 6.0 * s)))
+    if LOGO_PNG_PATH.exists():
+        src = QImage(str(LOGO_PNG_PATH))
+        if not src.isNull():
+            scaled = src.scaled(
+                size,
+                size,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            ox = (size - scaled.width()) / 2.0
+            oy = (size - scaled.height()) / 2.0
+            p.drawImage(QPointF(ox, oy), scaled)
+            p.end()
+            buf = QBuffer()
+            buf.open(QIODevice.OpenModeFlag.WriteOnly)
+            img.save(buf, "PNG")
+            return bytes(buf.data())
+
+    # Fallback vector Black-Box Sentinel mark if assets/logo.png is missing
+    s = size / 128.0
+    bg_grad = QLinearGradient(0.0, 0.0, float(size), float(size))
+    bg_grad.setColorAt(0.0, QColor("#182238"))
+    bg_grad.setColorAt(0.55, QColor("#0e1422"))
+    bg_grad.setColorAt(1.0, QColor("#090d16"))
+    rim_grad = QLinearGradient(0.0, 0.0, float(size), float(size))
+    rim_grad.setColorAt(0.0, QColor("#38bdf8"))
+    rim_grad.setColorAt(0.55, QColor("#6366f1"))
+    rim_grad.setColorAt(1.0, QColor("#818cf8"))
+    p.setBrush(QBrush(bg_grad))
+    p.setPen(QPen(QBrush(rim_grad), max(1.2, 4.0 * s)))
     pad = 8.0 * s
     p.drawRoundedRect(QRectF(pad, pad, size - 2 * pad, size - 2 * pad), 26.0 * s, 26.0 * s)
 
-    # Diagnostic pulse waveform
-    pulse = QPainterPath()
-    pulse.moveTo(20 * s, 68 * s)
-    pulse.lineTo(43 * s, 68 * s)
-    pulse.lineTo(56 * s, 34 * s)
-    pulse.lineTo(72 * s, 94 * s)
-    pulse.lineTo(85 * s, 57 * s)
-    pulse.lineTo(93 * s, 68 * s)
-    pulse.lineTo(108 * s, 68 * s)
-
-    pen = QPen(QColor("#38bdf8"), max(1.5, 7.5 * s))
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    ring_rect = QRectF(28 * s, 28 * s, 72 * s, 72 * s)
+    ring_pen = QPen(QBrush(rim_grad), max(2.0, 8.5 * s), Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)
     p.setBrush(Qt.BrushStyle.NoBrush)
-    p.setPen(pen)
+    p.setPen(ring_pen)
+    for start_deg, span_deg in ((25, 58), (97, 76), (187, 78), (279, 56)):
+        p.drawArc(ring_rect, int(start_deg * 16), int(span_deg * 16))
+
+    pulse = QPainterPath()
+    pulse.moveTo(64 * s, 64 * s)
+    pulse.lineTo(75 * s, 64 * s)
+    pulse.lineTo(81 * s, 49 * s)
+    pulse.lineTo(89 * s, 78 * s)
+    pulse.lineTo(95 * s, 64 * s)
+    pulse.lineTo(106 * s, 64 * s)
+    pulse_pen = QPen(QColor("#818cf8"), max(1.6, 6.0 * s), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pulse_pen)
     p.drawPath(pulse)
 
-    # Red crash spike highlight dot
     p.setBrush(QColor("#ef4444"))
     p.setPen(Qt.PenStyle.NoPen)
-    p.drawEllipse(QPointF(56 * s, 34 * s), max(1.8, 6.5 * s), max(1.8, 6.5 * s))
+    p.drawEllipse(QPointF(72 * s, 79 * s), max(2.0, 6.5 * s), max(2.0, 6.5 * s))
     p.end()
 
     buf = QBuffer()

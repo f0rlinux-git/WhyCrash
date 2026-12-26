@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import tempfile
@@ -9,8 +10,8 @@ import zipfile
 from pathlib import Path
 from typing import Mapping
 
-from PyQt6.QtCore import QMarginsF
-from PyQt6.QtGui import QFont, QPageLayout, QPageSize, QTextDocument
+from PyQt6.QtCore import QBuffer, QIODevice, QMarginsF, Qt, QUrl
+from PyQt6.QtGui import QFont, QImage, QPageLayout, QPageSize, QTextDocument
 from PyQt6.QtPrintSupport import QPrinter
 
 from .analyzer import AnalysisReport, DiagnosticFinding
@@ -19,7 +20,64 @@ from .hardware_scanner import format_disk_tbw
 from .i18n import Translator
 from .snapshot_manager import build_snapshot
 from .update_analyzer import translate_update_title
-from .utils import APP_AUTHOR, APP_AUTHOR_URL, APP_NAME, APP_VERSION, anonymize_text, format_bytes, get_system_info
+from .utils import (
+    APP_AUTHOR,
+    APP_AUTHOR_URL,
+    APP_NAME,
+    APP_VERSION,
+    anonymize_text,
+    format_bytes,
+    get_system_info,
+    resource_path,
+)
+
+_LOGO_DATA_URI_CACHE: dict[int, str] = {}
+_LOGO_QIMAGE_CACHE: dict[int, QImage] = {}
+
+
+def _get_logo_qimage(px: int = 96) -> QImage | None:
+    cached = _LOGO_QIMAGE_CACHE.get(px)
+    if cached is not None and not cached.isNull():
+        return cached
+    logo_path = resource_path("assets/logo.png")
+    if not logo_path.exists():
+        return None
+    src = QImage(str(logo_path))
+    if src.isNull():
+        return None
+    scaled = src.scaled(
+        px,
+        px,
+        Qt.AspectRatioMode.KeepAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+    _LOGO_QIMAGE_CACHE[px] = scaled
+    return scaled
+
+
+def _get_logo_data_uri(px: int = 96) -> str:
+    """Return a cached base64 PNG data URI for assets/logo.png (empty if absent)."""
+    if px in _LOGO_DATA_URI_CACHE:
+        return _LOGO_DATA_URI_CACHE[px]
+    logo_path = resource_path("assets/logo.png")
+    if not logo_path.exists():
+        return ""
+    raw = b""
+    scaled = _get_logo_qimage(px)
+    if scaled is not None and not scaled.isNull():
+        buf = QBuffer()
+        if buf.open(QIODevice.OpenModeFlag.WriteOnly):
+            scaled.save(buf, "PNG")
+            raw = bytes(buf.data())
+            buf.close()
+    if not raw:
+        try:
+            raw = logo_path.read_bytes()
+        except OSError:
+            return ""
+    uri = f"data:image/png;base64,{base64.b64encode(raw).decode('ascii')}"
+    _LOGO_DATA_URI_CACHE[px] = uri
+    return uri
 
 
 def _maybe_anon(text: str, anonymize: bool) -> str:
@@ -515,10 +573,13 @@ def generate_html_report(
 <head>
 <meta charset="utf-8">
 <title>{esc(translator.t('report.title'))}</title>
+{f'<link rel="icon" type="image/png" href="{_get_logo_data_uri(96)}">' if _get_logo_data_uri(96) else ''}
 <style>
   body {{ font-family: "Segoe UI", system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 32px; line-height: 1.5; }}
   .wrap {{ max-width: 1080px; margin: 0 auto; }}
-  h1 {{ margin: 0 0 6px 0; font-size: 26px; color: #f8fafc; }}
+  .brand-header {{ display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }}
+  .brand-logo {{ width: 48px; height: 48px; border-radius: 12px; display: block; flex-shrink: 0; }}
+  h1 {{ margin: 0 0 4px 0; font-size: 26px; color: #f8fafc; }}
   h2 {{ margin: 28px 0 12px 0; font-size: 18px; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 6px; }}
   h3 {{ margin: 0; font-size: 16px; color: #f8fafc; }}
   h4 {{ margin: 8px 0 4px 0; font-size: 13px; color: #94a3b8; text-transform: uppercase; }}
@@ -547,11 +608,16 @@ def generate_html_report(
 </head>
 <body>
 <div class="wrap">
-  <h1>{esc(translator.t('report.title'))}</h1>
-  <div class="sub">
-    {esc(translator.t('report.generated'))}: {report.generated_at.strftime('%Y-%m-%d %H:%M:%S')} &bull;
-    {esc(translator.t('report.anonymized'))}: {esc(yes_no)} &bull;
-    {esc(APP_NAME)} v{APP_VERSION} by <a href="{APP_AUTHOR_URL}" style="color:#38bdf8;text-decoration:none">{esc(APP_AUTHOR)}</a>
+  <div class="brand-header">
+    {f'<img src="{_get_logo_data_uri(96)}" width="48" height="48" alt="{esc(APP_NAME)}" class="brand-logo">' if _get_logo_data_uri(96) else ''}
+    <div>
+      <h1>{esc(translator.t('report.title'))}</h1>
+      <div class="sub" style="margin-bottom:0;">
+        {esc(translator.t('report.generated'))}: {report.generated_at.strftime('%Y-%m-%d %H:%M:%S')} &bull;
+        {esc(translator.t('report.anonymized'))}: {esc(yes_no)} &bull;
+        {esc(APP_NAME)} v{APP_VERSION} by <a href="{APP_AUTHOR_URL}" style="color:#38bdf8;text-decoration:none">{esc(APP_AUTHOR)}</a>
+      </div>
+    </div>
   </div>
   <div class="kpi-row">
     <div class="kpi"><div class="kpi-label">{esc(translator.t('kpi.health_score'))}</div><div class="kpi-val" style="color:{health_color}">{report.health_score}/100</div></div>
@@ -845,6 +911,14 @@ def generate_pdf_html_report(
         for h in report.hotfixes
     )
 
+    logo_uri = _get_logo_data_uri(96)
+    logo_td = (
+        f'<td width="48" valign="middle" style="padding-bottom:8px;padding-right:10px;">'
+        f'<img src="{logo_uri}" width="38" height="38" /></td>'
+        if logo_uri
+        else ""
+    )
+
     return f"""<!DOCTYPE html>
 <html>
 <head>
@@ -854,7 +928,8 @@ def generate_pdf_html_report(
 <body style="font-family:'Segoe UI',sans-serif;color:#0f172a;background:#ffffff;">
 <table width="100%" cellspacing="0" cellpadding="0" style="border-bottom:2px solid #4f46e5;margin-bottom:12px;">
   <tr>
-    <td style="padding-bottom:6px;">
+    {logo_td}
+    <td valign="middle" style="padding-bottom:8px;">
       <span style="font-size:16pt;font-weight:bold;color:#0f172a;">{esc(translator.t('report.title'))}</span><br/>
       <span style="font-size:8pt;color:#475569;">
         {esc(translator.t('report.generated'))}: {report.generated_at.strftime('%Y-%m-%d %H:%M:%S')} &bull;
@@ -959,6 +1034,12 @@ def export_pdf_report(
 
     doc = QTextDocument()
     doc.setDefaultFont(QFont("Segoe UI", 9))
+    logo_img = _get_logo_qimage(152)
+    logo_uri = _get_logo_data_uri(96)
+    if logo_img is not None and not logo_img.isNull() and logo_uri:
+        # Register QImage directly so QPrinter PDF output always renders the logo crisply
+        doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl("whycrash-logo.png"), logo_img)
+        pdf_html = pdf_html.replace(f'src="{logo_uri}"', 'src="whycrash-logo.png"')
     doc.setHtml(pdf_html)
     doc.print(printer)
     return target

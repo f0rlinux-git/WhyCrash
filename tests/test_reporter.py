@@ -62,6 +62,10 @@ class TestReporter(unittest.TestCase):
             if len(user) >= 4:
                 self.assertNotIn(f"C:\\Users\\{user}\\", doc)
 
+        # Embedded brand logo present in both HTML and PDF-HTML reports
+        self.assertIn("data:image/png;base64,", html_out)
+        self.assertIn("data:image/png;base64,", pdf_html)
+
         # PDF HTML must stay CSS2.1 table-based (no Grid/Flexbox)
         self.assertNotIn("display: grid", pdf_html)
         self.assertNotIn("display: flex", pdf_html)
