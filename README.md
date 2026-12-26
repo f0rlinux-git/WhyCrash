@@ -6,7 +6,7 @@
 *Local-first Windows 10 / 11 Event Log & BSOD Minidump analyzer (EN / TR / ES)*  
 *Analizador local de Registros de Eventos y Minidump BSOD para Windows 10 / 11*
 
-[![Version](https://img.shields.io/badge/Version-v1.3.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.3.0)
+[![Version](https://img.shields.io/badge/Version-v1.4.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.4.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -103,6 +103,14 @@
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.4.0'da Neler Yeni?
+
+- **Depolama & Uygulamalar (Yeni 7. Sekme):** `WM_DEVICECHANGE` USB tak-çıkar algılamalı canlı sürücü kartları, iptal edilebilir disk alanı analizörü (saf `QPainter` halka grafik, 9 kategori, en büyük 25 klasör, anında Windows/sistem dosyaları aç/kapat) ve kayıt defterinden yüklü uygulamalar listesi (arama + sürücü filtresi).
+- **Canlı Sistem İzleyici (Sürücüsüz):** Çekirdek sürücüsü (WinRing0 vb.) kullanmadan Win32 `GetSystemTimes`, `GlobalMemoryStatusEx` ve isteğe bağlı `nvml.dll` (NVIDIA GPU) üzerinden 60 örnekli canlı CPU/RAM/GPU grafikleri.
+- **RAM XMP/EXPO, Güvenlik/Kararlılık ve Başlangıç Çakışma Algılayıcı:** DDR türü, hız, voltaj ve XMP/EXPO durumu; TPM 2.0, Secure Boot, VBS, Hızlı Başlatma, HAGS, Disk Belleği (Pagefile) ve Hata Dökümü rozetleri; çakışan overlay, anti-cheat/tuning ve çoklu antivirüs algılayıcısı.
+- **Güncellemeler & Yenilikler (SHA-256 Doğrulamalı):** Kenar çubuğundan açılan manuel GitHub sürüm kontrolü, `.exe` indirme + `SHA256SUMS.txt` doğrulaması (uyuşmazlıkta dosyayı otomatik siler) ve uygulama içi üç dilli sürüm geçmişi (`data/changelog.json`).
+- **Demo Modu Bilgilendirmesi:** Demo Modu elle açıldığında verilerin simüle edildiğini hatırlatan ("bir daha gösterme" seçenekli) uyarı penceresi.
 
 ### 🎉 v1.3.0'da Neler Yeni?
 
@@ -254,6 +262,14 @@ I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
 
+### 🎉 What's New in v1.4.0
+
+- **Storage & Applications (New 7th Tab):** Live drive cards with Windows `WM_DEVICECHANGE` USB plug/unplug detection, cancellable disk space analyzer (pure `QPainter` donut chart, 9 categories, top-25 folders, instant Windows/system toggle), and searchable/filterable installed applications table from `winreg`.
+- **Driverless Live System Monitor:** Rolling 60-sample CPU/RAM/NVIDIA GPU sparklines using pure Win32 APIs (`GetSystemTimes`, `GlobalMemoryStatusEx`) and optional user-mode `nvml.dll` — avoiding kernel drivers (WinRing0 etc.) for anti-cheat and AV safety.
+- **RAM XMP/EXPO, Security/Stability Flags & Startup Conflict Detector:** Detailed DDR/speed/voltage/XMP status; TPM 2.0, Secure Boot, VBS, Fast Startup, HAGS, Pagefile, and Crash Dump pills; and pure-Win32 detection for conflicting overlays, anti-cheat/tuning pairs, and duplicate antivirus suites.
+- **Updates & What's New (SHA-256 Verified):** On-demand GitHub Releases checker in the sidebar with HTTPS-only `.exe` download, `SHA256SUMS.txt` verification (deletes file on mismatch), and a trilingual in-app changelog (`data/changelog.json`).
+- **Demo Mode Notice:** Interactive Demo Mode toggle now shows a clear simulated-data warning with a "Don't show this message again" checkbox.
+
 ### 🎉 What's New in v1.3.0
 
 After `v1.2.0`, I wanted WhyCrash to go beyond reading logs — catching silent kernel resets, checking real hardware/disk health, and connecting diagnostics straight to safe built-in Windows repairs:
@@ -371,6 +387,14 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades en v1.4.0
+
+- **Almacenamiento y Aplicaciones (Nueva 7.ª pestaña):** Tarjetas de unidades en vivo con detección USB (`WM_DEVICECHANGE`), analizador de espacio cancelable (gráfico circular `QPainter`, 9 categorías, 25 carpetas más grandes y filtro instantáneo de Windows/sistema) y lista de aplicaciones instaladas desde el registro.
+- **Monitor del Sistema en Vivo (sin drivers):** Gráficos de 60 muestras de CPU/RAM/GPU NVIDIA usando APIs nativas de Win32 (`GetSystemTimes`, `GlobalMemoryStatusEx`) y `nvml.dll` opcional, evitando controladores de kernel por compatibilidad con anti-cheats y antivirus.
+- **RAM XMP/EXPO, Seguridad/Estabilidad y Detector de Conflictos:** Detalle de DDR/velocidad/voltaje/XMP; indicadores de TPM 2.0, Arranque Seguro, VBS, Inicio Rápido, HAGS, archivo de paginación y volcado; y detección de superposiciones, anti-cheat/tuning y antivirus duplicados.
+- **Actualizaciones y Novedades (con verificación SHA-256):** Comprobación bajo demanda de GitHub Releases con descarga HTTPS, verificación `SHA256SUMS.txt` (elimina el archivo si no coincide) e historial trilingüe integrado (`data/changelog.json`).
+- **Aviso de Modo Demo:** Al activar manualmente el Modo Demo se muestra un aviso claro de datos simulados con la opción "No volver a mostrar este aviso".
 
 ### 🎉 Novedades en v1.3.0
 

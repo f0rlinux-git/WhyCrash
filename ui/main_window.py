@@ -1,14 +1,17 @@
-"""Main window for WhyCrash: Modern 6-view App Shell orchestrating modular tab widgets."""
+"""Main window for WhyCrash: Modern 7-view App Shell orchestrating modular tab widgets."""
 
 from __future__ import annotations
 
+import ctypes
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
 from PyQt6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QDesktopServices, QDragEnterEvent, QDropEvent, QGuiApplication, QIcon
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -95,7 +98,9 @@ from .icons import make_brand_pixmap, make_icon, make_pixmap
 from .ignore_rules_dialog import IgnoreRulesDialog
 from .incident_dialog import IncidentDetailDialog
 from .overview_tab import OverviewTabWidget
+from .storage_tab import StorageAppsTabWidget
 from .styles import get_palette, get_stylesheet
+from .updates_changelog_dialog import AppUpdatesDialog
 from .updates_tab import UpdatesTabWidget
 
 
@@ -152,6 +157,10 @@ class MainWindow(QMainWindow):
         self._ai_set_busy_cb = None
 
         self._demo_mode = bool(demo)
+        self._device_change_timer = QTimer(self)
+        self._device_change_timer.setSingleShot(True)
+        self._device_change_timer.setInterval(400)
+        self._device_change_timer.timeout.connect(self._on_debounced_device_change)
 
         if icon is not None:
             self.setWindowIcon(icon)
@@ -268,6 +277,7 @@ class MainWindow(QMainWindow):
 
         self.drivers_tab = DriversTabWidget(self._tr, self._theme, self)
         self.hardware_tools_tab = HardwareToolsTabWidget(self._tr, self._theme, self)
+        self.storage_tab = StorageAppsTabWidget(self._tr, self._theme, self)
 
         self.stack.addWidget(self.overview_tab)
         self.stack.addWidget(self.events_tab)
@@ -275,6 +285,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.updates_tab)
         self.stack.addWidget(self.drivers_tab)
         self.stack.addWidget(self.hardware_tools_tab)
+        self.stack.addWidget(self.storage_tab)
         self.stack.currentChanged.connect(self._on_stack_changed)
         body_layout.addWidget(self.stack, 1)
 
@@ -317,7 +328,7 @@ class MainWindow(QMainWindow):
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(236)
+        sidebar.setFixedWidth(256)
 
         lay = QVBoxLayout(sidebar)
         lay.setContentsMargins(12, 16, 12, 12)
@@ -367,6 +378,7 @@ class MainWindow(QMainWindow):
         self.nav_updates_btn = self._make_nav_button(3)
         self.nav_drivers_btn = self._make_nav_button(4)
         self.nav_hardware_btn = self._make_nav_button(5)
+        self.nav_storage_btn = self._make_nav_button(6)
         self._nav_buttons = [
             self.nav_overview_btn,
             self.nav_events_btn,
@@ -374,6 +386,7 @@ class MainWindow(QMainWindow):
             self.nav_updates_btn,
             self.nav_drivers_btn,
             self.nav_hardware_btn,
+            self.nav_storage_btn,
         ]
         for btn in self._nav_buttons:
             lay.addWidget(btn)
@@ -418,6 +431,13 @@ class MainWindow(QMainWindow):
         self.sidebar_ai_model_lbl.setWordWrap(True)
         self.sidebar_ai_model_lbl.setContentsMargins(6, 0, 4, 2)
         lay.addWidget(self.sidebar_ai_model_lbl)
+
+        self.app_updates_btn = QPushButton()
+        self.app_updates_btn.setIconSize(QSize(16, 16))
+        self.app_updates_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.app_updates_btn.setStyleSheet("text-align: left; padding: 8px 11px;")
+        self.app_updates_btn.clicked.connect(self._open_app_updates_dialog)
+        lay.addWidget(self.app_updates_btn)
 
         lay.addStretch(1)
 
@@ -570,6 +590,7 @@ class MainWindow(QMainWindow):
             3: ("tab.updates", "view.updates_sub"),
             4: ("tab.drivers", "view.drivers_sub"),
             5: ("tab.hardware_tools", "view.hardware_tools_sub"),
+            6: ("page.storage_title", "page.storage_sub"),
         }
         title_key, sub_key = mapping.get(self._current_view, ("tab.overview", "view.overview_sub"))
         self.view_title_lbl.setText(tr.t(title_key))
@@ -583,6 +604,7 @@ class MainWindow(QMainWindow):
         up_txt = tr.t("tab.updates").replace("&", "&&")
         dr_txt = tr.t("tab.drivers").replace("&", "&&")
         hw_txt = tr.t("tab.hardware_tools").replace("&", "&&")
+        st_txt = tr.t("nav.storage").replace("&", "&&")
         self.nav_overview_btn.setText(ov_txt)
         if self._report is not None:
             evt_cnt = len(self._report.actionable_findings)
@@ -597,6 +619,7 @@ class MainWindow(QMainWindow):
             self.nav_updates_btn.setText(up_txt)
         self.nav_drivers_btn.setText(dr_txt)
         self.nav_hardware_btn.setText(hw_txt)
+        self.nav_storage_btn.setText(st_txt)
 
     # ------------------------------------------------------------------
     # Theme, Icons & Live Localization
@@ -611,6 +634,7 @@ class MainWindow(QMainWindow):
         self.updates_tab.apply_theme(self._theme)
         self.drivers_tab.apply_theme(self._theme)
         self.hardware_tools_tab.apply_theme(self._theme)
+        self.storage_tab.apply_theme(self._theme)
         self._update_theme_button()
         self._refresh_badges()
         self._refresh_icons()
@@ -630,7 +654,7 @@ class MainWindow(QMainWindow):
         muted = p["text_muted"]
         text = p["text"]
 
-        nav_specs = ("overview", "events", "dumps", "update", "driver", "hardware")
+        nav_specs = ("overview", "events", "dumps", "update", "driver", "hardware", "disk")
         for i, (btn, icon_name) in enumerate(zip(self._nav_buttons, nav_specs)):
             col = primary if i == self._current_view else muted
             btn.setIcon(make_icon(icon_name, col, 17))
@@ -641,6 +665,7 @@ class MainWindow(QMainWindow):
         self.live_btn.setIcon(make_icon("live", live_col, 16))
         self.demo_btn.setIcon(make_icon("demo", demo_col, 16))
         self.ai_btn.setIcon(make_icon("cloud" if self._ai_config.is_cloud else "ai", ai_col, 16))
+        self.app_updates_btn.setIcon(make_icon("update", primary, 16))
 
         if self._theme == "dark":
             self.theme_btn.setIcon(make_icon("sun", p["warning"], 15))
@@ -698,6 +723,7 @@ class MainWindow(QMainWindow):
         self.export_zip_action.setText(tr.t("toolbar.export_zip"))
         self.export_anon_action.setText(tr.t("toolbar.export_anonymize"))
         self.ai_btn.setText(tr.t("toolbar.ai_settings"))
+        self.app_updates_btn.setText(f"{tr.t('toolbar.app_updates').replace('&', '&&')}  v{APP_VERSION}")
         self.lang_btn.setText(tr.t("toolbar.lang_toggle"))
         for code, act in self.lang_actions.items():
             act.setChecked(code == tr.language)
@@ -715,6 +741,7 @@ class MainWindow(QMainWindow):
         self.updates_tab.retranslate_ui()
         self.drivers_tab.retranslate_ui()
         self.hardware_tools_tab.retranslate_ui()
+        self.storage_tab.retranslate_ui()
         self._retranslate_tray()
 
         self._refresh_badges()
@@ -839,6 +866,7 @@ class MainWindow(QMainWindow):
             if self.live_btn.isChecked():
                 self.live_btn.setChecked(False)
             self._load_demo_data()
+            self._maybe_show_demo_warning()
         else:
             if self._real_pending_updates is not None:
                 self._pending_updates = list(self._real_pending_updates)
@@ -857,6 +885,43 @@ class MainWindow(QMainWindow):
                 self._pending_updates_checked_once = False
             self._refresh_badges()
             self.start_scan()
+
+    def _maybe_show_demo_warning(self) -> None:
+        if bool(self._settings.value("ui/hide_demo_warning", False, type=bool)):
+            return
+        tr = self._tr
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle(tr.t("demo.popup_title"))
+        box.setText(tr.t("demo.popup_body"))
+        cb = QCheckBox(tr.t("demo.popup_dont_show"))
+        box.setCheckBox(cb)
+        box.setStandardButtons(QMessageBox.StandardButton.Ok)
+        box.exec()
+        if cb.isChecked():
+            self._settings.setValue("ui/hide_demo_warning", True)
+
+    def _on_debounced_device_change(self) -> None:
+        if hasattr(self, "storage_tab"):
+            self.storage_tab.on_device_change()
+
+    def nativeEvent(self, eventType, message):  # noqa: N802, N803
+        if os.name == "nt" and eventType in (b"windows_generic_MSG", "windows_generic_MSG"):
+            try:
+                import ctypes.wintypes
+
+                addr = int(message)
+                if addr:
+                    msg = ctypes.wintypes.MSG.from_address(addr)
+                    if msg.message == 0x0219 and msg.wParam in (0x8000, 0x8004, 0x0007):
+                        self._device_change_timer.start()
+            except Exception:
+                pass
+        return super().nativeEvent(eventType, message)
+
+    def _open_app_updates_dialog(self) -> None:
+        dlg = AppUpdatesDialog(self._tr, self._theme, current_version=APP_VERSION, parent=self)
+        dlg.exec()
 
     def _load_demo_data(self) -> None:
         days = self._selected_days()
@@ -1340,6 +1405,7 @@ class MainWindow(QMainWindow):
         self.updates_tab.set_entries(rep.update_entries)
         self.drivers_tab.set_scan_result(rep.driver_scan)
         self.hardware_tools_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
+        self.storage_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
 
     def _on_noise_filter_changed(self, hide_noise: bool) -> None:
         if self._report is not None:
@@ -1852,7 +1918,9 @@ class MainWindow(QMainWindow):
         self._settings.setValue("startup/last_open_ts", datetime.now().isoformat())
         self._stop_live_worker()
         self._cancel_ai()
+        self._device_change_timer.stop()
         self.hardware_tools_tab.shutdown()
+        self.storage_tab.shutdown()
         if self._windbg_install_worker and self._windbg_install_worker.isRunning():
             self._windbg_install_worker.wait(1500)
         if self._windbg_worker and self._windbg_worker.isRunning():

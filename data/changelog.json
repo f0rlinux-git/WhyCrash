@@ -1,0 +1,153 @@
+[
+  {
+    "version": "1.4.0",
+    "date": "2026-12-26",
+    "title": {
+      "en": "Storage & Apps, Live System Monitor, Update Checker & Changelog",
+      "tr": "Depolama ve Uygulamalar, Canlı Sistem İzleyici, Güncelleme Denetleyici ve Yenilikler",
+      "es": "Almacenamiento y Apps, Monitor en Vivo, Actualizaciones y Novedades"
+    },
+    "highlights": {
+      "en": [
+        "New 7th tab: Storage & Installed Applications with live USB plug/unplug detection, QPainter disk category donut and bar charts, one-click Windows & System files toggle, largest folders view, and searchable installed apps table.",
+        "Live System Monitor with zero-overhead CPU, RAM, and NVIDIA GPU telemetry plus 60-second sparklines.",
+        "RAM DDR generation, MHz speed, and XMP/EXPO profile detection alongside Security & Stability badges (TPM 2.0, Secure Boot, VBS, Fast Startup, HAGS, Pagefile, and Minidump).",
+        "Startup & Conflict Detector highlighting heavy startup entries and potential driver or utility conflicts.",
+        "Safe Demo Mode warning popup to clearly notify newcomers when viewing simulated diagnostic data.",
+        "In-App GitHub Update Checker with safe SHA-256 verified downloads and trilingual What's New release history."
+      ],
+      "tr": [
+        "Yeni 7. sekme: Canlı USB tak/çıkar algılama, QPainter disk kategori halka/çubuk grafikleri, tek tıkla Windows ve Sistem dosyaları filtresi, en büyük klasörler ve aranabilir yüklü uygulamalar tablosuyla Depolama ve Yüklü Uygulamalar.",
+        "Sıfır ek yüklü CPU, RAM ve NVIDIA GPU telemetrisi ile 60 saniyelik sparkline grafiklerine sahip Canlı Sistem İzleyici.",
+        "RAM DDR nesli, MHz hızı, XMP/EXPO profil algılama ve Güvenlik/Kararlılık rozetleri (TPM 2.0, Secure Boot, VBS, Hızlı Başlatma, HAGS, Sayfa Dosyası ve Minidump).",
+        "Ağır başlangıç öğelerini ve olası sürücü veya yardımcı program çakışmalarını öne çıkaran Başlangıç ve Çakışma Algılayıcı.",
+        "Simüle edilmiş verileri görüntüleyen yeni kullanıcıları bilgilendiren Güvenli Demo Modu uyarı penceresi.",
+        "SHA-256 doğrulamalı güvenli indirme destekli Uygulama İçi GitHub Güncelleme Denetleyici ve üç dilli Yenilikler sürüm geçmişi."
+      ],
+      "es": [
+        "Nueva 7.ª pestaña: Almacenamiento y Aplicaciones instaladas con detección USB en vivo, gráficos QPainter de anillo y barras por categoría, filtro instantáneo de archivos de Windows y del sistema, carpetas más grandes y tabla buscable de apps.",
+        "Monitor de sistema en vivo con telemetría ligera de CPU, RAM y GPU NVIDIA y gráficos sparkline de 60 segundos.",
+        "Detección de RAM DDR, velocidad MHz y perfil XMP/EXPO junto con insignias de Seguridad y Estabilidad (TPM 2.0, Secure Boot, VBS, Inicio rápido, HAGS, Archivo de paginación y Minidump).",
+        "Detector de inicio y conflictos que señala programas de arranque pesados y posibles conflictos de controladores o utilidades.",
+        "Aviso de Modo Demo seguro para informar claramente a los nuevos usuarios cuando ven datos simulados.",
+        "Comprobador de actualizaciones de GitHub integrado con descargas verificadas por SHA-256 e historial trilingüe de novedades."
+      ]
+    }
+  },
+  {
+    "version": "1.3.0",
+    "date": "2026-12-25",
+    "title": {
+      "en": "Hardware & SMART, Safe Repair Toolbox, LiveKernelReports & Support Bundle",
+      "tr": "Donanım ve SMART, Güvenli Onarım Araç Kutusu, LiveKernelReports ve Destek Paketi",
+      "es": "Hardware y SMART, Caja de Reparación Segura, LiveKernelReports y Paquete de Soporte"
+    },
+    "highlights": {
+      "en": [
+        "Hardware & Disk SMART Health tab covering CPU, RAM, motherboard, BIOS age, battery, and storage reliability counters.",
+        "Curated Safe Repair Toolbox (no shell=True) with SFC UTF-16-LE output decoding, Repair-Volume fallback, and smart deep-links from findings.",
+        "LiveKernelReports ([LKR]) dump scanning, deduplicated WER app crash integration, and external .evtx/.dmp import ([EXT]).",
+        "System AI Advisor, Incident Root-Cause AI notes, Baseline Snapshot & Diff comparison, and Custom Mute Rules.",
+        "System Tray Sentinel (--tray) with optional login startup and anonymized Support Bundle (.zip) export."
+      ],
+      "tr": [
+        "CPU, RAM, anakart, BIOS yaşı, pil ve disk güvenilirlik sayaçlarını gösteren Donanım ve Disk SMART Sağlığı sekmesi.",
+        "Bulgular için akıllı bağlantılara, SFC UTF-16-LE çözümlemeye ve Repair-Volume yedeğine sahip Güvenli Onarım Araç Kutusu (shell=True içermez).",
+        "LiveKernelReports ([LKR]) döküm taraması, tekilleştirilmiş WER uygulama çökme analizi ve harici .evtx/.dmp içe aktarma ([EXT]).",
+        "Sistem Yapay Zeka Danışmanı, Olay Kök Neden AI notları, Temel Anlık Görüntü ve Fark karşılaştırması ile Özel Sessize Alma Kuralları.",
+        "İsteğe bağlı Windows açılışında başlatma özellikli Sistem Tepsisi İzleyici (--tray) ve anonimleştirilmiş Destek Paketi (.zip) dışa aktarımı."
+      ],
+      "es": [
+        "Pestaña de Hardware y salud SMART de discos con CPU, RAM, placa base, antigüedad de BIOS, batería y contadores de fiabilidad.",
+        "Caja de reparación segura (sin shell=True) con decodificación UTF-16-LE de SFC, respaldo Repair-Volume y enlaces inteligentes desde los hallazgos.",
+        "Escaneo de volcados LiveKernelReports ([LKR]), integración deduplicada de fallos WER e importación externa de .evtx/.dmp ([EXT]).",
+        "Asesor IA del sistema, notas IA de causa raíz por incidente, comparación de instantáneas (Diff) y reglas personalizadas de silenciado.",
+        "Centinela en bandeja del sistema (--tray) con inicio opcional y exportación anonimizada de paquete de soporte (.zip)."
+      ]
+    }
+  },
+  {
+    "version": "1.2.0",
+    "date": "2026-12-24",
+    "title": {
+      "en": "Incident Correlation, Health Score v2 & Updates / Driver Health",
+      "tr": "Olay İlişkilendirme, Sağlık Puanı v2 ve Güncelleme / Sürücü Sağlığı",
+      "es": "Correlación de Incidentes, Puntuación de Salud v2 y Salud de Actualizaciones / Controladores"
+    },
+    "highlights": {
+      "en": [
+        "Offline Incident Correlation engine clustering related Event Log entries and recent BSOD minidumps into root-cause incidents.",
+        "Recency-decayed Health Score v2 with category breakdown and visual severity summaries.",
+        "Windows Update impact analyzer correlating crashes within 72 hours before and after updates, plus async pending updates check.",
+        "Driver Health scanner listing GPU and PnP drivers with locale-safe dates, friendly NVIDIA versions, vendor links, and crash cross-references."
+      ],
+      "tr": [
+        "İlgili Olay Günlüğü kayıtlarını ve yakın tarihli BSOD dökümlerini kök neden olaylarında gruplayan çevrimdışı Olay İlişkilendirme motoru.",
+        "Kategori dağılımlı ve zaman ağırlıklı yeni Sağlık Puanı v2.",
+        "Güncellemelerden 72 saat önceki ve sonraki çökmeleri karşılaştıran Windows Update etki analizi ve bekleyen güncelleme denetimi.",
+        "Yerel ayarlardan bağımsız tarihler, okunaklı NVIDIA sürümleri, üretici bağlantıları ve çökme çapraz referanslarıyla Sürücü Sağlığı tarayıcısı."
+      ],
+      "es": [
+        "Motor sin conexión de correlación de incidentes que agrupa eventos y minivolcados BSOD recientes en incidentes de causa raíz.",
+        "Puntuación de salud v2 ponderada por antigüedad con desglose por categorías.",
+        "Analizador de impacto de Windows Update (72 h antes/después) y comprobación asíncrona de actualizaciones pendientes.",
+        "Escáner de controladores con fechas seguras por región, versiones NVIDIA legibles, enlaces oficiales y referencias cruzadas con fallos."
+      ]
+    }
+  },
+  {
+    "version": "1.1.0",
+    "date": "2026-12-22",
+    "title": {
+      "en": "Trilingual EN/TR/ES UI, PDF Export, BYOK Cloud AI & BSOD Photo OCR",
+      "tr": "Üç Dilli EN/TR/ES Arayüz, PDF Raporu, BYOK Bulut AI ve BSOD Fotoğraf OCR",
+      "es": "Interfaz trilingüe EN/TR/ES, Exportación PDF, IA en la nube BYOK y OCR de fotos BSOD"
+    },
+    "highlights": {
+      "en": [
+        "Full live EN / TR / ES interface switching, offline event message translator, and 65-entry audited trilingual knowledge base.",
+        "Vector PDF report export alongside anonymized HTML and Markdown reports.",
+        "Optional BYOK Cloud AI providers (OpenRouter and Gemini) with automatic anonymization alongside local Ollama and LM Studio.",
+        "Native Windows OCR BSOD Photo Analyzer to extract stop codes and error messages from screenshots or phone photos."
+      ],
+      "tr": [
+        "Canlı EN / TR / ES arayüz geçişi, çevrimdışı olay mesajı çevirmeni ve 65 maddelik denetlenmiş üç dilli bilgi tabanı.",
+        "Anonimleştirilmiş HTML ve Markdown raporlarının yanında vektörel PDF dışa aktarımı.",
+        "Yerel Ollama ve LM Studio'ya ek olarak otomatik anonimleştirmeli isteğe bağlı BYOK Bulut AI sağlayıcıları (OpenRouter ve Gemini).",
+        "Ekran görüntülerinden veya telefon fotoğraflarından durdurma kodlarını okuyan yerel Windows OCR BSOD Fotoğraf Çözümleyici."
+      ],
+      "es": [
+        "Cambio en vivo EN / TR / ES, traductor offline de mensajes de eventos y base de conocimientos trilingüe auditada de 65 entradas.",
+        "Exportación de informes PDF vectoriales junto con HTML y Markdown anonimizados.",
+        "Proveedores IA en la nube BYOK opcionales (OpenRouter y Gemini) con anonimización automática junto a Ollama y LM Studio.",
+        "Analizador de fotos BSOD con OCR nativo de Windows para extraer códigos de detención y errores."
+      ]
+    }
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-12-22",
+    "title": {
+      "en": "Initial Release",
+      "tr": "İlk Sürüm",
+      "es": "Lanzamiento Inicial"
+    },
+    "highlights": {
+      "en": [
+        "Windows 10/11 Event Log analyzer with smart noise filtering and severity grouping.",
+        "Pure-Python BSOD Minidump (MDMP/PAGEDU64/PAGEDUMP) parser with optional WinDbg integration.",
+        "Dark and Light desktop themes with local AI troubleshooting support and portable PyInstaller packaging."
+      ],
+      "tr": [
+        "Akıllı gürültü filtreleme ve önem derecesi gruplamasına sahip Windows 10/11 Olay Günlüğü analiz aracı.",
+        "İsteğe bağlı WinDbg entegrasyonlu saf Python BSOD Minidump (MDMP/PAGEDU64/PAGEDUMP) ayrıştırıcısı.",
+        "Yerel AI sorun giderme destekli Koyu ve Açık temalar ile taşınabilir PyInstaller paketleme."
+      ],
+      "es": [
+        "Analizador de registros de eventos de Windows 10/11 con filtrado inteligente de ruido y agrupación por gravedad.",
+        "Analizador puro en Python de minivolcados BSOD (MDMP/PAGEDU64/PAGEDUMP) con integración opcional de WinDbg.",
+        "Temas oscuro y claro, soporte de IA local para resolución de problemas y empaquetado portátil PyInstaller."
+      ]
+    }
+  }
+]

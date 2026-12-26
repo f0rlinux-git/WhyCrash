@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import ctypes
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 from .event_reader import run_powershell_json
 from .utils import format_bytes, parse_iso_datetime
+
+if sys.platform == "win32":
+    import winreg
+else:  # pragma: no cover - non-Windows safety
+    winreg = None  # type: ignore[assignment]
 
 _CHASSIS_MAP = {
     3: "Desktop",
@@ -60,6 +67,21 @@ class SystemHardwareInfo:
     bios_age_days: int = -1
     chassis_type: str = "Unknown"
     has_battery: bool = False
+    # v1.4.0 extended RAM & Security/Stability telemetry (defaulted for backwards compatibility)
+    ram_type: str = ""
+    ram_rated_speed_mhz: int | None = None
+    ram_configured_speed_mhz: int | None = None
+    ram_voltage_mv: int | None = None
+    ram_xmp_expo_status: str = "unknown"  # "active" | "jedec" | "unknown"
+    ram_slots_detail: list[str] = field(default_factory=list)
+    tpm_status: str = "unknown"  # "enabled" | "disabled" | "unknown"
+    tpm_version: str = ""
+    secure_boot: str = "unknown"  # "enabled" | "disabled" | "legacy" | "unknown"
+    vbs_enabled: bool | None = None
+    fast_startup: bool | None = None
+    hags_enabled: bool | None = None
+    pagefile_mode: str = "unknown"  # "system_managed" | "custom" | "disabled" | "unknown"
+    crash_dump_mode: str = "unknown"  # "automatic" | "minidump" | "kernel" | "complete" | "disabled" | "unknown"
 
 
 @dataclass(slots=True)
@@ -153,17 +175,196 @@ def _parse_bios_date(raw: Any) -> datetime | None:
     return None
 
 
+_SMBIOS_RAM_TYPES = {
+    24: "DDR3",
+    26: "DDR4",
+    27: "LPDDR",
+    28: "LPDDR2",
+    29: "LPDDR3",
+    30: "LPDDR4",
+    34: "DDR5",
+    35: "LPDDR5",
+}
+
+
+class _TPM_DEVICE_INFO(ctypes.Structure):
+    _fields_ = [
+        ("structVersion", ctypes.c_uint32),
+        ("tpmVersion", ctypes.c_uint32),
+        ("tpmInterfaceType", ctypes.c_uint32),
+        ("tpmImpRevision", ctypes.c_uint32),
+    ]
+
+
+def _map_smbios_ram_type(code: int | None) -> str:
+    if code is None:
+        return ""
+    return _SMBIOS_RAM_TYPES.get(int(code), "")
+
+
+def _classify_xmp_expo(
+    ram_type: str,
+    configured_mhz: int | None,
+    rated_mhz: int | None,
+    voltage_mv: int | None,
+) -> str:
+    """Heuristically classify whether RAM is running an XMP/EXPO profile vs JEDEC."""
+    spd = configured_mhz or rated_mhz
+    if not spd or spd <= 0:
+        return "unknown"
+    rt = (ram_type or "").upper()
+    if rt == "DDR4":
+        if (spd >= 2667 and voltage_mv is not None and voltage_mv >= 1300) or spd > 2666:
+            return "active"
+        return "jedec"
+    if rt == "DDR5":
+        if (spd >= 5200 and voltage_mv is not None and voltage_mv >= 1200) or spd > 4800:
+            return "active"
+        return "jedec"
+    if rt == "DDR3":
+        if spd > 1600 or (voltage_mv is not None and voltage_mv >= 1550 and spd >= 1600):
+            return "active"
+        return "jedec"
+    return "unknown"
+
+
+def _parse_pagefile_mode(raw_value: Any) -> str:
+    """Classify Windows Memory Management PagingFiles value."""
+    if raw_value is None:
+        return "unknown"
+    entries: list[str]
+    if isinstance(raw_value, (list, tuple)):
+        entries = [str(x).strip() for x in raw_value if str(x).strip()]
+    elif isinstance(raw_value, str):
+        entries = [part.strip() for part in raw_value.replace("\x00", "\n").splitlines() if part.strip()]
+    else:
+        return "unknown"
+
+    if not entries:
+        return "disabled"
+    for ent in entries:
+        low = ent.lower()
+        if low.startswith("?:\\pagefile.sys") or low.endswith("pagefile.sys 0 0"):
+            return "system_managed"
+    return "custom"
+
+
+def _parse_crash_dump_mode(raw_value: Any) -> str:
+    """Classify Windows CrashControl\\CrashDumpEnabled value."""
+    code = _to_int(raw_value)
+    return {
+        0: "disabled",
+        1: "complete",
+        2: "kernel",
+        3: "minidump",
+        7: "automatic",
+    }.get(code if code is not None else -1, "unknown")
+
+
+def _probe_tpm_tbs() -> tuple[str, str]:
+    """Query TPM status & version via user-mode Tbs.dll (no Administrator required)."""
+    if sys.platform != "win32":
+        return "unknown", ""
+    try:
+        tbs = ctypes.windll.tbs
+        info = _TPM_DEVICE_INFO()
+        info.structVersion = 1
+        tbs.Tbsi_GetDeviceInfo.argtypes = [ctypes.c_uint32, ctypes.POINTER(_TPM_DEVICE_INFO)]
+        tbs.Tbsi_GetDeviceInfo.restype = ctypes.c_uint32
+        rc = int(tbs.Tbsi_GetDeviceInfo(ctypes.sizeof(info), ctypes.byref(info)))
+        if rc == 0:
+            ver_map = {1: "1.2", 2: "2.0"}
+            ver = ver_map.get(int(info.tpmVersion), str(info.tpmVersion) if info.tpmVersion else "")
+            return "enabled", ver
+        if rc == 0x8028400F:  # TBS_E_TPM_NOT_FOUND
+            return "disabled", ""
+    except Exception:
+        pass
+    return "unknown", ""
+
+
+def _read_reg_value(subkey: str, name: str) -> Any | None:
+    if winreg is None:
+        return None
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, subkey, 0, winreg.KEY_READ) as key:
+            val, _ = winreg.QueryValueEx(key, name)
+            return val
+    except OSError:
+        return None
+
+
+def _read_security_stability_registry() -> dict[str, Any]:
+    """Read Secure Boot, Fast Startup, HAGS, CrashDump, Pagefile, VBS without admin."""
+    out: dict[str, Any] = {
+        "secure_boot": "unknown",
+        "fast_startup": None,
+        "hags_enabled": None,
+        "crash_dump_mode": "unknown",
+        "pagefile_mode": "unknown",
+        "vbs_enabled": None,
+    }
+    if winreg is None:
+        return out
+
+    sb_val = _read_reg_value(r"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled")
+    if sb_val is not None:
+        sb_i = _to_int(sb_val)
+        if sb_i == 1:
+            out["secure_boot"] = "enabled"
+        elif sb_i == 0:
+            out["secure_boot"] = "disabled"
+    else:
+        fw_type = _to_int(_read_reg_value(r"SYSTEM\CurrentControlSet\Control", "PEFirmwareType"))
+        if fw_type == 1:
+            out["secure_boot"] = "legacy"
+
+    hb = _to_int(_read_reg_value(r"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"))
+    if hb in (0, 1):
+        out["fast_startup"] = bool(hb == 1)
+
+    hags = _to_int(_read_reg_value(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode"))
+    if hags == 2:
+        out["hags_enabled"] = True
+    elif hags == 1:
+        out["hags_enabled"] = False
+
+    cd = _read_reg_value(r"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled")
+    if cd is not None:
+        out["crash_dump_mode"] = _parse_crash_dump_mode(cd)
+
+    pf = _read_reg_value(r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "PagingFiles")
+    if pf is not None:
+        out["pagefile_mode"] = _parse_pagefile_mode(pf)
+
+    vbs = _to_int(
+        _read_reg_value(r"SYSTEM\CurrentControlSet\Control\DeviceGuard", "EnableVirtualizationBasedSecurity")
+    )
+    if vbs in (0, 1):
+        out["vbs_enabled"] = bool(vbs == 1)
+
+    return out
+
+
 def _build_hardware_ps_script() -> str:
     return (
         "$result = @{ Cpu = $null; Ram = @(); Board = $null; Bios = $null; "
-        "Chassis = @(); Battery = $false; Disks = @() }; "
+        "Chassis = @(); Battery = $false; Disks = @(); Tpm = $null }; "
         "try { "
         "  $cpu = @(Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue) | Select-Object -First 1; "
         "  if ($cpu) { $result.Cpu = @{ Name = [string]$cpu.Name; Cores = [int]$cpu.NumberOfCores; Logical = [int]$cpu.NumberOfLogicalProcessors } } "
         "} catch {}; "
         "try { "
         "  $ram = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue | ForEach-Object { "
-        "    @{ Capacity = [int64]$_.Capacity; Speed = [int]($_.ConfiguredClockSpeed, $_.Speed | Where-Object { $_ -gt 0 } | Select-Object -First 1) } "
+        "    @{ "
+        "      Capacity = [int64]$_.Capacity; "
+        "      Speed = [int]$_.Speed; "
+        "      ConfiguredClockSpeed = [int]$_.ConfiguredClockSpeed; "
+        "      ConfiguredVoltage = [int]$_.ConfiguredVoltage; "
+        "      SMBIOSMemoryType = [int]$_.SMBIOSMemoryType; "
+        "      DeviceLocator = [string]$_.DeviceLocator; "
+        "      PartNumber = [string]$_.PartNumber "
+        "    } "
         "  }); "
         "  $result.Ram = @($ram) "
         "} catch {}; "
@@ -186,6 +387,10 @@ def _build_hardware_ps_script() -> str:
         "try { "
         "  $bat = @(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue); "
         "  $result.Battery = ($bat.Count -gt 0) "
+        "} catch {}; "
+        "try { "
+        "  $tpm = Get-CimInstance -Namespace 'root\\cimv2\\security\\microsofttpm' -ClassName Win32_Tpm -ErrorAction SilentlyContinue | Select-Object -First 1; "
+        "  if ($tpm) { $result.Tpm = @{ Enabled = [bool]$tpm.IsEnabled_InitialValue; SpecVersion = [string]$tpm.SpecVersion } } "
         "} catch {}; "
         "try { "
         "  $disks = @(Get-PhysicalDisk -ErrorAction SilentlyContinue); "
@@ -249,18 +454,80 @@ def scan_hardware(timeout: int = 25) -> HardwareScanResult:
         ram_list = [ram_list]
     if isinstance(ram_list, list) and ram_list:
         total = 0
-        speeds: list[int] = []
+        rated_speeds: list[int] = []
+        conf_speeds: list[int] = []
+        voltages: list[int] = []
+        ram_types: list[str] = []
+        slot_details: list[str] = []
+        stick_count = 0
         for stick in ram_list:
             if not isinstance(stick, dict):
                 continue
+            stick_count += 1
             cap = _to_int(stick.get("Capacity")) or 0
             total += cap
-            spd = _to_int(stick.get("Speed"))
-            if spd and spd > 0:
-                speeds.append(spd)
+            rated = _to_int(stick.get("Speed"))
+            conf = _to_int(stick.get("ConfiguredClockSpeed"))
+            volt = _to_int(stick.get("ConfiguredVoltage"))
+            smbios_t = _map_smbios_ram_type(_to_int(stick.get("SMBIOSMemoryType")))
+            locator = str(stick.get("DeviceLocator") or f"Slot {stick_count}").strip()
+            part = str(stick.get("PartNumber") or "").strip()
+
+            if rated and rated > 0:
+                rated_speeds.append(rated)
+            if conf and conf > 0:
+                conf_speeds.append(conf)
+            if volt and volt > 0:
+                voltages.append(volt)
+            if smbios_t:
+                ram_types.append(smbios_t)
+
+            eff_spd = conf if (conf and conf > 0) else (rated if (rated and rated > 0) else None)
+            parts = [locator]
+            if cap > 0:
+                parts.append(format_bytes(cap))
+            if smbios_t:
+                parts.append(smbios_t)
+            if eff_spd:
+                parts.append(f"{eff_spd} MHz")
+            if part:
+                parts.append(part)
+            slot_details.append(" · ".join(parts))
+
         sys_info.ram_total_bytes = total
-        sys_info.ram_sticks = len([s for s in ram_list if isinstance(s, dict)])
-        sys_info.ram_speed_mhz = max(speeds) if speeds else None
+        sys_info.ram_sticks = stick_count
+        sys_info.ram_rated_speed_mhz = max(rated_speeds) if rated_speeds else None
+        sys_info.ram_configured_speed_mhz = max(conf_speeds) if conf_speeds else None
+        sys_info.ram_speed_mhz = sys_info.ram_configured_speed_mhz or sys_info.ram_rated_speed_mhz
+        sys_info.ram_voltage_mv = max(voltages) if voltages else None
+        sys_info.ram_type = ram_types[0] if ram_types else ""
+        sys_info.ram_xmp_expo_status = _classify_xmp_expo(
+            sys_info.ram_type,
+            sys_info.ram_configured_speed_mhz,
+            sys_info.ram_rated_speed_mhz,
+            sys_info.ram_voltage_mv,
+        )
+        sys_info.ram_slots_detail = slot_details
+
+    # Security & Stability telemetry (user-mode Tbs.dll + pure winreg, no admin needed)
+    tpm_status, tpm_ver = _probe_tpm_tbs()
+    if tpm_status == "unknown":
+        tpm_raw = payload.get("Tpm")
+        if isinstance(tpm_raw, dict):
+            tpm_status = "enabled" if bool(tpm_raw.get("Enabled")) else "disabled"
+            spec = str(tpm_raw.get("SpecVersion") or "").split(",")[0].strip()
+            if spec:
+                tpm_ver = spec
+    sys_info.tpm_status = tpm_status
+    sys_info.tpm_version = tpm_ver
+
+    sec_reg = _read_security_stability_registry()
+    sys_info.secure_boot = str(sec_reg.get("secure_boot") or "unknown")
+    sys_info.vbs_enabled = sec_reg.get("vbs_enabled")
+    sys_info.fast_startup = sec_reg.get("fast_startup")
+    sys_info.hags_enabled = sec_reg.get("hags_enabled")
+    sys_info.pagefile_mode = str(sec_reg.get("pagefile_mode") or "unknown")
+    sys_info.crash_dump_mode = str(sec_reg.get("crash_dump_mode") or "unknown")
 
     board = payload.get("Board")
     if isinstance(board, dict):
@@ -337,10 +604,20 @@ def format_hardware_summary(hw: HardwareScanResult | None, anonymize: bool = Tru
 
     if s.ram_total_bytes > 0:
         ram_part = format_bytes(s.ram_total_bytes)
+        if s.ram_type:
+            ram_part += f" {s.ram_type}"
         if s.ram_sticks > 0:
             ram_part += f" ({s.ram_sticks} stick(s)"
-            if s.ram_speed_mhz:
-                ram_part += f", {s.ram_speed_mhz} MHz"
+            eff_spd = s.ram_configured_speed_mhz or s.ram_speed_mhz
+            if eff_spd:
+                if s.ram_rated_speed_mhz and s.ram_rated_speed_mhz != eff_spd:
+                    ram_part += f", {eff_spd}/{s.ram_rated_speed_mhz} MHz"
+                else:
+                    ram_part += f", {eff_spd} MHz"
+            if s.ram_voltage_mv:
+                ram_part += f", {s.ram_voltage_mv / 1000.0:.2f}V"
+            if s.ram_xmp_expo_status in ("active", "jedec"):
+                ram_part += f", XMP/EXPO={s.ram_xmp_expo_status}"
             ram_part += ")"
         lines.append(f"RAM: {ram_part}")
 
@@ -351,6 +628,24 @@ def format_hardware_summary(hw: HardwareScanResult | None, anonymize: bool = Tru
         b_date = s.bios_date.strftime("%Y-%m-%d") if s.bios_date else "unknown"
         age_note = f", {s.bios_age_days} days old" if s.bios_age_days >= 0 else ""
         lines.append(f"BIOS: {s.bios_version or 'unknown'} ({b_date}{age_note})")
+
+    sec_parts: list[str] = []
+    if s.tpm_status != "unknown":
+        sec_parts.append(f"TPM={'v' + s.tpm_version if s.tpm_version else s.tpm_status}")
+    if s.secure_boot != "unknown":
+        sec_parts.append(f"SecureBoot={s.secure_boot}")
+    if s.vbs_enabled is not None:
+        sec_parts.append(f"VBS={'on' if s.vbs_enabled else 'off'}")
+    if s.fast_startup is not None:
+        sec_parts.append(f"FastStartup={'on' if s.fast_startup else 'off'}")
+    if s.hags_enabled is not None:
+        sec_parts.append(f"HAGS={'on' if s.hags_enabled else 'off'}")
+    if s.pagefile_mode != "unknown":
+        sec_parts.append(f"Pagefile={s.pagefile_mode}")
+    if s.crash_dump_mode != "unknown":
+        sec_parts.append(f"CrashDump={s.crash_dump_mode}")
+    if sec_parts:
+        lines.append(f"Security/Stability: {', '.join(sec_parts)}")
 
     if hw.disks:
         lines.append("Disks:")

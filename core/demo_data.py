@@ -543,6 +543,23 @@ def generate_demo_hardware() -> HardwareScanResult:
         bios_age_days=1280,
         chassis_type="Desktop",
         has_battery=False,
+        ram_type="DDR5",
+        ram_rated_speed_mhz=6000,
+        ram_configured_speed_mhz=6000,
+        ram_voltage_mv=1350,
+        ram_xmp_expo_status="active",
+        ram_slots_detail=[
+            "DIMM_A2: 16 GB @ 6000 MHz (1.35V)",
+            "DIMM_B2: 16 GB @ 6000 MHz (1.35V)",
+        ],
+        tpm_status="enabled",
+        tpm_version="2.0",
+        secure_boot="enabled",
+        vbs_enabled=True,
+        fast_startup=False,
+        hags_enabled=True,
+        pagefile_mode="system_managed",
+        crash_dump_mode="minidump",
     )
     disks = [
         DiskHealthInfo(

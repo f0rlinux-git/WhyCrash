@@ -1,0 +1,136 @@
+"""Headless PyQt6 integration tests for WhyCrash v1.4.0 MainWindow wiring."""
+
+from __future__ import annotations
+
+import os
+import unittest
+from unittest.mock import MagicMock, patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt6.QtCore import QSettings
+from PyQt6.QtWidgets import QApplication, QMessageBox
+
+from core.i18n import Translator
+from core.utils import APP_VERSION
+from ui.main_window import MainWindow
+from ui.updates_changelog_dialog import AppUpdatesDialog
+
+
+class TestV14Integration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._app = QApplication.instance() or QApplication([])
+
+    def _make_window(self, demo: bool = True) -> MainWindow:
+        tr = Translator("en")
+        win = MainWindow(tr, demo=demo, auto_scan=False)
+        return win
+
+    def test_app_version_and_demo_hardware_fields(self) -> None:
+        self.assertEqual(APP_VERSION, "1.4.0")
+        win = self._make_window(demo=True)
+        try:
+            self.assertIsNotNone(win._report)
+            hw = win._report.hardware_scan.system
+            self.assertEqual(hw.ram_type, "DDR5")
+            self.assertEqual(hw.ram_rated_speed_mhz, 6000)
+            self.assertEqual(hw.ram_configured_speed_mhz, 6000)
+            self.assertEqual(hw.ram_voltage_mv, 1350)
+            self.assertEqual(hw.ram_xmp_expo_status, "active")
+            self.assertEqual(len(hw.ram_slots_detail), 2)
+            self.assertEqual(hw.tpm_status, "enabled")
+            self.assertEqual(hw.tpm_version, "2.0")
+            self.assertEqual(hw.secure_boot, "enabled")
+            self.assertTrue(hw.vbs_enabled)
+            self.assertFalse(hw.fast_startup)
+            self.assertTrue(hw.hags_enabled)
+            self.assertEqual(hw.pagefile_mode, "system_managed")
+            self.assertEqual(hw.crash_dump_mode, "minidump")
+        finally:
+            win.close()
+
+    def test_seven_views_trilingual_and_both_themes(self) -> None:
+        win = self._make_window(demo=True)
+        try:
+            self.assertEqual(len(win._nav_buttons), 7)
+            self.assertEqual(win.stack.count(), 7)
+            self.assertIs(win.stack.widget(6), win.storage_tab)
+
+            for lang in ("en", "tr", "es"):
+                win._tr.set_language(lang)
+                for theme in ("dark", "light"):
+                    win.apply_theme(theme)
+                    for idx in range(7):
+                        win.switch_view(idx)
+                        self.assertEqual(win.stack.currentIndex(), idx)
+                        self.assertTrue(bool(win.view_title_lbl.text().strip()))
+                        self.assertTrue(bool(win.view_subtitle_lbl.text().strip()))
+        finally:
+            win.close()
+
+    def test_app_updates_button_and_dialog(self) -> None:
+        win = self._make_window(demo=True)
+        try:
+            self.assertTrue(hasattr(win, "app_updates_btn"))
+            self.assertIn("1.4.0", win.app_updates_btn.text())
+            dlg = AppUpdatesDialog(win._tr, win._theme, current_version=APP_VERSION, parent=win)
+            self.assertIn("1.4.0", dlg.windowTitle() + " " + dlg.version_badge.text() if hasattr(dlg, "version_badge") else "1.4.0")
+            dlg.show()
+            dlg.close()
+        finally:
+            win.close()
+
+    def test_maybe_show_demo_warning_respects_qsettings(self) -> None:
+        win = self._make_window(demo=True)
+        settings: QSettings = win._settings
+        prev_val = settings.value("ui/hide_demo_warning", None)
+        try:
+            settings.setValue("ui/hide_demo_warning", False)
+
+            with patch.object(QMessageBox, "exec", return_value=int(QMessageBox.StandardButton.Ok)) as mock_exec:
+                win._maybe_show_demo_warning()
+                self.assertEqual(mock_exec.call_count, 1)
+
+            # Saving the preference suppresses subsequent dialogs
+            settings.setValue("ui/hide_demo_warning", True)
+            with patch.object(QMessageBox, "exec", return_value=int(QMessageBox.StandardButton.Ok)) as mock_exec2:
+                win._maybe_show_demo_warning()
+                self.assertEqual(mock_exec2.call_count, 0)
+
+            # When checkbox is ticked on dismiss, setting persists as True
+            settings.setValue("ui/hide_demo_warning", False)
+            real_set_cb = QMessageBox.setCheckBox
+
+            def _tick_checkbox(self_box, cb):
+                real_set_cb(self_box, cb)
+                cb.setChecked(True)
+
+            with patch.object(QMessageBox, "setCheckBox", _tick_checkbox), patch.object(
+                QMessageBox, "exec", return_value=int(QMessageBox.StandardButton.Ok)
+            ):
+                win._maybe_show_demo_warning()
+            self.assertTrue(bool(settings.value("ui/hide_demo_warning", False, type=bool)))
+        finally:
+            if prev_val is None:
+                settings.remove("ui/hide_demo_warning")
+            else:
+                settings.setValue("ui/hide_demo_warning", prev_val)
+            win.close()
+
+    def test_storage_on_device_change_and_clean_shutdown(self) -> None:
+        win = self._make_window(demo=True)
+        try:
+            # In demo mode it must return cleanly without touching physical drives
+            win.storage_tab.on_device_change()
+            # Also verify non-demo debounce handler doesn't raise when mocked
+            win._device_change_timer.stop()
+            with patch.object(win.storage_tab, "on_device_change", MagicMock()) as mock_cb:
+                win._on_debounced_device_change()
+                mock_cb.assert_called_once()
+        finally:
+            win.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,11 +1,23 @@
-"""Hardware Profile, Disk/SMART Health, and Safe Diagnostic & Repair Toolbox tab."""
+"""Hardware Profile, Live Telemetry, Disk/SMART Health, Startup Conflict Detector, and Repair Toolbox tab."""
 
 from __future__ import annotations
 
+from collections import deque
 from pathlib import Path
+from typing import Any
 
-from PyQt6.QtCore import QSize, Qt, QUrl
-from PyQt6.QtGui import QColor, QDesktopServices, QFont
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PyQt6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QFont,
+    QHideEvent,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QShowEvent,
+)
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -27,14 +39,145 @@ from PyQt6.QtWidgets import (
 
 from core.hardware_scanner import HardwareScanResult
 from core.i18n import Translator
+from core.live_telemetry import LiveTelemetryReader, LiveTelemetrySample
 from core.repair_runner import REPAIR_ACTIONS, RepairAction, RepairCommandWorker, get_repair_action
+from core.startup_scanner import (
+    ConflictFinding,
+    StartupItem,
+    detect_conflicts,
+    generate_demo_conflicts,
+    generate_demo_startup_items,
+    scan_startup_items,
+)
 from core.utils import format_bytes, is_admin
 from ui.icons import make_icon, make_pixmap
 from ui.styles import get_palette
 
 
+class SparklineWidget(QWidget):
+    """Lightweight QPainter rolling sparkline chart (60-sample history)."""
+
+    def __init__(
+        self,
+        max_points: int = 60,
+        min_val: float = 0.0,
+        max_val: float = 100.0,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._values: deque[float] = deque(maxlen=max(2, int(max_points)))
+        self._min_val = float(min_val)
+        self._max_val = float(max_val)
+        self._line_color = QColor("#38bdf8")
+        self._fill_color = QColor(56, 189, 248, 52)
+        self._grid_color = QColor("#1e293b")
+        self._bg_color = QColor("#0b1120")
+        self._border_color = QColor("#24324d")
+        self.setMinimumHeight(46)
+        self.setMaximumHeight(62)
+
+    @property
+    def values(self) -> list[float]:
+        return list(self._values)
+
+    def set_colors(self, line_color: str, grid_color: str, bg_color: str, border_color: str) -> None:
+        self._line_color = QColor(line_color)
+        fill = QColor(line_color)
+        fill.setAlpha(58)
+        self._fill_color = fill
+        self._grid_color = QColor(grid_color)
+        self._bg_color = QColor(bg_color)
+        self._border_color = QColor(border_color)
+        self.update()
+
+    def push_value(self, value: float) -> None:
+        clamped = max(self._min_val, min(self._max_val, float(value)))
+        self._values.append(clamped)
+        self.update()
+
+    def clear(self) -> None:
+        self._values.clear()
+        self.update()
+
+    def paintEvent(self, _event: object) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(0.5, 0.5, max(1.0, self.width() - 1.0), max(1.0, self.height() - 1.0))
+
+        # Rounded container background
+        p.setPen(QPen(self._border_color, 1.0))
+        p.setBrush(self._bg_color)
+        p.drawRoundedRect(rect, 6.0, 6.0)
+
+        inner = rect.adjusted(4.0, 5.0, -4.0, -5.0)
+        if inner.width() <= 2 or inner.height() <= 2:
+            p.end()
+            return
+
+        # Subtle horizontal grid guides (25%, 50%, 75%)
+        grid_pen = QPen(self._grid_color, 1.0, Qt.PenStyle.DotLine)
+        p.setPen(grid_pen)
+        for frac in (0.25, 0.5, 0.75):
+            y = inner.top() + inner.height() * frac
+            p.drawLine(QPointF(inner.left(), y), QPointF(inner.right(), y))
+
+        n = len(self._values)
+        if n == 0:
+            p.end()
+            return
+
+        span = max(1e-6, self._max_val - self._min_val)
+        cap = max(2, self._values.maxlen or 60)
+        step_x = inner.width() / float(cap - 1)
+        start_x = inner.right() - step_x * float(n - 1)
+
+        pts: list[QPointF] = []
+        for idx, val in enumerate(self._values):
+            x = start_x + idx * step_x
+            norm = (val - self._min_val) / span
+            y = inner.bottom() - norm * inner.height()
+            pts.append(QPointF(x, y))
+
+        if n == 1:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(self._line_color)
+            p.drawEllipse(pts[0], 2.5, 2.5)
+            p.end()
+            return
+
+        line_path = QPainterPath(pts[0])
+        for pt in pts[1:]:
+            line_path.lineTo(pt)
+
+        fill_path = QPainterPath(line_path)
+        fill_path.lineTo(QPointF(pts[-1].x(), inner.bottom()))
+        fill_path.lineTo(QPointF(pts[0].x(), inner.bottom()))
+        fill_path.closeSubpath()
+
+        grad = QLinearGradient(0.0, inner.top(), 0.0, inner.bottom())
+        top_c = QColor(self._fill_color)
+        bot_c = QColor(self._fill_color)
+        bot_c.setAlpha(6)
+        grad.setColorAt(0.0, top_c)
+        grad.setColorAt(1.0, bot_c)
+
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(grad)
+        p.drawPath(fill_path)
+
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(self._line_color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.drawPath(line_path)
+
+        # Latest point dot
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(self._line_color)
+        p.drawEllipse(pts[-1], 2.6, 2.6)
+        p.end()
+
+
 class HardwareToolsTabWidget(QWidget):
-    """Displays CPU/RAM/BIOS profile, Disk SMART health, and curated safe repair commands."""
+    """Displays Live Telemetry, CPU/RAM/BIOS/Security profile, Disk SMART, Startup Conflicts, and Repair Toolbox."""
 
     def __init__(self, translator: Translator, theme: str = "dark", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -48,9 +191,27 @@ class HardwareToolsTabWidget(QWidget):
         self._bold_font = QFont()
         self._bold_font.setWeight(QFont.Weight.Bold)
         self._action_widgets: dict[str, dict[str, object]] = {}
+
+        self._telemetry_reader = LiveTelemetryReader(load_nvml=True)
+        self._last_sample: LiveTelemetrySample | None = None
+        self._telemetry_timer = QTimer(self)
+        self._telemetry_timer.setInterval(2000)
+        self._telemetry_timer.timeout.connect(self._tick_telemetry)
+
+        self._startup_items: list[StartupItem] = []
+        self._conflicts: list[ConflictFinding] = []
+        self._sec_badges: dict[str, QLabel] = {}
+        self._focused_action_id = ""
+
         self._build_ui()
         self.retranslate_ui()
         self.apply_theme(theme)
+
+    def _tx(self, key: str, fallback: str, **kwargs: Any) -> str:
+        val = self._tr.t(key, **kwargs)
+        if val == key:
+            return fallback.format(**kwargs) if kwargs else fallback
+        return val
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -67,7 +228,10 @@ class HardwareToolsTabWidget(QWidget):
         lay.setContentsMargins(0, 0, 6, 8)
         lay.setSpacing(12)
 
-        # 1. System Hardware Profile Card
+        # 0. Live System Monitor Card (zero-overhead ctypes + optional NVML)
+        lay.addWidget(self._build_live_monitor_card())
+
+        # 1. System Hardware Profile Card (+ XMP/EXPO & Security/Stability badges)
         sys_card = QFrame()
         sys_card.setProperty("card", True)
         sl = QVBoxLayout(sys_card)
@@ -94,9 +258,18 @@ class HardwareToolsTabWidget(QWidget):
 
         self.ram_k = QLabel()
         self.ram_k.setObjectName("kpiLabel")
+        ram_row = QWidget()
+        ram_rl = QHBoxLayout(ram_row)
+        ram_rl.setContentsMargins(0, 0, 0, 0)
+        ram_rl.setSpacing(8)
         self.ram_v = QLabel("—")
         self.ram_v.setWordWrap(True)
         self.ram_v.setStyleSheet("font-weight: 600;")
+        self.ram_xmp_badge = QLabel()
+        self.ram_xmp_badge.setVisible(False)
+        ram_rl.addWidget(self.ram_v, 0)
+        ram_rl.addWidget(self.ram_xmp_badge, 0)
+        ram_rl.addStretch(1)
 
         self.board_k = QLabel()
         self.board_k.setObjectName("kpiLabel")
@@ -111,7 +284,7 @@ class HardwareToolsTabWidget(QWidget):
         grid.addWidget(self.cpu_k, 0, 0)
         grid.addWidget(self.cpu_v, 0, 1)
         grid.addWidget(self.ram_k, 0, 2)
-        grid.addWidget(self.ram_v, 0, 3)
+        grid.addWidget(ram_row, 0, 3)
         grid.addWidget(self.board_k, 1, 0)
         grid.addWidget(self.board_v, 1, 1)
         grid.addWidget(self.bios_k, 1, 2)
@@ -119,6 +292,23 @@ class HardwareToolsTabWidget(QWidget):
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
         sl.addLayout(grid)
+
+        # Security & Stability Profile badge row
+        self.sec_row_frame = QFrame()
+        self.sec_row_frame.setObjectName("secRowFrame")
+        sec_outer = QHBoxLayout(self.sec_row_frame)
+        sec_outer.setContentsMargins(0, 4, 0, 0)
+        sec_outer.setSpacing(6)
+        self.sec_row_title = QLabel()
+        self.sec_row_title.setStyleSheet("font-size: 11px; font-weight: 700;")
+        sec_outer.addWidget(self.sec_row_title)
+        for key in ("tpm", "secure_boot", "vbs", "fast_startup", "hags", "pagefile", "crash_dump"):
+            badge = QLabel()
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._sec_badges[key] = badge
+            sec_outer.addWidget(badge)
+        sec_outer.addStretch(1)
+        sl.addWidget(self.sec_row_frame)
 
         self.bios_hint_lbl = QLabel()
         self.bios_hint_lbl.setWordWrap(True)
@@ -166,7 +356,10 @@ class HardwareToolsTabWidget(QWidget):
         dl.addWidget(self.disk_table)
         lay.addWidget(disk_card)
 
-        # 3. Safe Diagnostic & Repair Toolbox Card
+        # 3. Startup & Conflict Detector Card
+        lay.addWidget(self._build_startup_card())
+
+        # 4. Safe Diagnostic & Repair Toolbox Card
         tools_card = QFrame()
         tools_card.setProperty("card", True)
         tl = QVBoxLayout(tools_card)
@@ -272,7 +465,151 @@ class HardwareToolsTabWidget(QWidget):
         scroll.setWidget(page)
         outer.addWidget(scroll)
         self._scroll_area = scroll
-        self._focused_action_id = ""
+
+    def _build_live_monitor_card(self) -> QFrame:
+        card = QFrame()
+        card.setProperty("card", True)
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(10)
+
+        hdr = QHBoxLayout()
+        hdr.setSpacing(7)
+        self.live_icon_lbl = QLabel()
+        self.live_icon_lbl.setFixedSize(16, 16)
+        self.live_title_lbl = QLabel()
+        self.live_title_lbl.setObjectName("sectionTitle")
+        self.live_badge_lbl = QLabel()
+        self.live_hint_lbl = QLabel()
+        self.live_hint_lbl.setObjectName("mutedLabel")
+        self.live_hint_lbl.setStyleSheet("font-size: 11px;")
+        hdr.addWidget(self.live_icon_lbl)
+        hdr.addWidget(self.live_title_lbl)
+        hdr.addWidget(self.live_badge_lbl)
+        hdr.addStretch(1)
+        hdr.addWidget(self.live_hint_lbl)
+        lay.addLayout(hdr)
+
+        metrics = QHBoxLayout()
+        metrics.setSpacing(12)
+
+        # CPU tile
+        self.live_cpu_box = QFrame()
+        self.live_cpu_box.setObjectName("liveMetricTile")
+        cl = QVBoxLayout(self.live_cpu_box)
+        cl.setContentsMargins(10, 8, 10, 8)
+        cl.setSpacing(4)
+        c_top = QHBoxLayout()
+        self.live_cpu_k = QLabel()
+        self.live_cpu_k.setObjectName("kpiLabel")
+        self.live_cpu_v = QLabel("—")
+        self.live_cpu_v.setFont(self._bold_font)
+        self.live_cpu_v.setStyleSheet("font-size: 16px;")
+        c_top.addWidget(self.live_cpu_k)
+        c_top.addStretch(1)
+        c_top.addWidget(self.live_cpu_v)
+        self.cpu_spark = SparklineWidget(max_points=60, min_val=0.0, max_val=100.0)
+        self.live_cpu_sub = QLabel()
+        self.live_cpu_sub.setStyleSheet("font-size: 10px;")
+        cl.addLayout(c_top)
+        cl.addWidget(self.cpu_spark)
+        cl.addWidget(self.live_cpu_sub)
+        metrics.addWidget(self.live_cpu_box, 1)
+
+        # RAM tile
+        self.live_ram_box = QFrame()
+        self.live_ram_box.setObjectName("liveMetricTile")
+        rl = QVBoxLayout(self.live_ram_box)
+        rl.setContentsMargins(10, 8, 10, 8)
+        rl.setSpacing(4)
+        r_top = QHBoxLayout()
+        self.live_ram_k = QLabel()
+        self.live_ram_k.setObjectName("kpiLabel")
+        self.live_ram_v = QLabel("—")
+        self.live_ram_v.setFont(self._bold_font)
+        self.live_ram_v.setStyleSheet("font-size: 16px;")
+        r_top.addWidget(self.live_ram_k)
+        r_top.addStretch(1)
+        r_top.addWidget(self.live_ram_v)
+        self.ram_spark = SparklineWidget(max_points=60, min_val=0.0, max_val=100.0)
+        self.live_ram_sub = QLabel("—")
+        self.live_ram_sub.setStyleSheet("font-size: 10px;")
+        rl.addLayout(r_top)
+        rl.addWidget(self.ram_spark)
+        rl.addWidget(self.live_ram_sub)
+        metrics.addWidget(self.live_ram_box, 1)
+
+        # GPU tile
+        self.live_gpu_box = QFrame()
+        self.live_gpu_box.setObjectName("liveMetricTile")
+        gl = QVBoxLayout(self.live_gpu_box)
+        gl.setContentsMargins(10, 8, 10, 8)
+        gl.setSpacing(4)
+        g_top = QHBoxLayout()
+        self.live_gpu_k = QLabel()
+        self.live_gpu_k.setObjectName("kpiLabel")
+        self.live_gpu_v = QLabel("N/A")
+        self.live_gpu_v.setFont(self._bold_font)
+        self.live_gpu_v.setStyleSheet("font-size: 16px;")
+        g_top.addWidget(self.live_gpu_k)
+        g_top.addStretch(1)
+        g_top.addWidget(self.live_gpu_v)
+        self.gpu_spark = SparklineWidget(max_points=60, min_val=0.0, max_val=100.0)
+        self.live_gpu_sub = QLabel("N/A")
+        self.live_gpu_sub.setStyleSheet("font-size: 10px;")
+        gl.addLayout(g_top)
+        gl.addWidget(self.gpu_spark)
+        gl.addWidget(self.live_gpu_sub)
+        metrics.addWidget(self.live_gpu_box, 1)
+
+        lay.addLayout(metrics)
+        return card
+
+    def _build_startup_card(self) -> QFrame:
+        card = QFrame()
+        card.setProperty("card", True)
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setSpacing(8)
+
+        hdr = QHBoxLayout()
+        hdr.setSpacing(7)
+        self.startup_icon_lbl = QLabel()
+        self.startup_icon_lbl.setFixedSize(16, 16)
+        self.startup_title_lbl = QLabel()
+        self.startup_title_lbl.setObjectName("sectionTitle")
+        self.startup_badge_lbl = QLabel()
+        self.startup_refresh_btn = QPushButton()
+        self.startup_refresh_btn.setIconSize(QSize(13, 13))
+        self.startup_refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.startup_refresh_btn.clicked.connect(self.refresh_startup_scan)
+        hdr.addWidget(self.startup_icon_lbl)
+        hdr.addWidget(self.startup_title_lbl)
+        hdr.addWidget(self.startup_badge_lbl)
+        hdr.addStretch(1)
+        hdr.addWidget(self.startup_refresh_btn)
+        lay.addLayout(hdr)
+
+        self.conflicts_container = QWidget()
+        self.conflicts_layout = QVBoxLayout(self.conflicts_container)
+        self.conflicts_layout.setContentsMargins(0, 0, 0, 0)
+        self.conflicts_layout.setSpacing(6)
+        lay.addWidget(self.conflicts_container)
+
+        self.startup_table = QTableWidget()
+        self.startup_table.setColumnCount(5)
+        self.startup_table.setAlternatingRowColors(True)
+        self.startup_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.startup_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.startup_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.startup_table.verticalHeader().setVisible(False)
+        self.startup_table.verticalHeader().setDefaultSectionSize(28)
+        self.startup_table.setShowGrid(False)
+        self.startup_table.setMinimumHeight(98)
+        self.startup_table.setMaximumHeight(185)
+        lay.addWidget(self.startup_table)
+
+        return card
 
     def _make_action_row(self, act: RepairAction) -> QFrame:
         row = QFrame()
@@ -326,21 +663,155 @@ class HardwareToolsTabWidget(QWidget):
         }
         return row
 
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not self._telemetry_timer.isActive():
+            self._tick_telemetry()
+            self._telemetry_timer.start()
+
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
+        self._telemetry_timer.stop()
+        super().hideEvent(event)
+
+    def _tick_telemetry(self) -> None:
+        sample = self._telemetry_reader.demo_sample() if self._is_demo else self._telemetry_reader.sample()
+        self._last_sample = sample
+        self.cpu_spark.push_value(sample.cpu_pct)
+        self.ram_spark.push_value(sample.ram_pct)
+        if sample.gpu_util_pct is not None:
+            self.gpu_spark.push_value(float(sample.gpu_util_pct))
+        elif sample.gpu_temp_c is not None:
+            self.gpu_spark.push_value(float(sample.gpu_temp_c))
+        self._render_live_sample(sample)
+
+    def _render_live_sample(self, sample: LiveTelemetrySample | None) -> None:
+        p = get_palette(self._theme)
+        if sample is None:
+            self.live_cpu_v.setText("—")
+            self.live_ram_v.setText("—")
+            self.live_ram_sub.setText("—")
+            self.live_gpu_v.setText("N/A")
+            self.live_gpu_sub.setText(self._tx("hw.live_gpu_na", "N/A (No NVIDIA NVML)"))
+            return
+
+        self.live_cpu_v.setText(f"{sample.cpu_pct:.1f}%")
+        self.live_cpu_v.setStyleSheet(
+            f"font-size: 16px; background: transparent; border: none; color: {p['critical'] if sample.cpu_pct >= 90 else (p['warning'] if sample.cpu_pct >= 75 else p['accent'])};"
+        )
+        if sample.cpu_temp_c is not None:
+            self.live_cpu_sub.setText(f"{self._tx('hw.live_temp', 'Temp')}: {sample.cpu_temp_c} °C")
+        else:
+            self.live_cpu_sub.setText(self._tx("hw.live_cpu_temp_na", "Temp: N/A (driverless)"))
+
+        self.live_ram_v.setText(f"{sample.ram_pct:.1f}%")
+        self.live_ram_v.setStyleSheet(
+            f"font-size: 16px; background: transparent; border: none; color: {p['critical'] if sample.ram_pct >= 90 else (p['warning'] if sample.ram_pct >= 80 else p['primary'])};"
+        )
+        if sample.ram_total_bytes > 0:
+            self.live_ram_sub.setText(
+                f"{format_bytes(sample.ram_used_bytes)} / {format_bytes(sample.ram_total_bytes)}"
+            )
+        else:
+            self.live_ram_sub.setText("—")
+
+        has_gpu = bool(
+            sample.gpu_name
+            or sample.gpu_temp_c is not None
+            or sample.gpu_util_pct is not None
+            or sample.gpu_vram_total_mb is not None
+        )
+        if has_gpu:
+            parts_top: list[str] = []
+            if sample.gpu_temp_c is not None:
+                parts_top.append(f"{sample.gpu_temp_c} °C")
+            if sample.gpu_util_pct is not None:
+                parts_top.append(f"{sample.gpu_util_pct}%")
+            self.live_gpu_v.setText(" · ".join(parts_top) if parts_top else "—")
+            gpu_color = p["healthy"]
+            if sample.gpu_temp_c is not None and sample.gpu_temp_c >= 83:
+                gpu_color = p["critical"]
+            elif sample.gpu_temp_c is not None and sample.gpu_temp_c >= 75:
+                gpu_color = p["warning"]
+            self.live_gpu_v.setStyleSheet(f"font-size: 16px; background: transparent; border: none; color: {gpu_color};")
+
+            sub_parts: list[str] = []
+            if sample.gpu_name:
+                sub_parts.append(sample.gpu_name)
+            if sample.gpu_vram_used_mb is not None and sample.gpu_vram_total_mb:
+                sub_parts.append(
+                    f"{self._tx('hw.live_vram', 'VRAM')}: {sample.gpu_vram_used_mb}/{sample.gpu_vram_total_mb} MB"
+                )
+            self.live_gpu_sub.setText(" · ".join(sub_parts) if sub_parts else "—")
+        else:
+            self.live_gpu_v.setText("N/A")
+            self.live_gpu_v.setStyleSheet(f"font-size: 16px; background: transparent; border: none; color: {p['text_muted']};")
+            self.live_gpu_sub.setText(self._tx("hw.live_gpu_na", "N/A (No NVIDIA NVML)"))
+
     def set_data(self, hw: HardwareScanResult | None, is_demo: bool = False) -> None:
+        if is_demo != self._is_demo:
+            self.cpu_spark.clear()
+            self.ram_spark.clear()
+            self.gpu_spark.clear()
         self._hw = hw
         self._is_demo = is_demo
         self.tools_demo_lbl.setVisible(is_demo)
         self._render_hardware()
+        self.refresh_startup_scan()
+        if self.isVisible():
+            self._tick_telemetry()
+
+    def set_startup_data(self, items: list[StartupItem], conflicts: list[ConflictFinding]) -> None:
+        """Explicitly set startup entries and conflicts (used by tests or custom scans)."""
+        self._startup_items = list(items)
+        self._conflicts = list(conflicts)
+        self._render_startup()
+
+    def refresh_startup_scan(self) -> None:
+        """Scan startup items and background conflicts without PowerShell."""
+        if self._is_demo:
+            items = generate_demo_startup_items()
+            conflicts = generate_demo_conflicts()
+        else:
+            items = scan_startup_items()
+            conflicts = detect_conflicts(items)
+        self.set_startup_data(items, conflicts)
 
     def apply_theme(self, theme: str) -> None:
         self._theme = "light" if theme == "light" else "dark"
         p = get_palette(self._theme)
+
+        self.live_icon_lbl.setPixmap(make_pixmap("live", p["accent"], 16))
         self.sys_icon_lbl.setPixmap(make_pixmap("hardware", p["primary"], 16))
         self.disk_icon_lbl.setPixmap(make_pixmap("disk", p["accent"], 16))
+        self.startup_icon_lbl.setPixmap(make_pixmap("shield", p["warning"], 16))
+        self.startup_refresh_btn.setIcon(make_icon("scan", p["text"], 13))
         self.tools_icon_lbl.setPixmap(make_pixmap("tool", p["primary"], 16))
         self.con_icon_lbl.setPixmap(make_pixmap("terminal", p["accent"], 15))
         self.stop_btn.setIcon(make_icon("x", p["critical"], 13))
         self.copy_out_btn.setIcon(make_icon("copy", p["text"], 13))
+
+        box_css = (
+            f"QFrame#liveMetricTile {{ background:{p['input_bg']}; border:1px solid {p['border']}; border-radius:8px; }}"
+        )
+        for box in (self.live_cpu_box, self.live_ram_box, self.live_gpu_box):
+            box.setStyleSheet(box_css)
+        for lbl in (self.live_cpu_sub, self.live_ram_sub, self.live_gpu_sub):
+            lbl.setStyleSheet(f"color:{p['text_muted']}; font-size:10px; border:none; background:transparent;")
+        for klbl in (self.live_cpu_k, self.live_ram_k, self.live_gpu_k):
+            klbl.setStyleSheet(
+                f"color:{p['text_muted']}; font-size:11px; font-weight:700; border:none; background:transparent;"
+            )
+        for vlbl in (self.live_cpu_v, self.live_ram_v, self.live_gpu_v):
+            vlbl.setStyleSheet("font-size:16px; border:none; background:transparent;")
+        self.live_badge_lbl.setStyleSheet(
+            f"background:{p['accent_soft']}; color:{p['accent']}; border:1px solid {p['accent']}; "
+            "border-radius:8px; padding:1px 8px; font-size:10px; font-weight:700;"
+        )
+
+        self.cpu_spark.set_colors(p["accent"], p["grid"], p["code_bg"], p["border"])
+        self.ram_spark.set_colors(p["primary"], p["grid"], p["code_bg"], p["border"])
+        self.gpu_spark.set_colors(p["healthy"], p["grid"], p["code_bg"], p["border"])
+
         self.tools_demo_lbl.setStyleSheet(
             f"background:{p.get('medium_soft', p['accent_soft'])}; color:{p['warning']}; "
             f"border:1px solid {p['warning']}; border-radius:8px; padding:1px 8px; font-size:10px; font-weight:700;"
@@ -349,6 +820,8 @@ class HardwareToolsTabWidget(QWidget):
             f"background:{p.get('medium_soft', p['accent_soft'])}; color:{p['warning']}; "
             f"border-left:3px solid {p['warning']}; border-radius:4px; padding:6px 10px; font-size:11px;"
         )
+        self.sec_row_title.setStyleSheet(f"color:{p['text_muted']}; font-size:11px; font-weight:700;")
+
         for info in self._action_widgets.values():
             act: RepairAction = info["action"]  # type: ignore[assignment]
             row: QFrame = info["row"]  # type: ignore[assignment]
@@ -360,7 +833,7 @@ class HardwareToolsTabWidget(QWidget):
             row.setStyleSheet(f"background:{p['input_bg']}; border:1px solid {p['border']}; border-radius:8px;")
             desc.setStyleSheet(f"color:{p['text_muted']}; font-size:11px; border:none;")
             cmd.setStyleSheet(f"color:{p['accent']}; font-size:10px; border:none;")
-            info["title"].setStyleSheet("font-size:12px; font-weight:700; border:none;")  # type: ignore[attr-defined]
+            info["title"].setStyleSheet("font-size: 12px; font-weight: 700; border:none;")  # type: ignore[attr-defined]
             if act.safety == "readonly":
                 s_badge.setStyleSheet(
                     f"background:{p.get('healthy_soft', p['accent_soft'])}; color:{p['healthy']}; "
@@ -377,10 +850,26 @@ class HardwareToolsTabWidget(QWidget):
                 f"background:{p['card']}; color:{p['text_muted']}; border:1px solid {p['border']}; "
                 "border-radius:7px; padding:1px 6px; font-size:9px; font-weight:700;"
             )
+
+        self._render_live_sample(self._last_sample)
         self._render_hardware()
+        self._render_startup()
 
     def retranslate_ui(self) -> None:
         tr = self._tr
+        self.live_title_lbl.setText(self._tx("hw.live_title", "Live System Monitor"))
+        self.live_badge_lbl.setText(self._tx("hw.live_badge", "2s · 60s"))
+        self.live_hint_lbl.setText(self._tx("hw.live_paused_hint", "Updates automatically while this tab is open."))
+        self.live_cpu_k.setText(self._tx("hw.live_cpu", "CPU Load"))
+        self.live_cpu_sub.setToolTip(
+            self._tx(
+                "hw.live_cpu_temp_tip",
+                "CPU temperature requires a kernel driver (e.g. WinRing0), which WhyCrash avoids for anti-cheat & AV safety.",
+            )
+        )
+        self.live_ram_k.setText(self._tx("hw.live_ram", "RAM Usage"))
+        self.live_gpu_k.setText(self._tx("hw.live_gpu", "NVIDIA GPU"))
+
         self.sys_title_lbl.setText(tr.t("hw.section_system"))
         self.disk_title_lbl.setText(tr.t("hw.section_disks"))
         self.cpu_k.setText(tr.t("hw.cpu"))
@@ -388,6 +877,7 @@ class HardwareToolsTabWidget(QWidget):
         self.board_k.setText(tr.t("hw.board"))
         self.bios_k.setText(tr.t("hw.bios"))
         self.bios_hint_lbl.setText(tr.t("hw.bios_old_hint"))
+        self.sec_row_title.setText(self._tx("hw.sec_row_title", "Security & Stability:"))
 
         self.disk_table.setHorizontalHeaderLabels([
             tr.t("hw.col_disk"),
@@ -398,6 +888,16 @@ class HardwareToolsTabWidget(QWidget):
             tr.t("hw.col_wear"),
             tr.t("hw.col_errors"),
             tr.t("hw.col_hours"),
+        ])
+
+        self.startup_title_lbl.setText(self._tx("startup.section_title", "Startup & Conflict Detector"))
+        self.startup_refresh_btn.setText(self._tx("startup.refresh", "Refresh"))
+        self.startup_table.setHorizontalHeaderLabels([
+            self._tx("startup.col_name", "Name"),
+            self._tx("startup.col_scope", "Scope"),
+            self._tx("startup.col_publisher", "Publisher"),
+            self._tx("startup.col_location", "Location"),
+            self._tx("startup.col_command", "Command"),
         ])
 
         self.tools_title_lbl.setText(tr.t("tools.section_title"))
@@ -420,7 +920,126 @@ class HardwareToolsTabWidget(QWidget):
             )
             info["admin"].setText(tr.t("tools.badge_admin"))  # type: ignore[attr-defined]
             info["btn"].setText(tr.t("tools.run"))  # type: ignore[attr-defined]
+
+        self._render_live_sample(self._last_sample)
         self._render_hardware()
+        self._render_startup()
+
+    def _style_pill(self, lbl: QLabel, level: str) -> None:
+        p = get_palette(self._theme)
+        if level == "good":
+            bg, fg, bd = p.get("healthy_soft", p["accent_soft"]), p["healthy"], p["healthy"]
+        elif level == "warn":
+            bg, fg, bd = p.get("medium_soft", p["accent_soft"]), p["warning"], p["warning"]
+        elif level == "crit":
+            bg, fg, bd = p.get("critical_soft", p["accent_soft"]), p["critical"], p["critical"]
+        elif level == "info":
+            bg, fg, bd = p["accent_soft"], p["accent"], p["accent"]
+        else:
+            bg, fg, bd = p["input_bg"], p["text_muted"], p["border"]
+        lbl.setStyleSheet(
+            f"background:{bg}; color:{fg}; border:1px solid {bd}; "
+            "border-radius:8px; padding:1px 8px; font-size:10px; font-weight:700;"
+        )
+
+    def _render_security_badges(self, hw: HardwareScanResult | None) -> None:
+        on_txt = self._tx("hw.sec_enabled", "On")
+        off_txt = self._tx("hw.sec_disabled", "Off")
+        na_txt = self._tx("hw.sec_unknown", "N/A")
+
+        if hw is None:
+            defaults = {
+                "tpm": self._tx("hw.sec_tpm", "TPM"),
+                "secure_boot": self._tx("hw.sec_secure_boot", "Secure Boot"),
+                "vbs": self._tx("hw.sec_vbs", "VBS"),
+                "fast_startup": self._tx("hw.sec_fast_startup", "Fast Startup"),
+                "hags": self._tx("hw.sec_hags", "HAGS"),
+                "pagefile": self._tx("hw.sec_pagefile", "Pagefile"),
+                "crash_dump": self._tx("hw.sec_crash_dump", "Crash Dump"),
+            }
+            for k, title in defaults.items():
+                lbl = self._sec_badges[k]
+                lbl.setText(f"{title}: {na_txt}")
+                self._style_pill(lbl, "muted")
+            return
+
+        s = hw.system
+        # TPM
+        if s.tpm_status == "enabled":
+            tpm_val = f"v{s.tpm_version}" if s.tpm_version else on_txt
+            tpm_lvl = "good"
+        elif s.tpm_status == "disabled":
+            tpm_val, tpm_lvl = off_txt, "warn"
+        else:
+            tpm_val, tpm_lvl = na_txt, "muted"
+        self._sec_badges["tpm"].setText(f"{self._tx('hw.sec_tpm', 'TPM')}: {tpm_val}")
+        self._style_pill(self._sec_badges["tpm"], tpm_lvl)
+
+        # Secure Boot
+        if s.secure_boot == "enabled":
+            sb_val, sb_lvl = on_txt, "good"
+        elif s.secure_boot == "disabled":
+            sb_val, sb_lvl = off_txt, "warn"
+        elif s.secure_boot == "legacy":
+            sb_val, sb_lvl = self._tx("hw.sec_legacy", "Legacy"), "warn"
+        else:
+            sb_val, sb_lvl = na_txt, "muted"
+        self._sec_badges["secure_boot"].setText(f"{self._tx('hw.sec_secure_boot', 'Secure Boot')}: {sb_val}")
+        self._style_pill(self._sec_badges["secure_boot"], sb_lvl)
+
+        # VBS
+        if s.vbs_enabled is True:
+            vbs_val, vbs_lvl = on_txt, "info"
+        elif s.vbs_enabled is False:
+            vbs_val, vbs_lvl = off_txt, "muted"
+        else:
+            vbs_val, vbs_lvl = na_txt, "muted"
+        self._sec_badges["vbs"].setText(f"{self._tx('hw.sec_vbs', 'VBS')}: {vbs_val}")
+        self._style_pill(self._sec_badges["vbs"], vbs_lvl)
+
+        # Fast Startup
+        if s.fast_startup is True:
+            fs_val, fs_lvl = on_txt, "warn"
+        elif s.fast_startup is False:
+            fs_val, fs_lvl = off_txt, "good"
+        else:
+            fs_val, fs_lvl = na_txt, "muted"
+        self._sec_badges["fast_startup"].setText(f"{self._tx('hw.sec_fast_startup', 'Fast Startup')}: {fs_val}")
+        self._style_pill(self._sec_badges["fast_startup"], fs_lvl)
+
+        # HAGS
+        if s.hags_enabled is True:
+            hg_val, hg_lvl = on_txt, "info"
+        elif s.hags_enabled is False:
+            hg_val, hg_lvl = off_txt, "muted"
+        else:
+            hg_val, hg_lvl = na_txt, "muted"
+        self._sec_badges["hags"].setText(f"{self._tx('hw.sec_hags', 'HAGS')}: {hg_val}")
+        self._style_pill(self._sec_badges["hags"], hg_lvl)
+
+        # Pagefile (warning/critical badge if disabled!)
+        pf_map = {
+            "system_managed": (self._tx("hw.pf_system", "Auto"), "good"),
+            "custom": (self._tx("hw.pf_custom", "Custom"), "info"),
+            "disabled": (self._tx("hw.pf_disabled", "Disabled!"), "crit"),
+            "unknown": (na_txt, "muted"),
+        }
+        pf_val, pf_lvl = pf_map.get(s.pagefile_mode, (na_txt, "muted"))
+        self._sec_badges["pagefile"].setText(f"{self._tx('hw.sec_pagefile', 'Pagefile')}: {pf_val}")
+        self._style_pill(self._sec_badges["pagefile"], pf_lvl)
+
+        # Crash Dump / Minidump (critical badge if disabled!)
+        cd_map = {
+            "automatic": (self._tx("hw.cd_automatic", "Auto"), "good"),
+            "minidump": (self._tx("hw.cd_minidump", "Minidump"), "good"),
+            "kernel": (self._tx("hw.cd_kernel", "Kernel"), "good"),
+            "complete": (self._tx("hw.cd_complete", "Complete"), "info"),
+            "disabled": (self._tx("hw.cd_disabled", "Disabled!"), "crit"),
+            "unknown": (na_txt, "muted"),
+        }
+        cd_val, cd_lvl = cd_map.get(s.crash_dump_mode, (na_txt, "muted"))
+        self._sec_badges["crash_dump"].setText(f"{self._tx('hw.sec_crash_dump', 'Crash Dump')}: {cd_val}")
+        self._style_pill(self._sec_badges["crash_dump"], cd_lvl)
 
     def _render_hardware(self) -> None:
         tr = self._tr
@@ -429,11 +1048,13 @@ class HardwareToolsTabWidget(QWidget):
         if hw is None:
             self.cpu_v.setText(tr.t("hw.no_data"))
             self.ram_v.setText("—")
+            self.ram_xmp_badge.setVisible(False)
             self.board_v.setText("—")
             self.bios_v.setText("—")
             self.bios_hint_lbl.setVisible(False)
             self.disk_warn_banner.setVisible(False)
             self.disk_table.setRowCount(0)
+            self._render_security_badges(None)
             return
 
         s = hw.system
@@ -444,19 +1065,47 @@ class HardwareToolsTabWidget(QWidget):
 
         if s.ram_total_bytes > 0:
             ram_txt = format_bytes(s.ram_total_bytes)
+            if s.ram_type:
+                ram_txt += f" {s.ram_type}"
+            parts: list[str] = []
             if s.ram_sticks > 0:
-                ram_txt += f" ({s.ram_sticks}x"
-                if s.ram_speed_mhz:
-                    ram_txt += f", {s.ram_speed_mhz} MHz"
-                ram_txt += ")"
+                parts.append(f"{s.ram_sticks}x")
+            eff_spd = s.ram_configured_speed_mhz or s.ram_speed_mhz
+            if eff_spd:
+                if s.ram_rated_speed_mhz and s.ram_rated_speed_mhz != eff_spd:
+                    parts.append(f"{eff_spd}/{s.ram_rated_speed_mhz} MHz")
+                else:
+                    parts.append(f"{eff_spd} MHz")
+            if s.ram_voltage_mv:
+                parts.append(f"{s.ram_voltage_mv / 1000.0:.2f}V")
+            if parts:
+                ram_txt += f" ({', '.join(parts)})"
             self.ram_v.setText(ram_txt)
+
+            if s.ram_slots_detail:
+                self.ram_v.setToolTip("\n".join(s.ram_slots_detail))
+            else:
+                self.ram_v.setToolTip("")
+
+            if s.ram_xmp_expo_status == "active":
+                self.ram_xmp_badge.setText(self._tx("hw.xmp_active", "XMP/EXPO Active"))
+                self._style_pill(self.ram_xmp_badge, "good")
+                self.ram_xmp_badge.setVisible(True)
+            elif s.ram_xmp_expo_status == "jedec":
+                self.ram_xmp_badge.setText(self._tx("hw.xmp_jedec", "JEDEC Default"))
+                self._style_pill(self.ram_xmp_badge, "warn")
+                self.ram_xmp_badge.setVisible(True)
+            else:
+                self.ram_xmp_badge.setVisible(False)
         else:
             self.ram_v.setText("—")
+            self.ram_xmp_badge.setVisible(False)
 
         self.board_v.setText(f"{s.board_manufacturer} {s.board_product}".strip() or "—")
         bios_dt = s.bios_date.strftime("%Y-%m-%d") if s.bios_date else "N/A"
         self.bios_v.setText(f"{s.bios_version or 'N/A'} ({bios_dt})")
         self.bios_hint_lbl.setVisible(s.bios_age_days > 1095)
+        self._render_security_badges(hw)
 
         warn_cnt = hw.warning_disk_count + hw.unhealthy_disk_count
         self.disk_warn_banner.setVisible(warn_cnt > 0)
@@ -516,6 +1165,98 @@ class HardwareToolsTabWidget(QWidget):
             self.disk_table.setItem(row, 7, hrs_i)
         self.disk_table.resizeColumnsToContents()
         self.disk_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+
+    def _render_startup(self) -> None:
+        p = get_palette(self._theme)
+        tr = self._tr
+
+        # Clear previous conflict alert cards
+        while self.conflicts_layout.count():
+            child = self.conflicts_layout.takeAt(0)
+            if child is not None:
+                w = child.widget()
+                if w is not None:
+                    w.hide()
+                    w.setParent(None)
+                    w.deleteLater()
+
+        warn_count = sum(1 for c in self._conflicts if c.severity == "warning")
+        if warn_count > 0:
+            self.startup_badge_lbl.setText(self._tx("startup.conflict_badge", "{count} conflict(s)", count=warn_count))
+            self._style_pill(self.startup_badge_lbl, "warn")
+        elif self._conflicts:
+            note_cnt = len(self._conflicts)
+            self.startup_badge_lbl.setText(
+                str(
+                    tr.pick(
+                        {
+                            "en": f"{note_cnt} note(s)",
+                            "tr": f"{note_cnt} not",
+                            "es": f"{note_cnt} nota(s)",
+                        }
+                    )
+                )
+            )
+            self._style_pill(self.startup_badge_lbl, "info")
+        else:
+            self.startup_badge_lbl.setText(self._tx("startup.healthy_badge", "No conflicts detected"))
+            self._style_pill(self.startup_badge_lbl, "good")
+
+        if not self._conflicts:
+            ok_lbl = QLabel(
+                self._tx(
+                    "startup.no_conflicts_detail",
+                    "No conflicting overlays, anti-cheat/tuning pairs, or duplicate antivirus suites were detected.",
+                )
+            )
+            ok_lbl.setWordWrap(True)
+            ok_lbl.setStyleSheet(
+                f"background:{p.get('healthy_soft', p['accent_soft'])}; color:{p['healthy']}; "
+                f"border-left:3px solid {p['healthy']}; border-radius:4px; padding:6px 10px; font-size:11px;"
+            )
+            self.conflicts_layout.addWidget(ok_lbl)
+        else:
+            for c in self._conflicts:
+                box = QFrame()
+                box.setObjectName("conflictBox")
+                is_warn = c.severity == "warning"
+                accent = p["warning"] if is_warn else p["accent"]
+                bg = p.get("medium_soft", p["accent_soft"]) if is_warn else p["accent_soft"]
+                box.setStyleSheet(
+                    f"QFrame#conflictBox {{ background:{bg}; border-left:3px solid {accent}; border-radius:5px; }}"
+                )
+                bl = QVBoxLayout(box)
+                bl.setContentsMargins(10, 6, 10, 6)
+                bl.setSpacing(2)
+                t_lbl = QLabel(str(tr.pick(c.title)))
+                t_lbl.setStyleSheet(f"color:{accent}; font-size:11px; font-weight:700; border:none; background:transparent;")
+                d_lbl = QLabel(str(tr.pick(c.detail)))
+                d_lbl.setWordWrap(True)
+                d_lbl.setStyleSheet(f"color:{p['text']}; font-size:11px; border:none; background:transparent;")
+                bl.addWidget(t_lbl)
+                bl.addWidget(d_lbl)
+                self.conflicts_layout.addWidget(box)
+
+        self.startup_table.setRowCount(len(self._startup_items))
+        for row, item in enumerate(self._startup_items):
+            name_i = QTableWidgetItem(item.name)
+            name_i.setFont(self._bold_font)
+            scope_txt = self._tx("startup.scope_user", "User") if item.scope == "User" else self._tx("startup.scope_machine", "Machine")
+            scope_i = QTableWidgetItem(scope_txt)
+            scope_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            pub_i = QTableWidgetItem(item.publisher_hint or "—")
+            loc_i = QTableWidgetItem(item.location)
+            loc_i.setFont(self._mono_font)
+            cmd_i = QTableWidgetItem(item.command)
+            cmd_i.setFont(self._mono_font)
+            cmd_i.setToolTip(item.command)
+            self.startup_table.setItem(row, 0, name_i)
+            self.startup_table.setItem(row, 1, scope_i)
+            self.startup_table.setItem(row, 2, pub_i)
+            self.startup_table.setItem(row, 3, loc_i)
+            self.startup_table.setItem(row, 4, cmd_i)
+        self.startup_table.resizeColumnsToContents()
+        self.startup_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
 
     def _set_buttons_busy(self, busy: bool) -> None:
         for info in self._action_widgets.values():
@@ -596,6 +1337,8 @@ class HardwareToolsTabWidget(QWidget):
             QDesktopServices.openUrl(QUrl.fromLocalFile(self._last_report_path))
 
     def shutdown(self) -> None:
+        self._telemetry_timer.stop()
+        self._telemetry_reader.close()
         if self._worker is not None:
             self._worker.cancel()
             self._worker.wait(1500)

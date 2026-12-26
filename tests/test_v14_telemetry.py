@@ -1,0 +1,365 @@
+"""Tests for WhyCrash v1.4.0 live telemetry, startup conflict detector, extended hardware scanner, and tab UI."""
+
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from unittest.mock import patch
+
+from core.demo_data import generate_demo_hardware
+from core.hardware_scanner import (
+    HardwareScanResult,
+    SystemHardwareInfo,
+    _classify_xmp_expo,
+    _map_smbios_ram_type,
+    _parse_crash_dump_mode,
+    _parse_pagefile_mode,
+    _probe_tpm_tbs,
+    _read_security_stability_registry,
+    format_hardware_summary,
+)
+from core.live_telemetry import LiveTelemetryReader, _NvmlMemory, _NvmlUtilization
+from core.startup_scanner import (
+    StartupItem,
+    detect_conflicts,
+    generate_demo_conflicts,
+    generate_demo_startup_items,
+    scan_startup_items,
+)
+
+
+class _FakeNvmlDll:
+    """Minimal fake nvml.dll implementing the v2 ctypes contract."""
+
+    def __init__(self) -> None:
+        self.shutdown_called = False
+
+    def nvmlInit_v2(self) -> int:
+        return 0
+
+    def nvmlDeviceGetHandleByIndex_v2(self, index: int, handle_ptr) -> int:
+        if index != 0:
+            return 1
+        handle_ptr._obj.value = 0x1234
+        return 0
+
+    def nvmlDeviceGetName(self, _handle, buf, _length: int) -> int:
+        buf.value = b"NVIDIA GeForce RTX 4080"
+        return 0
+
+    def nvmlDeviceGetTemperature(self, _handle, _sensor: int, out_ptr) -> int:
+        out_ptr._obj.value = 63
+        return 0
+
+    def nvmlDeviceGetUtilizationRates(self, _handle, out_ptr) -> int:
+        struct = out_ptr._obj
+        assert isinstance(struct, _NvmlUtilization)
+        struct.gpu = 71
+        struct.memory = 44
+        return 0
+
+    def nvmlDeviceGetMemoryInfo(self, _handle, out_ptr) -> int:
+        struct = out_ptr._obj
+        assert isinstance(struct, _NvmlMemory)
+        mib = 1024 * 1024
+        struct.total = 16384 * mib
+        struct.used = 6144 * mib
+        struct.free = 10240 * mib
+        return 0
+
+    def nvmlShutdown(self) -> int:
+        self.shutdown_called = True
+        return 0
+
+
+class TestLiveTelemetry(unittest.TestCase):
+    def test_live_cpu_ram_and_no_fake_cpu_temp(self) -> None:
+        with LiveTelemetryReader(load_nvml=False) as reader:
+            s = reader.sample()
+            self.assertGreaterEqual(s.cpu_pct, 0.0)
+            self.assertLessEqual(s.cpu_pct, 100.0)
+            self.assertIsNone(s.cpu_temp_c)
+            if sys.platform == "win32":
+                self.assertGreater(s.ram_total_bytes, 0)
+                self.assertGreaterEqual(s.ram_pct, 0.0)
+                self.assertLessEqual(s.ram_pct, 100.0)
+            self.assertFalse(reader.has_gpu_telemetry)
+            self.assertEqual(s.gpu_name, "")
+            self.assertIsNone(s.gpu_temp_c)
+
+    def test_mocked_nvml_reads_metrics_and_shuts_down(self) -> None:
+        fake_dll = _FakeNvmlDll()
+        with patch("core.live_telemetry._load_nvml_dll", return_value=fake_dll):
+            reader = LiveTelemetryReader(load_nvml=True)
+            self.assertTrue(reader.has_gpu_telemetry)
+            sample = reader.sample()
+            self.assertEqual(sample.gpu_name, "NVIDIA GeForce RTX 4080")
+            self.assertEqual(sample.gpu_temp_c, 63)
+            self.assertEqual(sample.gpu_util_pct, 71)
+            self.assertEqual(sample.gpu_vram_used_mb, 6144)
+            self.assertEqual(sample.gpu_vram_total_mb, 16384)
+            self.assertIsNone(sample.cpu_temp_c)
+            reader.close()
+            self.assertTrue(fake_dll.shutdown_called)
+            # Calling close twice is safe
+            reader.close()
+
+    def test_missing_nvml_gracefully_returns_none_gpu(self) -> None:
+        with patch("core.live_telemetry._load_nvml_dll", return_value=None):
+            with LiveTelemetryReader(load_nvml=True) as reader:
+                self.assertFalse(reader.has_gpu_telemetry)
+                s = reader.sample()
+                self.assertIsNone(s.gpu_temp_c)
+                self.assertIsNone(s.gpu_util_pct)
+                self.assertIsNone(s.gpu_vram_used_mb)
+                self.assertIsNone(s.gpu_vram_total_mb)
+
+    def test_demo_sample_waves(self) -> None:
+        reader = LiveTelemetryReader(load_nvml=False)
+        s0 = reader.demo_sample(step=0)
+        s1 = reader.demo_sample(step=8)
+        self.assertNotEqual(s0.cpu_pct, s1.cpu_pct)
+        self.assertTrue(0.0 <= s0.cpu_pct <= 100.0)
+        self.assertTrue(0.0 <= s0.ram_pct <= 100.0)
+        self.assertIsNotNone(s0.gpu_temp_c)
+        self.assertIsNotNone(s0.gpu_util_pct)
+        self.assertIsNone(s0.cpu_temp_c)
+
+
+class TestStartupScannerAndConflicts(unittest.TestCase):
+    def test_scan_startup_items_runs_fast_without_error(self) -> None:
+        items = scan_startup_items()
+        self.assertIsInstance(items, list)
+        for it in items:
+            self.assertIsInstance(it, StartupItem)
+            self.assertIn(it.scope, ("User", "Machine"))
+
+    def test_detect_multiple_overlays(self) -> None:
+        findings = detect_conflicts(
+            startup_items=[],
+            running_procs=["explorer.exe", "discord.exe", "rtss.exe", "overwolf.exe"],
+        )
+        ids = {f.conflict_id for f in findings}
+        self.assertIn("multiple_overlays", ids)
+        ov = next(f for f in findings if f.conflict_id == "multiple_overlays")
+        self.assertEqual(ov.severity, "warning")
+        for lang in ("en", "tr", "es"):
+            self.assertTrue(ov.title.get(lang))
+            self.assertTrue(ov.detail.get(lang))
+
+    def test_detect_anticheat_plus_tuning_warning(self) -> None:
+        startup = [
+            StartupItem("Riot Vanguard", r'"C:\Program Files\Riot Vanguard\vgtray.exe"', r"HKLM\...\Run", "Machine"),
+            StartupItem("Corsair iCUE", r'"C:\Program Files\Corsair\iCUE.exe"', r"HKLM\...\Run", "Machine"),
+        ]
+        findings = detect_conflicts(startup_items=startup, running_procs=["explorer.exe"])
+        ids = {f.conflict_id for f in findings}
+        self.assertIn("anticheat_tuning_conflict", ids)
+        f = next(f for f in findings if f.conflict_id == "anticheat_tuning_conflict")
+        self.assertEqual(f.severity, "warning")
+
+    def test_detect_anticheat_alone_is_info(self) -> None:
+        findings = detect_conflicts(startup_items=[], running_procs=["faceitclient.exe"])
+        ids = {f.conflict_id for f in findings}
+        self.assertIn("anticheat_kernel_note", ids)
+        f = next(f for f in findings if f.conflict_id == "anticheat_kernel_note")
+        self.assertEqual(f.severity, "info")
+
+    def test_detect_multiple_antivirus(self) -> None:
+        findings = detect_conflicts(startup_items=[], running_procs=["avp.exe", "bdagent.exe"])
+        ids = {f.conflict_id for f in findings}
+        self.assertIn("multiple_antivirus", ids)
+
+    def test_clean_system_has_no_conflicts(self) -> None:
+        findings = detect_conflicts(
+            startup_items=[StartupItem("OneDrive", "OneDrive.exe", r"HKCU\...\Run", "User")],
+            running_procs=["explorer.exe", "svchost.exe", "notepad.exe"],
+        )
+        self.assertEqual(findings, [])
+
+    def test_demo_startup_helpers(self) -> None:
+        items = generate_demo_startup_items()
+        conflicts = generate_demo_conflicts()
+        self.assertGreaterEqual(len(items), 4)
+        self.assertGreaterEqual(len(conflicts), 2)
+
+
+class TestExtendedHardwareScanner(unittest.TestCase):
+    def test_smbios_ram_type_mapping(self) -> None:
+        self.assertEqual(_map_smbios_ram_type(24), "DDR3")
+        self.assertEqual(_map_smbios_ram_type(26), "DDR4")
+        self.assertEqual(_map_smbios_ram_type(34), "DDR5")
+        self.assertEqual(_map_smbios_ram_type(None), "")
+
+    def test_xmp_expo_classification(self) -> None:
+        self.assertEqual(_classify_xmp_expo("DDR4", 3200, 3200, 1350), "active")
+        self.assertEqual(_classify_xmp_expo("DDR4", 2133, 3200, 1200), "jedec")
+        self.assertEqual(_classify_xmp_expo("DDR4", 2666, 2666, 1200), "jedec")
+        self.assertEqual(_classify_xmp_expo("DDR5", 6000, 6000, 1350), "active")
+        self.assertEqual(_classify_xmp_expo("DDR5", 5200, 5200, 1250), "active")
+        self.assertEqual(_classify_xmp_expo("DDR5", 4800, 4800, 1100), "jedec")
+        self.assertEqual(_classify_xmp_expo("", None, None, None), "unknown")
+
+    def test_pagefile_and_crashdump_parsers(self) -> None:
+        self.assertEqual(_parse_pagefile_mode([r"?:\pagefile.sys"]), "system_managed")
+        self.assertEqual(_parse_pagefile_mode([r"C:\pagefile.sys 0 0"]), "system_managed")
+        self.assertEqual(_parse_pagefile_mode([r"C:\pagefile.sys 4096 8192"]), "custom")
+        self.assertEqual(_parse_pagefile_mode([]), "disabled")
+        self.assertEqual(_parse_pagefile_mode([""]), "disabled")
+        self.assertEqual(_parse_pagefile_mode(None), "unknown")
+
+        self.assertEqual(_parse_crash_dump_mode(0), "disabled")
+        self.assertEqual(_parse_crash_dump_mode(1), "complete")
+        self.assertEqual(_parse_crash_dump_mode(2), "kernel")
+        self.assertEqual(_parse_crash_dump_mode(3), "minidump")
+        self.assertEqual(_parse_crash_dump_mode(7), "automatic")
+        self.assertEqual(_parse_crash_dump_mode(99), "unknown")
+
+    def test_security_registry_mocked(self) -> None:
+        fake_map = {
+            (r"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled"): 1,
+            (r"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"): 0,
+            (r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode"): 2,
+            (r"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled"): 3,
+            (r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "PagingFiles"): [r"?:\pagefile.sys"],
+            (r"SYSTEM\CurrentControlSet\Control\DeviceGuard", "EnableVirtualizationBasedSecurity"): 1,
+        }
+        with patch("core.hardware_scanner._read_reg_value", side_effect=lambda k, n: fake_map.get((k, n))):
+            res = _read_security_stability_registry()
+        self.assertEqual(res["secure_boot"], "enabled")
+        self.assertIs(res["fast_startup"], False)
+        self.assertIs(res["hags_enabled"], True)
+        self.assertEqual(res["crash_dump_mode"], "minidump")
+        self.assertEqual(res["pagefile_mode"], "system_managed")
+        self.assertIs(res["vbs_enabled"], True)
+
+    def test_probe_tpm_tbs_runs_safely(self) -> None:
+        status, ver = _probe_tpm_tbs()
+        self.assertIn(status, ("enabled", "disabled", "unknown"))
+        self.assertIsInstance(ver, str)
+
+    def test_format_hardware_summary_includes_extended_fields(self) -> None:
+        hw = HardwareScanResult(
+            system=SystemHardwareInfo(
+                cpu_name="AMD Ryzen 7 7800X3D",
+                cpu_cores=8,
+                cpu_logical=16,
+                ram_total_bytes=32 * 1024**3,
+                ram_sticks=2,
+                ram_type="DDR5",
+                ram_configured_speed_mhz=6000,
+                ram_rated_speed_mhz=6000,
+                ram_voltage_mv=1350,
+                ram_xmp_expo_status="active",
+                tpm_status="enabled",
+                tpm_version="2.0",
+                secure_boot="enabled",
+                pagefile_mode="disabled",
+                crash_dump_mode="minidump",
+            )
+        )
+        txt = format_hardware_summary(hw, anonymize=True)
+        self.assertIn("DDR5", txt)
+        self.assertIn("6000 MHz", txt)
+        self.assertIn("XMP/EXPO=active", txt)
+        self.assertIn("TPM=v2.0", txt)
+        self.assertIn("Pagefile=disabled", txt)
+
+
+class TestHardwareToolsTabUI(unittest.TestCase):
+    def test_tab_sparklines_badges_startup_and_repair_flow(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PyQt6.QtWidgets import QApplication, QMessageBox
+
+        from core.i18n import Translator
+        from ui.hardware_tools_tab import HardwareToolsTabWidget
+
+        app = QApplication.instance() or QApplication([])
+        tr = Translator("en")
+        tab = HardwareToolsTabWidget(tr, theme="dark")
+
+        hw = generate_demo_hardware()
+        hw.system.ram_type = "DDR5"
+        hw.system.ram_configured_speed_mhz = 6000
+        hw.system.ram_rated_speed_mhz = 6000
+        hw.system.ram_voltage_mv = 1350
+        hw.system.ram_xmp_expo_status = "active"
+        hw.system.tpm_status = "enabled"
+        hw.system.tpm_version = "2.0"
+        hw.system.secure_boot = "enabled"
+        hw.system.vbs_enabled = True
+        hw.system.fast_startup = False
+        hw.system.hags_enabled = True
+        hw.system.pagefile_mode = "disabled"
+        hw.system.crash_dump_mode = "disabled"
+
+        tab.set_data(hw, is_demo=True)
+        tab.show()
+        app.processEvents()
+
+        # Live timer starts when visible and populates sparklines
+        self.assertTrue(tab._telemetry_timer.isActive())
+        self.assertGreaterEqual(len(tab.cpu_spark.values), 1)
+        self.assertGreaterEqual(len(tab.ram_spark.values), 1)
+        self.assertGreaterEqual(len(tab.gpu_spark.values), 1)
+
+        # Hiding tab stops live polling timer (zero overhead on other tabs)
+        tab.hide()
+        app.processEvents()
+        self.assertFalse(tab._telemetry_timer.isActive())
+
+        # Verify RAM DDR/XMP badge and disabled Pagefile/CrashDump warning badges
+        self.assertIn("DDR5", tab.ram_v.text())
+        self.assertIn("6000 MHz", tab.ram_v.text())
+        self.assertFalse(tab.ram_xmp_badge.isHidden())
+        self.assertIn("Disabled", tab._sec_badges["pagefile"].text())
+        self.assertIn("Disabled", tab._sec_badges["crash_dump"].text())
+        self.assertIn("v2.0", tab._sec_badges["tpm"].text())
+
+        # Startup & Conflict Detector populated in demo mode
+        self.assertGreaterEqual(tab.startup_table.rowCount(), 4)
+        self.assertGreaterEqual(len(tab._conflicts), 2)
+
+        # Healthy empty state
+        tab.set_startup_data([], [])
+        self.assertEqual(tab.startup_table.rowCount(), 0)
+        self.assertIn("No conflicts", tab.startup_badge_lbl.text())
+
+        # Info-only note must NOT be labeled as a conflict
+        info_only = detect_conflicts([], running_procs=["faceitclient.exe"])
+        tab.set_startup_data([], info_only)
+        self.assertEqual(tab.startup_badge_lbl.text(), "1 note(s)")
+        tr.set_language("tr")
+        tab.retranslate_ui()
+        self.assertEqual(tab.startup_badge_lbl.text(), "1 not")
+        self.assertEqual(tab.live_cpu_box.objectName(), "liveMetricTile")
+        self.assertIn("QFrame#liveMetricTile", tab.live_cpu_box.styleSheet())
+        conflict_box = tab.conflicts_layout.itemAt(0).widget()
+        self.assertIsNotNone(conflict_box)
+        self.assertEqual(conflict_box.objectName(), "conflictBox")
+        self.assertIn("QFrame#conflictBox", conflict_box.styleSheet())
+
+        # Retranslate & theme switch cleanly
+        for lang in ("tr", "es", "en"):
+            tr.set_language(lang)
+            tab.retranslate_ui()
+        tab.apply_theme("light")
+        tab.apply_theme("dark")
+
+        # Focus action & repair button flow still work
+        self.assertTrue(tab.focus_action("dism_check"))
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            tab._on_run_clicked("sfc_scannow")
+        self.assertIsNotNone(tab._worker)
+        assert tab._worker is not None
+        self.assertTrue(tab._worker.wait(3000))
+        app.processEvents()
+        self.assertIn("[DEMO] > sfc /scannow", tab.console_edit.toPlainText())
+
+        tab.shutdown()
+        self.assertFalse(tab._telemetry_timer.isActive())
+
+
+if __name__ == "__main__":
+    unittest.main()
