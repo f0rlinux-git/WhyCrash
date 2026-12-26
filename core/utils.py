@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 APP_NAME = "WhyCrash"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 APP_AUTHOR = "f0rlinux"
 APP_GITHUB_USER = "f0rlinux-git"
 APP_AUTHOR_URL = "https://github.com/f0rlinux-git"

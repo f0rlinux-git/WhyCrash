@@ -535,7 +535,7 @@ QTabBar::tab:selected {{
 }}
 
 /* ── Tables & Headers ─────────────────────────────────────────────────── */
-QTableWidget {{
+QTableWidget, QTreeView {{
     background-color: {p['card']};
     alternate-background-color: {p['card_alt']};
     color: {p['text']};
@@ -548,28 +548,45 @@ QTableWidget {{
     font-size: 12px;
 }}
 
-QTableWidget:focus {{
+QTableWidget:focus, QTreeView:focus {{
     border-color: {p['primary']};
 }}
 
-QTableWidget::item {{
-    padding: 7px 10px;
+QTableWidget::item, QTreeView::item {{
+    padding: 6px 10px;
     border-bottom: 1px solid {p['grid']};
 }}
 
-QTableWidget::item:hover {{
+QTableWidget::item:hover, QTreeView::item:hover {{
     background-color: {row_hover};
 }}
 
-QTableWidget::item:selected {{
+QTableWidget::item:selected, QTreeView::item:selected {{
     background-color: {p['primary_soft']};
     color: {p['text']};
+}}
+
+QTreeView::branch {{
+    background-color: transparent;
+}}
+
+QTreeView::branch:hover {{
+    background-color: {row_hover};
+}}
+
+QTreeView::branch:selected {{
+    background-color: {p['primary_soft']};
 }}
 
 QTableCornerButton::section {{
     background-color: {p['surface']};
     border: none;
     border-bottom: 1px solid {p['border']};
+}}
+
+QHeaderView {{
+    background-color: {p['surface']};
+    border: none;
 }}
 
 QHeaderView::section {{

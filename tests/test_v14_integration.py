@@ -27,7 +27,7 @@ class TestV14Integration(unittest.TestCase):
         return win
 
     def test_app_version_and_demo_hardware_fields(self) -> None:
-        self.assertEqual(APP_VERSION, "1.4.0")
+        self.assertEqual(APP_VERSION, "1.5.0")
         win = self._make_window(demo=True)
         try:
             self.assertIsNotNone(win._report)
@@ -51,6 +51,9 @@ class TestV14Integration(unittest.TestCase):
 
     def test_seven_views_trilingual_and_both_themes(self) -> None:
         win = self._make_window(demo=True)
+        settings: QSettings = win._settings
+        prev_theme = settings.value("ui/theme", None)
+        prev_lang = settings.value("ui/language", None)
         try:
             self.assertEqual(len(win._nav_buttons), 7)
             self.assertEqual(win.stack.count(), 7)
@@ -66,6 +69,14 @@ class TestV14Integration(unittest.TestCase):
                         self.assertTrue(bool(win.view_title_lbl.text().strip()))
                         self.assertTrue(bool(win.view_subtitle_lbl.text().strip()))
         finally:
+            if prev_theme is None:
+                settings.remove("ui/theme")
+            else:
+                settings.setValue("ui/theme", prev_theme)
+            if prev_lang is None:
+                settings.remove("ui/language")
+            else:
+                settings.setValue("ui/language", prev_lang)
             win.close()
 
     def test_native_event_returns_false_zero_safely(self) -> None:

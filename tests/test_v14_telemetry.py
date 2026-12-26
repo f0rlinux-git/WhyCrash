@@ -18,6 +18,8 @@ from core.hardware_scanner import (
     _probe_tpm_tbs,
     _read_security_stability_registry,
     format_hardware_summary,
+    parse_nvme_health_log,
+    scan_hardware,
 )
 from core.live_telemetry import LiveTelemetryReader, _NvmlMemory, _NvmlUtilization
 from core.startup_scanner import (
@@ -359,6 +361,84 @@ class TestHardwareToolsTabUI(unittest.TestCase):
 
         tab.shutdown()
         self.assertFalse(tab._telemetry_timer.isActive())
+
+
+class TestNvmeHealthLog(unittest.TestCase):
+    def test_parse_nvme_health_log_with_dirty_upper64(self) -> None:
+        import struct
+
+        log = bytearray(512)
+        log[0] = 0x00  # critical warning
+        struct.pack_into("<H", log, 1, 319)  # 46 C
+        log[3] = 99  # available spare
+        log[4] = 10  # spare threshold
+        log[5] = 9  # percentage used (wear)
+        # PowerOnHours: lower 64 = 35718, upper 64 = garbage bytes
+        struct.pack_into("<QQ", log, 128, 35718, 0xED800E6185DFA091)
+        # MediaErrors: lower 64 = 0, upper 64 = garbage bytes
+        struct.pack_into("<QQ", log, 160, 0, 0x59D9834F40D976E5)
+
+        parsed = parse_nvme_health_log(bytes(log))
+        self.assertEqual(parsed["temperature_c"], 46)
+        self.assertEqual(parsed["wear_pct"], 9)
+        self.assertEqual(parsed["power_on_hours"], 35718)
+        self.assertEqual(parsed["media_errors"], 0)
+        self.assertEqual(parsed["critical_warning"], 0)
+
+    def test_parse_nvme_health_log_out_of_range_and_short(self) -> None:
+        import struct
+
+        self.assertIsNone(parse_nvme_health_log(b"\x00" * 10)["power_on_hours"])
+        bad = bytearray(512)
+        struct.pack_into("<H", bad, 1, 900)  # bogus temp
+        bad[5] = 250  # bogus wear
+        struct.pack_into("<Q", bad, 128, 999_999_999)  # bogus hours
+        parsed = parse_nvme_health_log(bytes(bad))
+        self.assertIsNone(parsed["temperature_c"])
+        self.assertIsNone(parsed["wear_pct"])
+        self.assertIsNone(parsed["power_on_hours"])
+
+    def test_scan_hardware_enriches_nvme_disk(self) -> None:
+        fake_payload = [
+            {
+                "Disks": [
+                    {
+                        "DeviceId": "1",
+                        "FriendlyName": "TEST NVME 512",
+                        "MediaType": "SSD",
+                        "BusType": "NVMe",
+                        "Size": 512 * 1024**3,
+                        "HealthStatus": "Healthy",
+                        "Temperature": 45,
+                        "Wear": 0,
+                        "ReadErrors": None,
+                        "WriteErrors": None,
+                        "PowerOnHours": None,
+                    }
+                ]
+            }
+        ]
+        fake_nvme = {
+            "critical_warning": 0,
+            "temperature_c": 46,
+            "available_spare": 99,
+            "available_spare_threshold": 10,
+            "wear_pct": 9,
+            "power_on_hours": 35718,
+            "media_errors": 0,
+        }
+        with (
+            patch("core.hardware_scanner.run_powershell_json", return_value=fake_payload),
+            patch("core.hardware_scanner.read_nvme_health_log", return_value=fake_nvme),
+        ):
+            res = scan_hardware()
+        self.assertEqual(len(res.disks), 1)
+        d = res.disks[0]
+        self.assertEqual(d.power_on_hours, 35718)
+        self.assertEqual(d.wear_pct, 9)
+        self.assertEqual(d.read_errors, 0)
+        self.assertEqual(d.write_errors, 0)
+        self.assertEqual(d.health_status, "healthy")
 
 
 if __name__ == "__main__":

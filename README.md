@@ -6,7 +6,7 @@
 *Local-first Windows 10 / 11 Event Log & BSOD Minidump analyzer (EN / TR / ES)*  
 *Analizador local de Registros de Eventos y Minidump BSOD para Windows 10 / 11*
 
-[![Version](https://img.shields.io/badge/Version-v1.4.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.4.0)
+[![Version](https://img.shields.io/badge/Version-v1.5.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.5.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -103,6 +103,14 @@
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.5.0'da Neler Yeni?
+
+- **Doğrudan NTFS `$MFT` Disk Analizörü (`core/ntfs_mft.py`) + Paralel Yedek:** Yönetici olarak çalıştırıldığında NTFS sürücülerinin `$MFT` tablosu salt-okunur (`GENERIC_READ`) doğrudan okunarak yüz binlerce dosya saniyeler içinde taranır; yetkisiz, NTFS dışı veya engelli durumlarda otomatik olarak paralel `os.scandir` taramasına geçer.
+- **4 Alt Sekmeli Detaylı Depolama Görünümü:** Üstte sabit canlı sürücü kartları ve tarama motoru rozeti (`NTFS MFT` / `Hızlı Tarama`); altta **Özet ve Grafik**, **Klasör Ağacı ve Harita** (lazy `QTreeView`, `%` çubukları, breadcrumb ve saf `QPainter` etkileşimli alan haritası), **En Büyük Dosyalar ve Türler** (aranabilir en büyük 100 dosya + uzantı dağılımı) ve **Yüklü Uygulamalar**.
+- **Güvenli Sağ Tık & NTFS Sistem Dosyası Filtresi:** Win32 `SHOpenFolderAndSelectItems` ile boşluklu/Türkçe yollarda bile doğru çalışan *Explorer'da Göster*, *Yolu Kopyala* ve *Haritada Yakınlaş*; `$` ile başlayan NTFS meta dosyaları (`$MFT`, `$LogFile`, `$Extend` vb.) artık Windows/sistem anahtarıyla tek tıkla gizlenir.
+- **Gerçek NVMe SMART Sağlık Verileri (Sürücüsüz):** Windows'un yerleşik `IOCTL_STORAGE_QUERY_PROPERTY` (NVMe Log Page `0x02`) çağrısıyla NVMe SSD'lerde de gerçek çalışma saati (`PowerOnHours`), gerçek aşınma (`PercentageUsed`) ve medya sağlığı verileri okunur — ek çekirdek sürücüsü gerektirmez.
+- **Koyu Tema ve İlerleme Cilası:** `QTreeView` ve boş tablo `QHeaderView` koyu tema stilleri tamamlandı; `%` çubuğu çift metin/satır hizalaması ve 2 GB üstü canlı tarama ilerlemesindeki 32-bit taşma düzeltildi.
 
 ### 🎉 v1.4.0'da Neler Yeni?
 
@@ -261,6 +269,14 @@ I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
 
+### 🎉 What's New in v1.5.0
+
+- **Read-Only NTFS `$MFT` Disk Analyzer (`core/ntfs_mft.py`) + Parallel Fallback:** When elevated on NTFS volumes, WhyCrash reads `$MFT` directly (`GENERIC_READ` only) to index over a million files in seconds, seamlessly falling back to parallel `os.scandir` when unprivileged, non-NTFS, or blocked.
+- **4-Sub-Tab Interactive Storage Workspace:** Live drive cards and scan-engine badge (`NTFS MFT` / `Fast Scan`) above **Summary & Chart**, **Folder Tree & Map** (lazy `QTreeView` with inline `%` bars, breadcrumb navigation, and pure `QPainter` squarified space map), **Largest Files & Types** (searchable Top 100 files + extension breakdown), and **Installed Apps**.
+- **Reliable Explorer Reveal & `$` Metadata Toggle:** Upgraded *Show in Explorer* to Win32 `SHOpenFolderAndSelectItems` (handles spaces, commas, and Unicode paths cleanly) with read-only *Copy Path* and *Zoom Map Here*; `$`-prefixed NTFS metadata entries toggle cleanly with the Windows & System filter.
+- **Driverless NVMe SMART Health Log Page `0x02`:** Direct `IOCTL_STORAGE_QUERY_PROPERTY` readout fills real `PowerOnHours`, `PercentageUsed` wear, and spare/critical health flags on NVMe SSDs (even without Admin on Windows 10/11, zero kernel drivers).
+- **Dark Mode & Progress Polish:** Styled `QTreeView` and `QHeaderView` for seamless Dark Mode empty/filled tables, aligned `%` bars and date column width, and fixed the 32-bit progress signal overflow above 2 GiB.
+
 ### 🎉 What's New in v1.4.0
 
 - **Storage & Applications (New 7th Tab):** Live drive cards with Windows `WM_DEVICECHANGE` USB plug/unplug detection, cancellable disk space analyzer (pure `QPainter` donut chart, 9 categories, top-25 folders, instant Windows/system toggle), and searchable/filterable installed applications table from `winreg`.
@@ -385,6 +401,14 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades en v1.5.0
+
+- **Analizador NTFS `$MFT` de solo lectura (`core/ntfs_mft.py`) + respaldo paralelo:** Con permisos de administrador en volúmenes NTFS, lee `$MFT` directamente (`GENERIC_READ`) para indexar más de un millón de archivos en segundos, con respaldo automático a `os.scandir` paralelo.
+- **4 subpestañas de almacenamiento:** Tarjetas de unidades en vivo e indicador de motor (`NTFS MFT` / `Escaneo Rápido`) sobre **Resumen y Gráfico**, **Árbol y Mapa** (`QTreeView` perezoso con barras `%`, migas de pan y mapa interactivo `QPainter`), **Archivos Grandes y Tipos** (Top 100 buscable + desglose por extensiones) y **Aplicaciones**.
+- **Explorer fiable y filtro de metadatos `$`:** *Mostrar en el Explorador* usa ahora `SHOpenFolderAndSelectItems` (compatible con rutas con espacios y Unicode); las entradas NTFS `$` se ocultan con el filtro de Windows/sistema.
+- **Telemetría real NVMe SMART Log Page `0x02` (sin drivers):** Consulta directa `IOCTL_STORAGE_QUERY_PROPERTY` para mostrar horas de encendido (`PowerOnHours`), desgaste real (`PercentageUsed`) y estado crítico en SSD NVMe.
+- **Pulido de Modo Oscuro y progreso:** Estilos completos para `QTreeView` y `QHeaderView` en tablas vacías, barras `%` alineadas y corrección de desbordamiento de 32 bits en el progreso de escaneo.
 
 ### 🎉 Novedades en v1.4.0
 

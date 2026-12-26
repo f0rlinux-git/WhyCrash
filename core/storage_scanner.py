@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import ctypes
+import heapq
 import os
 import re
 import shutil
 import stat
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
+
+from .ntfs_mft import MftUnavailableError, scan_ntfs_mft
 
 if TYPE_CHECKING:
     from .hardware_scanner import HardwareScanResult
@@ -156,6 +160,63 @@ class FolderUsageItem:
 
 
 @dataclass(slots=True)
+class FileTreeNode:
+    name: str
+    rel_path: str
+    is_dir: bool
+    size_bytes: int = 0
+    non_windows_bytes: int = 0
+    file_count: int = 0
+    non_windows_files: int = 0
+    dir_count: int = 0
+    non_windows_dirs: int = 0
+    mtime: float = 0.0
+    category: str = "other"
+    is_windows_system: bool = False
+    parent: FileTreeNode | None = None
+    children: list[FileTreeNode] = field(default_factory=list)
+
+    def effective_size(self, include_windows: bool = True) -> int:
+        return self.size_bytes if include_windows else self.non_windows_bytes
+
+    def effective_files(self, include_windows: bool = True) -> int:
+        return self.file_count if include_windows else self.non_windows_files
+
+    def effective_dirs(self, include_windows: bool = True) -> int:
+        return self.dir_count if include_windows else self.non_windows_dirs
+
+    def visible_children(self, include_windows: bool = True) -> list[FileTreeNode]:
+        if include_windows:
+            return self.children
+        return [
+            ch for ch in self.children
+            if (not ch.is_windows_system) and (ch.non_windows_bytes > 0 or ch.non_windows_files > 0)
+        ]
+
+
+@dataclass(slots=True)
+class ExtensionUsageItem:
+    ext: str
+    category: str
+    bytes_all: int
+    files_all: int
+    bytes_non_windows: int
+    files_non_windows: int
+
+
+@dataclass(slots=True)
+class LargeFileItem:
+    name: str
+    path: str
+    folder: str
+    ext: str
+    size_bytes: int
+    mtime: float
+    category: str
+    is_windows_system: bool
+
+
+@dataclass(slots=True)
 class DiskSpaceAnalysis:
     drive_letter: str
     total_scanned_bytes: int = 0
@@ -165,6 +226,13 @@ class DiskSpaceAnalysis:
     top_folders_non_windows: list[FolderUsageItem] = field(default_factory=list)
     cancelled: bool = False
     error: str = ""
+    scan_engine: str = "parallel_scan"  # "ntfs_mft" | "parallel_scan" | "demo"
+    scan_duration_s: float = 0.0
+    mft_fallback_reason: str = ""
+    root_node: FileTreeNode | None = None
+    extensions: list[ExtensionUsageItem] = field(default_factory=list)
+    largest_files_all: list[LargeFileItem] = field(default_factory=list)
+    largest_files_non_windows: list[LargeFileItem] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -330,9 +398,12 @@ def list_drive_volumes(hw: HardwareScanResult | None = None) -> list[DriveVolume
 def _is_windows_rel_parts(parts_lower: tuple[str, ...]) -> bool:
     if not parts_lower:
         return False
-    if len(parts_lower) == 1 and parts_lower[0] in _WINDOWS_ROOT_FILES:
+    first = parts_lower[0]
+    if first.startswith("$"):
         return True
-    return parts_lower[0] in _WINDOWS_ROOT_NAMES
+    if len(parts_lower) == 1 and first in _WINDOWS_ROOT_FILES:
+        return True
+    return first in _WINDOWS_ROOT_NAMES
 
 
 def classify_file_category(rel_path: str, file_name: str) -> str:
@@ -399,21 +470,306 @@ def _is_reparse_or_symlink(entry: os.DirEntry[str]) -> bool:
     return False
 
 
-class DiskSpaceScanWorker(QThread):
-    """Iterative, cancellable os.scandir disk usage analyzer with category & folder tracking."""
+def _aggregate_tree_and_stats(
+    drive_letter: str,
+    root_path: str,
+    root_node: FileTreeNode,
+    scan_engine: str,
+    duration_s: float,
+    mft_fallback_reason: str = "",
+    cancelled: bool = False,
+) -> DiskSpaceAnalysis:
+    """Compute bottom-up folder totals, categories, top folders, extensions & top-100 files."""
+    cat_bytes: dict[str, int] = {k: 0 for k in CATEGORY_KEYS}
+    cat_files: dict[str, int] = {k: 0 for k in CATEGORY_KEYS}
+    ext_stats: dict[str, list[Any]] = {}  # ext -> [cat_bytes_dict, bytes_all, files_all, bytes_nw, files_nw]
+    top_all_heap: list[tuple[int, int, LargeFileItem]] = []
+    top_nw_heap: list[tuple[int, int, LargeFileItem]] = []
+    folder_items: list[FolderUsageItem] = []
+    seq = 0
 
-    progress_updated = pyqtSignal(int, int)  # (files_scanned, bytes_scanned)
+    # Iterative post-order traversal
+    stack: list[tuple[FileTreeNode, int, bool]] = [(root_node, 0, False)]
+    while stack:
+        node, depth, visited = stack.pop()
+        if not node.is_dir:
+            continue
+        if not visited:
+            stack.append((node, depth, True))
+            for ch in node.children:
+                if ch.is_dir:
+                    stack.append((ch, depth + 1, False))
+            continue
+
+        s_all = 0
+        s_nw = 0
+        f_all = 0
+        f_nw = 0
+        d_all = 0
+        d_nw = 0
+        max_mtime = node.mtime
+        cat_contrib: dict[str, int] = {}
+
+        for ch in node.children:
+            if ch.is_dir:
+                s_all += ch.size_bytes
+                f_all += ch.file_count
+                d_all += 1 + ch.dir_count
+                if not ch.is_windows_system:
+                    s_nw += ch.non_windows_bytes
+                    f_nw += ch.non_windows_files
+                    d_nw += 1 + ch.non_windows_dirs
+                if ch.mtime > max_mtime:
+                    max_mtime = ch.mtime
+            else:
+                sz = ch.size_bytes
+                s_all += sz
+                f_all += 1
+                cat = ch.category
+                cat_bytes[cat] += sz
+                cat_files[cat] += 1
+                cat_contrib[cat] = cat_contrib.get(cat, 0) + sz
+                is_win = ch.is_windows_system
+                if not is_win:
+                    s_nw += sz
+                    f_nw += 1
+                if ch.mtime > max_mtime:
+                    max_mtime = ch.mtime
+
+                # Extension bucket
+                _, raw_ext = os.path.splitext(ch.name)
+                ext = raw_ext.lower() if raw_ext else ""
+                bucket = ext_stats.get(ext)
+                if bucket is None:
+                    bucket = [{}, 0, 0, 0, 0]
+                    ext_stats[ext] = bucket
+                ecats: dict[str, int] = bucket[0]
+                ecats[cat] = ecats.get(cat, 0) + sz
+                bucket[1] += sz
+                bucket[2] += 1
+                if not is_win:
+                    bucket[3] += sz
+                    bucket[4] += 1
+
+                # Top-100 largest files (min-heap)
+                if sz > 0 and (len(top_all_heap) < 100 or sz > top_all_heap[0][0]):
+                    full_path = os.path.join(root_path, ch.rel_path) if ch.rel_path else root_path
+                    folder_path = os.path.dirname(full_path)
+                    item = LargeFileItem(
+                        name=ch.name,
+                        path=full_path,
+                        folder=folder_path,
+                        ext=ext,
+                        size_bytes=sz,
+                        mtime=ch.mtime,
+                        category=cat,
+                        is_windows_system=is_win,
+                    )
+                    seq += 1
+                    if len(top_all_heap) < 100:
+                        heapq.heappush(top_all_heap, (sz, seq, item))
+                    else:
+                        heapq.heapreplace(top_all_heap, (sz, seq, item))
+                if (not is_win) and sz > 0 and (len(top_nw_heap) < 100 or sz > top_nw_heap[0][0]):
+                    full_path = os.path.join(root_path, ch.rel_path) if ch.rel_path else root_path
+                    folder_path = os.path.dirname(full_path)
+                    item = LargeFileItem(
+                        name=ch.name,
+                        path=full_path,
+                        folder=folder_path,
+                        ext=ext,
+                        size_bytes=sz,
+                        mtime=ch.mtime,
+                        category=cat,
+                        is_windows_system=False,
+                    )
+                    seq += 1
+                    if len(top_nw_heap) < 100:
+                        heapq.heappush(top_nw_heap, (sz, seq, item))
+                    else:
+                        heapq.heapreplace(top_nw_heap, (sz, seq, item))
+
+        node.size_bytes = s_all
+        node.non_windows_bytes = s_nw
+        node.file_count = f_all
+        node.non_windows_files = f_nw
+        node.dir_count = d_all
+        node.non_windows_dirs = d_nw
+        node.mtime = max_mtime
+        if node.is_windows_system:
+            node.category = "windows_system"
+        elif cat_contrib:
+            node.category = max(cat_contrib.items(), key=lambda kv: kv[1])[0]
+        elif node.children:
+            best_ch = max(node.children, key=lambda c: c.size_bytes)
+            node.category = best_ch.category
+
+        # Sort children descending by total size
+        node.children.sort(key=lambda c: c.size_bytes, reverse=True)
+
+        if 1 <= depth <= 3 and s_all > 0:
+            full_path = os.path.join(root_path, node.rel_path)
+            folder_items.append(
+                FolderUsageItem(
+                    path=full_path,
+                    name=node.rel_path,
+                    bytes_used=s_all,
+                    is_windows_system=node.is_windows_system,
+                )
+            )
+
+    folder_items.sort(key=lambda f: f.bytes_used, reverse=True)
+    extensions: list[ExtensionUsageItem] = []
+    for ext, bucket in ext_stats.items():
+        ecats = bucket[0]
+        dom_cat = max(ecats.items(), key=lambda kv: kv[1])[0] if ecats else "other"
+        extensions.append(
+            ExtensionUsageItem(
+                ext=ext,
+                category=dom_cat,
+                bytes_all=int(bucket[1]),
+                files_all=int(bucket[2]),
+                bytes_non_windows=int(bucket[3]),
+                files_non_windows=int(bucket[4]),
+            )
+        )
+    extensions.sort(key=lambda e: e.bytes_all, reverse=True)
+
+    categories = sorted(
+        (
+            StorageCategoryItem(
+                key=k,
+                bytes_used=cat_bytes[k],
+                file_count=cat_files[k],
+                is_windows_system=(k == "windows_system"),
+            )
+            for k in CATEGORY_KEYS
+            if cat_files[k] > 0 or cat_bytes[k] > 0
+        ),
+        key=lambda c: c.bytes_used,
+        reverse=True,
+    )
+
+    largest_all = [t[2] for t in sorted(top_all_heap, key=lambda x: x[0], reverse=True)]
+    largest_nw = [t[2] for t in sorted(top_nw_heap, key=lambda x: x[0], reverse=True)]
+
+    return DiskSpaceAnalysis(
+        drive_letter=drive_letter,
+        total_scanned_bytes=root_node.size_bytes,
+        total_files=root_node.file_count,
+        categories=categories,
+        top_folders_all=folder_items[:25],
+        top_folders_non_windows=[f for f in folder_items if not f.is_windows_system][:25],
+        cancelled=cancelled,
+        error="",
+        scan_engine=scan_engine,
+        scan_duration_s=duration_s,
+        mft_fallback_reason=mft_fallback_reason,
+        root_node=root_node,
+        extensions=extensions[:200],
+        largest_files_all=largest_all,
+        largest_files_non_windows=largest_nw,
+    )
+
+
+def build_analysis_from_mft(
+    drive_letter: str,
+    dirs: dict[int, tuple[int, str, float]],
+    files: list[tuple[int, int, str, int, float]],
+    duration_s: float = 0.0,
+    cancelled: bool = False,
+) -> DiskSpaceAnalysis:
+    """Assemble a full FileTreeNode hierarchy and DiskSpaceAnalysis from raw NTFS $MFT records."""
+    dl = _normalize_letter(drive_letter) or "C"
+    root_path = f"{dl}:\\"
+    root_node = FileTreeNode(name=root_path, rel_path="", is_dir=True)
+
+    # NTFS root directory is always MFT record 5
+    nodes: dict[int, FileTreeNode] = {5: root_node}
+    for rec_id, (_parent_id, name, mtime) in dirs.items():
+        if rec_id == 5:
+            root_node.mtime = mtime
+            continue
+        nodes[rec_id] = FileTreeNode(name=name, rel_path="", is_dir=True, mtime=mtime)
+
+    # Link directory parent -> child (guard against orphaned/cyclic refs)
+    for rec_id, (parent_id, _name, _mtime) in dirs.items():
+        if rec_id == 5 or parent_id == rec_id:
+            continue
+        parent = nodes.get(parent_id)
+        child = nodes.get(rec_id)
+        if parent is not None and child is not None:
+            child.parent = parent
+            parent.children.append(child)
+
+    # Compute rel_path and is_windows_system top-down from root_node (ignores orphans/unlinked!)
+    path_stack: list[tuple[FileTreeNode, tuple[str, ...], bool]] = [(root_node, (), False)]
+    linked_dirs: set[int] = {5}
+    dir_id_by_node = {id(v): k for k, v in nodes.items()}
+    while path_stack:
+        cur, parts_lower, parent_win = path_stack.pop()
+        for ch in cur.children:
+            rid = dir_id_by_node.get(id(ch))
+            if rid is not None:
+                linked_dirs.add(rid)
+            ch.rel_path = f"{cur.rel_path}\\{ch.name}" if cur.rel_path else ch.name
+            ch_parts = parts_lower + (ch.name.lower(),)
+            ch.is_windows_system = parent_win or _is_windows_rel_parts(ch_parts)
+            path_stack.append((ch, ch_parts, ch.is_windows_system))
+
+    # Attach files to linked directories only
+    for _rec_id, parent_id, name, size_bytes, mtime in files:
+        if parent_id not in linked_dirs:
+            continue
+        parent = nodes.get(parent_id)
+        if parent is None:
+            continue
+        rel_path = f"{parent.rel_path}\\{name}" if parent.rel_path else name
+        cat = classify_file_category(rel_path, name)
+        is_win = parent.is_windows_system or (cat == "windows_system")
+        fnode = FileTreeNode(
+            name=name,
+            rel_path=rel_path,
+            is_dir=False,
+            size_bytes=max(0, int(size_bytes)),
+            non_windows_bytes=0 if is_win else max(0, int(size_bytes)),
+            file_count=1,
+            non_windows_files=0 if is_win else 1,
+            mtime=mtime,
+            category=cat,
+            is_windows_system=is_win,
+            parent=parent,
+        )
+        parent.children.append(fnode)
+
+    return _aggregate_tree_and_stats(
+        drive_letter=dl,
+        root_path=root_path,
+        root_node=root_node,
+        scan_engine="ntfs_mft",
+        duration_s=duration_s,
+        cancelled=cancelled,
+    )
+
+
+class DiskSpaceScanWorker(QThread):
+    """Hybrid NTFS $MFT + parallel os.scandir disk analyzer producing full tree & stats."""
+
+    progress_updated = pyqtSignal(int, object)  # (files_scanned, bytes_scanned as Python int)
     scan_finished = pyqtSignal(object)  # DiskSpaceAnalysis
 
     def __init__(
         self,
         drive_letter: str = "C",
         root_path: str | None = None,
+        prefer_mft: bool = True,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._drive_letter = _normalize_letter(drive_letter) or "C"
+        self._has_root_override = root_path is not None
         self._root_path = root_path if root_path is not None else f"{self._drive_letter}:\\"
+        self._prefer_mft = bool(prefer_mft) and (not self._has_root_override)
         self._cancel_event = threading.Event()
 
     def cancel(self) -> None:
@@ -427,32 +783,27 @@ class DiskSpaceScanWorker(QThread):
         result = self._scan()
         self.scan_finished.emit(result)
 
-    def _scan(self) -> DiskSpaceAnalysis:
-        root = os.path.normpath(self._root_path)
-        analysis = DiskSpaceAnalysis(drive_letter=self._drive_letter)
-
-        if not root or not os.path.exists(root):
-            analysis.error = f"Path not accessible: {root}"
-            return analysis
-
-        cat_bytes: dict[str, int] = {k: 0 for k in CATEGORY_KEYS}
-        cat_files: dict[str, int] = {k: 0 for k in CATEGORY_KEYS}
-        folder_bytes: dict[str, int] = {}
-        folder_meta: dict[str, tuple[str, bool]] = {}  # path -> (display_name, is_windows_system)
-
-        total_bytes = 0
-        total_files = 0
-        last_emit = time.monotonic()
-
-        # Stack items: (full_dir_path, rel_parts_tuple, rel_parts_lower_tuple)
-        stack: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [(root, (), ())]
+    def _scan_subtree(
+        self,
+        start_dir: str,
+        start_node: FileTreeNode,
+        start_parts: tuple[str, ...],
+        start_lower: tuple[str, ...],
+        counter_lock: threading.Lock,
+        shared_counters: list[float],
+    ) -> None:
+        # [files_count, bytes_sum, last_emit_monotonic]
+        stack: list[tuple[str, FileTreeNode, tuple[str, ...], tuple[str, ...]]] = [
+            (start_dir, start_node, start_parts, start_lower)
+        ]
+        local_files = 0
+        local_bytes = 0
 
         while stack:
             if self._cancel_event.is_set():
-                analysis.cancelled = True
-                break
+                return
 
-            cur_dir, cur_parts, cur_parts_lower = stack.pop()
+            cur_dir, cur_node, cur_parts, cur_lower = stack.pop()
             try:
                 it = os.scandir(cur_dir)
             except (PermissionError, FileNotFoundError, OSError):
@@ -461,91 +812,213 @@ class DiskSpaceScanWorker(QThread):
             with it:
                 for entry in it:
                     if self._cancel_event.is_set():
-                        analysis.cancelled = True
-                        break
-
+                        return
                     if _is_reparse_or_symlink(entry):
                         continue
-
                     try:
                         is_dir = entry.is_dir(follow_symlinks=False)
                     except OSError:
                         continue
 
+                    next_parts = cur_parts + (entry.name,)
+                    next_lower = cur_lower + (entry.name.lower(),)
+                    rel_path = "\\".join(next_parts)
+
                     if is_dir:
-                        next_parts = cur_parts + (entry.name,)
-                        next_lower = cur_parts_lower + (entry.name.lower(),)
-                        if len(next_parts) <= 3:
-                            fpath = entry.path
-                            if fpath not in folder_meta:
-                                folder_meta[fpath] = (
-                                    "\\".join(next_parts),
-                                    _is_windows_rel_parts(next_lower),
-                                )
-                                folder_bytes[fpath] = 0
-                        stack.append((entry.path, next_parts, next_lower))
+                        is_win = cur_node.is_windows_system or _is_windows_rel_parts(next_lower)
+                        try:
+                            d_mtime = float(entry.stat(follow_symlinks=False).st_mtime)
+                        except OSError:
+                            d_mtime = 0.0
+                        child_dir = FileTreeNode(
+                            name=entry.name,
+                            rel_path=rel_path,
+                            is_dir=True,
+                            mtime=d_mtime,
+                            is_windows_system=is_win,
+                            parent=cur_node,
+                        )
+                        cur_node.children.append(child_dir)
+                        stack.append((entry.path, child_dir, next_parts, next_lower))
                         continue
 
                     try:
-                        size = int(entry.stat(follow_symlinks=False).st_size)
+                        st = entry.stat(follow_symlinks=False)
+                        size = int(st.st_size)
+                        f_mtime = float(st.st_mtime)
                     except (PermissionError, FileNotFoundError, OSError):
                         continue
 
-                    rel_parts = cur_parts + (entry.name,)
-                    rel_path = "\\".join(rel_parts)
                     cat = classify_file_category(rel_path, entry.name)
-                    cat_bytes[cat] += size
-                    cat_files[cat] += 1
-                    total_bytes += size
-                    total_files += 1
+                    is_win = cur_node.is_windows_system or (cat == "windows_system")
+                    fnode = FileTreeNode(
+                        name=entry.name,
+                        rel_path=rel_path,
+                        is_dir=False,
+                        size_bytes=max(0, size),
+                        non_windows_bytes=0 if is_win else max(0, size),
+                        file_count=1,
+                        non_windows_files=0 if is_win else 1,
+                        mtime=f_mtime,
+                        category=cat,
+                        is_windows_system=is_win,
+                        parent=cur_node,
+                    )
+                    cur_node.children.append(fnode)
+                    local_files += 1
+                    local_bytes += size
 
-                    # Attribute file size to ancestor folders at depth 1..3.
-                    max_d = min(3, len(cur_parts))
-                    if max_d > 0:
-                        acc_path = root
-                        for depth_idx in range(max_d):
-                            acc_path = os.path.join(acc_path, cur_parts[depth_idx])
-                            if acc_path in folder_bytes:
-                                folder_bytes[acc_path] += size
+                    if local_files >= 64 or (time.monotonic() - shared_counters[2]) >= 0.15:
+                        with counter_lock:
+                            shared_counters[0] += local_files
+                            shared_counters[1] += local_bytes
+                            local_files = 0
+                            local_bytes = 0
+                            now = time.monotonic()
+                            if now - shared_counters[2] >= 0.15:
+                                shared_counters[2] = now
+                                self.progress_updated.emit(int(shared_counters[0]), int(shared_counters[1]))
 
-                    now = time.monotonic()
-                    if now - last_emit >= 0.15:
-                        last_emit = now
-                        self.progress_updated.emit(total_files, total_bytes)
+        if local_files or local_bytes:
+            with counter_lock:
+                shared_counters[0] += local_files
+                shared_counters[1] += local_bytes
 
-        self.progress_updated.emit(total_files, total_bytes)
+    def _scan_parallel(self, root: str, fallback_reason: str, t0: float) -> DiskSpaceAnalysis:
+        root_node = FileTreeNode(name=root, rel_path="", is_dir=True)
+        counter_lock = threading.Lock()
+        shared_counters = [0.0, 0.0, time.monotonic()]
+        top_dirs: list[tuple[str, FileTreeNode, tuple[str, ...], tuple[str, ...]]] = []
 
-        analysis.total_scanned_bytes = total_bytes
-        analysis.total_files = total_files
-        analysis.categories = sorted(
-            (
-                StorageCategoryItem(
-                    key=k,
-                    bytes_used=cat_bytes[k],
-                    file_count=cat_files[k],
-                    is_windows_system=(k == "windows_system"),
-                )
-                for k in CATEGORY_KEYS
-                if cat_files[k] > 0 or cat_bytes[k] > 0
-            ),
-            key=lambda c: c.bytes_used,
-            reverse=True,
+        try:
+            with os.scandir(root) as it:
+                for entry in it:
+                    if self._cancel_event.is_set():
+                        break
+                    if _is_reparse_or_symlink(entry):
+                        continue
+                    try:
+                        is_dir = entry.is_dir(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    name = entry.name
+                    if is_dir:
+                        lower_t = (name.lower(),)
+                        is_win = _is_windows_rel_parts(lower_t)
+                        try:
+                            d_mtime = float(entry.stat(follow_symlinks=False).st_mtime)
+                        except OSError:
+                            d_mtime = 0.0
+                        child_dir = FileTreeNode(
+                            name=name,
+                            rel_path=name,
+                            is_dir=True,
+                            mtime=d_mtime,
+                            is_windows_system=is_win,
+                            parent=root_node,
+                        )
+                        root_node.children.append(child_dir)
+                        top_dirs.append((entry.path, child_dir, (name,), lower_t))
+                    else:
+                        try:
+                            st = entry.stat(follow_symlinks=False)
+                            size = int(st.st_size)
+                            f_mtime = float(st.st_mtime)
+                        except (PermissionError, FileNotFoundError, OSError):
+                            continue
+                        cat = classify_file_category(name, name)
+                        is_win = cat == "windows_system"
+                        root_node.children.append(
+                            FileTreeNode(
+                                name=name,
+                                rel_path=name,
+                                is_dir=False,
+                                size_bytes=max(0, size),
+                                non_windows_bytes=0 if is_win else max(0, size),
+                                file_count=1,
+                                non_windows_files=0 if is_win else 1,
+                                mtime=f_mtime,
+                                category=cat,
+                                is_windows_system=is_win,
+                                parent=root_node,
+                            )
+                        )
+                        with counter_lock:
+                            shared_counters[0] += 1
+                            shared_counters[1] += size
+        except (PermissionError, FileNotFoundError, OSError):
+            pass
+
+        if not self._cancel_event.is_set() and top_dirs:
+            max_workers = min(8, max(2, os.cpu_count() or 4), len(top_dirs))
+            if max_workers <= 1:
+                for d_path, d_node, d_parts, d_lower in top_dirs:
+                    self._scan_subtree(d_path, d_node, d_parts, d_lower, counter_lock, shared_counters)
+            else:
+                with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                    futures = [
+                        pool.submit(
+                            self._scan_subtree,
+                            d_path,
+                            d_node,
+                            d_parts,
+                            d_lower,
+                            counter_lock,
+                            shared_counters,
+                        )
+                        for d_path, d_node, d_parts, d_lower in top_dirs
+                    ]
+                    for fut in futures:
+                        try:
+                            fut.result()
+                        except Exception:
+                            pass
+
+        self.progress_updated.emit(int(shared_counters[0]), int(shared_counters[1]))
+        duration = max(0.0, time.monotonic() - t0)
+        return _aggregate_tree_and_stats(
+            drive_letter=self._drive_letter,
+            root_path=root,
+            root_node=root_node,
+            scan_engine="parallel_scan",
+            duration_s=duration,
+            mft_fallback_reason=fallback_reason,
+            cancelled=self._cancel_event.is_set(),
         )
 
-        all_items = [
-            FolderUsageItem(
-                path=path,
-                name=folder_meta[path][0],
-                bytes_used=b,
-                is_windows_system=folder_meta[path][1],
-            )
-            for path, b in folder_bytes.items()
-            if b > 0
-        ]
-        all_items.sort(key=lambda f: f.bytes_used, reverse=True)
-        analysis.top_folders_all = all_items[:25]
-        analysis.top_folders_non_windows = [f for f in all_items if not f.is_windows_system][:25]
-        return analysis
+    def _scan(self) -> DiskSpaceAnalysis:
+        t0 = time.monotonic()
+        root = os.path.normpath(self._root_path)
+        if not root or not os.path.exists(root):
+            return DiskSpaceAnalysis(drive_letter=self._drive_letter, error=f"Path not accessible: {root}")
+
+        fallback_reason = ""
+        if self._prefer_mft:
+            try:
+                dirs, files, _total_bytes = scan_ntfs_mft(
+                    self._drive_letter,
+                    cancel_check=self._cancel_event.is_set,
+                    progress_cb=lambda f, b: self.progress_updated.emit(f, b),
+                )
+                if self._cancel_event.is_set():
+                    return DiskSpaceAnalysis(
+                        drive_letter=self._drive_letter,
+                        cancelled=True,
+                        scan_engine="ntfs_mft",
+                        scan_duration_s=max(0.0, time.monotonic() - t0),
+                    )
+                return build_analysis_from_mft(
+                    drive_letter=self._drive_letter,
+                    dirs=dirs,
+                    files=files,
+                    duration_s=max(0.0, time.monotonic() - t0),
+                )
+            except MftUnavailableError as exc:
+                fallback_reason = exc.reason
+            except Exception as exc:
+                fallback_reason = f"error:{type(exc).__name__}"
+
+        return self._scan_parallel(root, fallback_reason=fallback_reason, t0=t0)
 
 
 def _extract_drive_letter(*candidates: str) -> str:
@@ -719,77 +1192,145 @@ def generate_demo_drive_volumes() -> list[DriveVolumeInfo]:
     ]
 
 
+def _demo_add_file(
+    parent: FileTreeNode,
+    name: str,
+    size_bytes: int,
+    mtime: float,
+    category: str | None = None,
+) -> FileTreeNode:
+    rel = f"{parent.rel_path}\\{name}" if parent.rel_path else name
+    cat = category or classify_file_category(rel, name)
+    is_win = parent.is_windows_system or (cat == "windows_system")
+    node = FileTreeNode(
+        name=name,
+        rel_path=rel,
+        is_dir=False,
+        size_bytes=size_bytes,
+        non_windows_bytes=0 if is_win else size_bytes,
+        file_count=1,
+        non_windows_files=0 if is_win else 1,
+        mtime=mtime,
+        category=cat,
+        is_windows_system=is_win,
+        parent=parent,
+    )
+    parent.children.append(node)
+    return node
+
+
+def _demo_add_dir(parent: FileTreeNode, name: str, mtime: float, is_win: bool | None = None) -> FileTreeNode:
+    rel = f"{parent.rel_path}\\{name}" if parent.rel_path else name
+    win_flag = parent.is_windows_system if is_win is None else (parent.is_windows_system or is_win)
+    node = FileTreeNode(
+        name=name,
+        rel_path=rel,
+        is_dir=True,
+        mtime=mtime,
+        is_windows_system=win_flag,
+        parent=parent,
+    )
+    parent.children.append(node)
+    return node
+
+
 def generate_demo_space_analysis(drive_letter: str = "C") -> DiskSpaceAnalysis:
-    """Generate realistic demo disk usage analysis for the selected drive."""
+    """Generate realistic demo disk usage analysis with full folder tree, treemap & files."""
     gb = 1024 ** 3
+    mb = 1024 ** 2
+    now = time.time()
     letter = _normalize_letter(drive_letter) or "C"
+    root_path = f"{letter}:\\"
+    root = FileTreeNode(name=root_path, rel_path="", is_dir=True, mtime=now - 3600)
 
     if letter == "D":
-        cats = [
-            StorageCategoryItem("games", int(642.0 * gb), 184320, False),
-            StorageCategoryItem("videos", int(218.5 * gb), 412, False),
-            StorageCategoryItem("archives", int(68.2 * gb), 156, False),
-            StorageCategoryItem("images", int(41.0 * gb), 9430, False),
-            StorageCategoryItem("documents", int(18.4 * gb), 2180, False),
-            StorageCategoryItem("other", int(17.9 * gb), 3490, False),
-        ]
-        all_folders = [
-            FolderUsageItem(r"D:\SteamLibrary", "SteamLibrary", int(412.0 * gb), False),
-            FolderUsageItem(r"D:\SteamLibrary\steamapps", "SteamLibrary\\steamapps", int(409.6 * gb), False),
-            FolderUsageItem(r"D:\Epic Games", "Epic Games", int(230.0 * gb), False),
-            FolderUsageItem(r"D:\Captures\4K", "Captures\\4K", int(152.0 * gb), False),
-            FolderUsageItem(r"D:\Backups\ISOs", "Backups\\ISOs", int(68.2 * gb), False),
-            FolderUsageItem(r"D:\Photos", "Photos", int(41.0 * gb), False),
-            FolderUsageItem(r"D:\Projects", "Projects", int(18.4 * gb), False),
-        ]
+        steam = _demo_add_dir(root, "SteamLibrary", now - 86400)
+        sapps = _demo_add_dir(steam, "steamapps", now - 86400)
+        common = _demo_add_dir(sapps, "common", now - 86400)
+        cp = _demo_add_dir(common, "Cyberpunk 2077", now - 172800)
+        _demo_add_file(cp, "basegame_4_gamedata.archive", int(62.4 * gb), now - 172800, "games")
+        _demo_add_file(cp, "ep1_phantom.archive", int(24.8 * gb), now - 200000, "games")
+        rdr = _demo_add_dir(common, "Red Dead Redemption 2", now - 300000)
+        _demo_add_file(rdr, "levels_1.rpf", int(58.5 * gb), now - 300000, "games")
+        _demo_add_file(rdr, "textures_0.rpf", int(60.7 * gb), now - 300000, "games")
+        epic = _demo_add_dir(root, "Epic Games", now - 400000)
+        ue = _demo_add_dir(epic, "UE_5.4", now - 400000)
+        _demo_add_file(ue, "Engine.pak", int(54.8 * gb), now - 400000, "games")
+        caps = _demo_add_dir(root, "Captures", now - 7200)
+        _demo_add_file(caps, "match_4k_hdr.mp4", int(42.5 * gb), now - 7200, "videos")
+        _demo_add_file(caps, "stream_archive_01.mkv", int(38.0 * gb), now - 86400, "videos")
+        backs = _demo_add_dir(root, "Backups", now - 500000)
+        _demo_add_file(backs, "workstation_image.vhdx", int(48.2 * gb), now - 500000, "archives")
+        _demo_add_file(backs, "win11_24h2.iso", int(5.4 * gb), now - 600000, "archives")
+        photos = _demo_add_dir(root, "Photos", now - 120000)
+        _demo_add_file(photos, "raw_shoot_pack.dng", int(18.6 * gb), now - 120000, "images")
     elif letter == "E":
-        cats = [
-            StorageCategoryItem("archives", int(28.4 * gb), 34, False),
-            StorageCategoryItem("videos", int(16.2 * gb), 19, False),
-            StorageCategoryItem("documents", int(8.1 * gb), 1240, False),
-            StorageCategoryItem("images", int(4.3 * gb), 812, False),
-            StorageCategoryItem("other", int(1.9 * gb), 95, False),
-        ]
-        all_folders = [
-            FolderUsageItem(r"E:\SystemBackup", "SystemBackup", int(28.4 * gb), False),
-            FolderUsageItem(r"E:\TravelVideos", "TravelVideos", int(16.2 * gb), False),
-            FolderUsageItem(r"E:\WorkDocs", "WorkDocs", int(8.1 * gb), False),
-            FolderUsageItem(r"E:\Photos", "Photos", int(4.3 * gb), False),
-        ]
+        bkp = _demo_add_dir(root, "SystemBackup", now - 86400)
+        _demo_add_file(bkp, "backup_full.vhdx", int(28.4 * gb), now - 86400, "archives")
+        vids = _demo_add_dir(root, "TravelVideos", now - 172800)
+        _demo_add_file(vids, "istanbul_4k.mp4", int(16.2 * gb), now - 172800, "videos")
+        docs = _demo_add_dir(root, "WorkDocs", now - 250000)
+        _demo_add_file(docs, "annual_reports.zip", int(6.1 * gb), now - 250000, "archives")
+        _demo_add_file(docs, "notes.pdf", int(2.0 * gb), now - 250000, "documents")
     else:
-        cats = [
-            StorageCategoryItem("games", int(286.4 * gb), 92410, False),
-            StorageCategoryItem("apps", int(134.8 * gb), 68120, False),
-            StorageCategoryItem("videos", int(88.2 * gb), 245, False),
-            StorageCategoryItem("windows_system", int(76.5 * gb), 142890, True),
-            StorageCategoryItem("temp_cache", int(48.6 * gb), 38210, False),
-            StorageCategoryItem("documents", int(39.4 * gb), 14320, False),
-            StorageCategoryItem("images", int(27.8 * gb), 6810, False),
-            StorageCategoryItem("archives", int(22.1 * gb), 118, False),
-            StorageCategoryItem("other", int(20.2 * gb), 9140, False),
-        ]
-        all_folders = [
-            FolderUsageItem(r"C:\Program Files (x86)\Steam", "Program Files (x86)\\Steam", int(198.4 * gb), False),
-            FolderUsageItem(r"C:\Users\Demo\Videos", "Users\\Demo\\Videos", int(88.2 * gb), False),
-            FolderUsageItem(r"C:\Program Files", "Program Files", int(86.1 * gb), False),
-            FolderUsageItem(r"C:\Program Files\Epic Games", "Program Files\\Epic Games", int(88.0 * gb), False),
-            FolderUsageItem(r"C:\Windows", "Windows", int(48.2 * gb), True),
-            FolderUsageItem(r"C:\Users\Demo\Downloads", "Users\\Demo\\Downloads", int(36.7 * gb), False),
-            FolderUsageItem(r"C:\Users\Demo\Documents", "Users\\Demo\\Documents", int(34.2 * gb), False),
-            FolderUsageItem(r"C:\Users\Demo\Pictures", "Users\\Demo\\Pictures", int(27.8 * gb), False),
-            FolderUsageItem(r"C:\ProgramData", "ProgramData", int(16.9 * gb), True),
-            FolderUsageItem(r"C:\Users\Demo\AppData", "Users\\Demo\\AppData", int(31.4 * gb), False),
-            FolderUsageItem(r"C:\System Volume Information", "System Volume Information", int(11.4 * gb), True),
-        ]
+        pf86 = _demo_add_dir(root, "Program Files (x86)", now - 86400)
+        steam = _demo_add_dir(pf86, "Steam", now - 86400)
+        sapps = _demo_add_dir(steam, "steamapps", now - 86400)
+        common = _demo_add_dir(sapps, "common", now - 86400)
+        g1 = _demo_add_dir(common, "Counter-Strike 2", now - 43200)
+        _demo_add_file(g1, "pak01_dir.vpk", int(38.6 * gb), now - 43200, "games")
+        g2 = _demo_add_dir(common, "Baldur's Gate 3", now - 180000)
+        _demo_add_file(g2, "VirtualTextures.pak", int(84.2 * gb), now - 180000, "games")
+        _demo_add_file(g2, "Sound.pak", int(21.4 * gb), now - 180000, "games")
 
-    all_folders.sort(key=lambda f: f.bytes_used, reverse=True)
-    return DiskSpaceAnalysis(
+        pf = _demo_add_dir(root, "Program Files", now - 90000)
+        epic = _demo_add_dir(pf, "Epic Games", now - 110000)
+        _demo_add_file(epic, "UnrealContent.pak", int(46.0 * gb), now - 110000, "games")
+        adobe = _demo_add_dir(pf, "Adobe", now - 90000)
+        _demo_add_file(adobe, "PremierePro.dll", int(12.4 * gb), now - 90000, "apps")
+        vs = _demo_add_dir(pf, "Microsoft Visual Studio", now - 200000)
+        _demo_add_file(vs, "ToolchainBundle.bin", int(14.2 * gb), now - 200000, "apps")
+        docker = _demo_add_dir(pf, "Docker", now - 50000)
+        _demo_add_file(docker, "ext4.vhdx", int(22.5 * gb), now - 50000, "archives")
+
+        users = _demo_add_dir(root, "Users", now - 1800)
+        demo = _demo_add_dir(users, "Demo", now - 1800)
+        vids = _demo_add_dir(demo, "Videos", now - 7200)
+        _demo_add_file(vids, "project_master_4k.mp4", int(31.8 * gb), now - 7200, "videos")
+        _demo_add_file(vids, "screen_recording.mkv", int(14.4 * gb), now - 28800, "videos")
+        dl = _demo_add_dir(demo, "Downloads", now - 3600)
+        _demo_add_file(dl, "Win11_24H2_x64.iso", int(5.4 * gb), now - 3600, "archives")
+        _demo_add_file(dl, "DriverPack_Setup.exe", int(1280 * mb), now - 14400, "temp_cache")
+        _demo_add_file(dl, "sdk_archive.zip", int(2.6 * gb), now - 86400, "archives")
+        docs = _demo_add_dir(demo, "Documents", now - 20000)
+        _demo_add_file(docs, "dataset_export.csv", int(4.8 * gb), now - 20000, "documents")
+        _demo_add_file(docs, "design_spec.pdf", int(640 * mb), now - 40000, "documents")
+        pics = _demo_add_dir(demo, "Pictures", now - 60000)
+        _demo_add_file(pics, "vacation_raw.png", int(8.2 * gb), now - 60000, "images")
+        appdata = _demo_add_dir(demo, "AppData", now - 1800)
+        local = _demo_add_dir(appdata, "Local", now - 1800)
+        temp = _demo_add_dir(local, "Temp", now - 1800)
+        _demo_add_file(temp, "shader_cache.bin", int(6.4 * gb), now - 1800, "temp_cache")
+
+        win = _demo_add_dir(root, "Windows", now - 3600, is_win=True)
+        sys32 = _demo_add_dir(win, "System32", now - 3600, is_win=True)
+        _demo_add_file(sys32, "ntoskrnl.exe", int(14 * mb), now - 3600, "windows_system")
+        winsxs = _demo_add_dir(win, "WinSxS", now - 7200, is_win=True)
+        _demo_add_file(winsxs, "component_store.pack", int(16.8 * gb), now - 7200, "windows_system")
+        _demo_add_file(win, "MEMORY.DMP", int(3.2 * gb), now - 10800, "windows_system")
+
+        pdata = _demo_add_dir(root, "ProgramData", now - 12000, is_win=True)
+        _demo_add_file(pdata, "PackageCache.dat", int(8.4 * gb), now - 12000, "windows_system")
+
+        _demo_add_file(root, "pagefile.sys", int(16.0 * gb), now - 600, "windows_system")
+        _demo_add_file(root, "hiberfil.sys", int(12.8 * gb), now - 600, "windows_system")
+
+    return _aggregate_tree_and_stats(
         drive_letter=letter,
-        total_scanned_bytes=sum(c.bytes_used for c in cats),
-        total_files=sum(c.file_count for c in cats),
-        categories=cats,
-        top_folders_all=all_folders[:25],
-        top_folders_non_windows=[f for f in all_folders if not f.is_windows_system][:25],
+        root_path=root_path,
+        root_node=root,
+        scan_engine="demo",
+        duration_s=0.42,
     )
 
 

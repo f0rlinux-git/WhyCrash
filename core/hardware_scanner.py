@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import ctypes
+import os
+import struct
 import sys
+from ctypes import wintypes
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -427,6 +430,118 @@ def _build_hardware_ps_script() -> str:
     )
 
 
+def parse_nvme_health_log(log: bytes) -> dict[str, int | None]:
+    """Parse a 512-byte NVMe SMART / Health Information Log (Log Page 0x02).
+
+    Uses lower 64 bits of 128-bit counters so controllers that leave upper 64
+    bits uninitialized never produce absurd values.
+    """
+    if len(log) < 176:
+        return {
+            "critical_warning": None,
+            "temperature_c": None,
+            "available_spare": None,
+            "available_spare_threshold": None,
+            "wear_pct": None,
+            "power_on_hours": None,
+            "media_errors": None,
+        }
+
+    crit_warn = int(log[0])
+    temp_k = struct.unpack_from("<H", log, 1)[0]
+    temp_c = (temp_k - 273) if (273 <= temp_k <= 398) else None
+    avail_spare = int(log[3]) if log[3] <= 100 else None
+    avail_thresh = int(log[4]) if log[4] <= 100 else None
+    wear_pct = int(log[5]) if log[5] <= 100 else None
+    poh_raw = struct.unpack_from("<Q", log, 128)[0]
+    power_on_hours = int(poh_raw) if (0 <= poh_raw <= 500_000) else None
+    media_errors = int(struct.unpack_from("<Q", log, 160)[0])
+
+    return {
+        "critical_warning": crit_warn,
+        "temperature_c": temp_c,
+        "available_spare": avail_spare,
+        "available_spare_threshold": avail_thresh,
+        "wear_pct": wear_pct,
+        "power_on_hours": power_on_hours,
+        "media_errors": media_errors,
+    }
+
+
+def read_nvme_health_log(device_id: str) -> dict[str, int | None] | None:
+    """Query NVMe SMART Health Log Page 0x02 via IOCTL_STORAGE_QUERY_PROPERTY (read-only).
+
+    Opens the physical drive handle with access=0 first (succeeds without Admin
+    on Windows 10/11 for storage property queries), falling back to GENERIC_READ.
+    """
+    if os.name != "nt":
+        return None
+    dev_str = str(device_id or "").strip()
+    if not dev_str.isdigit():
+        return None
+
+    k32 = ctypes.windll.kernel32
+    k32.CreateFileW.restype = ctypes.c_void_p
+    k32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+    ]
+    k32.DeviceIoControl.restype = wintypes.BOOL
+    k32.DeviceIoControl.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.c_void_p,
+    ]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+
+    invalid_handle = ctypes.c_void_p(-1).value
+    path = f"\\\\.\\PhysicalDrive{dev_str}"
+    ioctl_code = 0x002D1400  # IOCTL_STORAGE_QUERY_PROPERTY
+
+    for access in (0, 0x80000000):  # 0 (no-admin query) -> GENERIC_READ
+        handle = k32.CreateFileW(path, access, 3, None, 3, 0, None)
+        if handle is None or handle == invalid_handle:
+            continue
+        try:
+            for prop_id in (50, 49):  # StorageDeviceProtocolSpecificProperty, StorageAdapter...
+                buf = bytearray(560)
+                struct.pack_into("<II", buf, 0, prop_id, 0)  # PropertyStandardQuery
+                # STORAGE_PROTOCOL_SPECIFIC_DATA: NVMe (3), LogPage (2), SMART/Health (2),
+                # SubValue=0xFFFFFFFF, Offset=40, Length=512
+                struct.pack_into("<IIIIIIIIII", buf, 8, 3, 2, 2, 0xFFFFFFFF, 40, 512, 0, 0, 0, 0)
+                raw = (ctypes.c_char * len(buf)).from_buffer(buf)
+                ret = wintypes.DWORD(0)
+                ok = k32.DeviceIoControl(
+                    ctypes.c_void_p(handle),
+                    ioctl_code,
+                    raw,
+                    len(buf),
+                    raw,
+                    len(buf),
+                    ctypes.byref(ret),
+                    None,
+                )
+                if ok and int(ret.value) >= 560:
+                    data_off = 8 + struct.unpack_from("<I", buf, 8 + 16)[0]
+                    if data_off + 512 <= len(buf):
+                        return parse_nvme_health_log(bytes(buf[data_off : data_off + 512]))
+        except Exception:
+            return None
+        finally:
+            k32.CloseHandle(ctypes.c_void_p(handle))
+    return None
+
+
 def scan_hardware(timeout: int = 25) -> HardwareScanResult:
     """Collect CPU, RAM, motherboard, BIOS, battery, and physical disk/SMART metrics."""
     res = HardwareScanResult()
@@ -567,23 +682,53 @@ def scan_hardware(timeout: int = 25) -> HardwareScanResult:
             r_err = _to_int(item.get("ReadErrors"))
             w_err = _to_int(item.get("WriteErrors"))
             poh = _to_int(item.get("PowerOnHours"))
+            dev_id = str(item.get("DeviceId") or "")
             media_raw = str(item.get("MediaType") or "")
             bus_raw = str(item.get("BusType") or "")
             raw_health = str(item.get("HealthStatus") or "")
+            norm_media = _normalize_media_type(media_raw, bus_raw)
+            temp_val = temp if temp is not None and temp > 0 else None
+            wear_val = wear if wear is not None and wear >= 0 else None
+            poh_val = poh
+            r_err_val = r_err
+            w_err_val = w_err
+            health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
+
+            if norm_media == "NVMe" or "NVME" in bus_raw.upper():
+                nvme = read_nvme_health_log(dev_id)
+                if nvme is not None:
+                    if temp_val is None and nvme["temperature_c"] is not None:
+                        temp_val = nvme["temperature_c"]
+                    if nvme["wear_pct"] is not None and (wear_val is None or (wear_val == 0 and nvme["wear_pct"] > 0)):
+                        wear_val = nvme["wear_pct"]
+                    if poh_val is None and nvme["power_on_hours"] is not None:
+                        poh_val = nvme["power_on_hours"]
+                    if r_err_val is None and w_err_val is None and nvme["media_errors"] == 0:
+                        r_err_val = 0
+                        w_err_val = 0
+                    health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
+                    if health == "healthy":
+                        spare = nvme["available_spare"]
+                        thresh = nvme["available_spare_threshold"]
+                        if (nvme["critical_warning"] or 0) != 0 or (
+                            spare is not None and thresh is not None and 0 < spare < thresh
+                        ):
+                            health = "warning"
+
             res.disks.append(
                 DiskHealthInfo(
-                    device_id=str(item.get("DeviceId") or ""),
+                    device_id=dev_id,
                     friendly_name=str(item.get("FriendlyName") or "Unknown Disk").strip(),
-                    media_type=_normalize_media_type(media_raw, bus_raw),
+                    media_type=norm_media,
                     bus_type=bus_raw.strip(),
                     size_bytes=_to_int(item.get("Size")) or 0,
-                    health_status=_normalize_disk_health(raw_health, temp, wear, r_err, w_err),
+                    health_status=health,
                     operational_status=str(item.get("OperationalStatus") or "").strip(),
-                    temperature_c=temp if temp is not None and temp > 0 else None,
-                    wear_pct=wear if wear is not None and wear >= 0 else None,
-                    read_errors=r_err,
-                    write_errors=w_err,
-                    power_on_hours=poh,
+                    temperature_c=temp_val,
+                    wear_pct=wear_val,
+                    read_errors=r_err_val,
+                    write_errors=w_err_val,
+                    power_on_hours=poh_val,
                     serial_number=str(item.get("SerialNumber") or "").strip(),
                 )
             )

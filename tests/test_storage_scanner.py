@@ -30,7 +30,7 @@ from core.storage_scanner import (
     list_drive_volumes,
     list_installed_apps,
 )
-from ui.storage_tab import StorageAppsTabWidget
+from ui.storage_tab import StorageAppsTabWidget, _reveal_in_explorer, squarify_rects
 
 
 _QT_APP: QApplication | None = None
@@ -201,6 +201,16 @@ class TestStorageScanner(unittest.TestCase):
             self.assertTrue(any(f.is_windows_system for f in res.top_folders_all))
             self.assertFalse(any(f.is_windows_system for f in res.top_folders_non_windows))
             self.assertGreater(len(res.top_folders_non_windows), 0)
+
+            # Verify full tree, extensions & top-100 largest files
+            self.assertIsNotNone(res.root_node)
+            assert res.root_node is not None
+            self.assertEqual(res.root_node.effective_size(True), 9600)
+            self.assertEqual(res.root_node.effective_size(False), 7400)
+            self.assertEqual(res.largest_files_all[0].name, "game.pak")
+            self.assertFalse(any(f.is_windows_system for f in res.largest_files_non_windows))
+            self.assertTrue(any(e.ext == ".pak" for e in res.extensions))
+            self.assertEqual(res.scan_engine, "parallel_scan")
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -375,9 +385,71 @@ class TestStorageAppsTabWidget(unittest.TestCase):
             self.assertEqual(tab.drives_grid.count(), len(tab._drive_cards))
             for card in tab._drive_cards.values():
                 self.assertIsNot(card.parent(), tab)
+
+            # Verify all 4 sub-tabs, tree model, treemap, largest files & extensions
+            self.assertEqual(tab.sub_tabs.count(), 4)
+            tab.show_win_cb.setChecked(True)
+            tab._on_drive_selected("C")
+            self.assertGreater(tab.tree_model.rowCount(), 0)
+            self.assertGreater(tab.large_files_table.rowCount(), 0)
+            self.assertGreater(tab.ext_table.rowCount(), 0)
+            files_with_win = tab.large_files_table.rowCount()
+            tab.show_win_cb.setChecked(False)
+            files_no_win = tab.large_files_table.rowCount()
+            self.assertLess(files_no_win, files_with_win)
+            tab.treemap.resize(640, 240)
+            tab.treemap._recompute_tiles()
+            self.assertGreater(len(tab.treemap._tiles), 0)
+            for idx in range(4):
+                tab.sub_tabs.setCurrentIndex(idx)
+                _ensure_app().processEvents()
         finally:
             tab.shutdown()
             tab.deleteLater()
+
+    def test_reveal_in_explorer_handles_spaces_without_broken_quoting(self) -> None:
+        sample = r"C:\Users\Demo\Documents\Euro Truck Simulator 2\mod\Obm_v1.5 1.61.scs"
+        # 1. Native SHOpenFolderAndSelectItems success path
+        fake_shell32 = mock.MagicMock()
+        fake_shell32.ILCreateFromPathW.return_value = 0x1234
+        fake_shell32.SHOpenFolderAndSelectItems.return_value = 0
+        fake_windll = types.SimpleNamespace(ole32=mock.MagicMock(), shell32=fake_shell32)
+        with (
+            mock.patch("ui.storage_tab.os.name", "nt"),
+            mock.patch("ui.storage_tab.ctypes.windll", fake_windll, create=True),
+            mock.patch("ui.storage_tab.subprocess.Popen") as mock_popen,
+        ):
+            _reveal_in_explorer(sample)
+        fake_shell32.ILCreateFromPathW.assert_called_once_with(sample)
+        fake_shell32.SHOpenFolderAndSelectItems.assert_called_once()
+        fake_shell32.ILFree.assert_called_once()
+        mock_popen.assert_not_called()
+
+        # 2. Fallback path passes raw string with /select, OUTSIDE quotes
+        fake_shell32.ILCreateFromPathW.return_value = None
+        with (
+            mock.patch("ui.storage_tab.os.name", "nt"),
+            mock.patch("ui.storage_tab.ctypes.windll", fake_windll, create=True),
+            mock.patch("ui.storage_tab.os.path.isdir", return_value=False),
+            mock.patch("ui.storage_tab.os.path.exists", return_value=True),
+            mock.patch("ui.storage_tab.subprocess.Popen") as mock_popen2,
+        ):
+            _reveal_in_explorer(sample)
+        mock_popen2.assert_called_once_with(f'explorer.exe /select,"{sample}"')
+
+    def test_squarify_rects_bounds(self) -> None:
+        rects = squarify_rects([500.0, 250.0, 120.0, 80.0, 50.0], 0.0, 0.0, 400.0, 200.0)
+        self.assertEqual(len(rects), 5)
+        area_sum = 0.0
+        for rx, ry, rw, rh in rects:
+            self.assertGreaterEqual(rx, -0.01)
+            self.assertGreaterEqual(ry, -0.01)
+            self.assertLessEqual(rx + rw, 400.01)
+            self.assertLessEqual(ry + rh, 200.01)
+            self.assertGreater(rw, 0.0)
+            self.assertGreater(rh, 0.0)
+            area_sum += rw * rh
+        self.assertAlmostEqual(area_sum, 400.0 * 200.0, delta=1.0)
 
     def test_on_device_change_cancels_removed_drive_scan(self) -> None:
         _ensure_app()
