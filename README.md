@@ -85,70 +85,82 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 <table>
   <tr>
     <td align="center" width="50%" valign="top">
-      <strong>Genel Bakış (Koyu Tema) · Overview (Dark) · Resumen (Oscuro)</strong><br><br>
+      <strong>Genel Bakış &amp; AI Danışmanı (Koyu) · Overview &amp; AI Advisor (Dark) · Resumen e IA (Oscuro)</strong><br><br>
       <img src="docs/screenshots/overview-dark.png" alt="WhyCrash Overview Dark" width="100%"><br>
-      <sub><b>TR:</b> Sistem sağlık puanı, kritik olay/BSOD sayaçları, günlük trend grafiği ve son Windows güncellemeleri.<br><b>EN:</b> System health score, critical &amp; BSOD counters, daily trend chart, and recent Windows updates.<br><b>ES:</b> Puntuación de salud, contadores críticos/BSOD, tendencia diaria y actualizaciones recientes.</sub>
+      <sub><b>TR:</b> Sağlık Puanı v2, 4 alt kategori, kritik/BSOD sayaçları, ilişkili olay kümeleri ve tüm taramadan 3 adımlı Genel Sistem AI Danışmanı.<br><b>EN:</b> Health Score v2, 4 sub-categories, critical/BSOD counters, correlated incident clusters, and 3-step System AI Advisor.<br><b>ES:</b> Puntuación de salud v2, 4 subcategorías, contadores críticos/BSOD, incidentes correlacionados y Asesor IA con 3 pasos.</sub>
     </td>
     <td align="center" width="50%" valign="top">
       <strong>Genel Bakış (Açık Tema) · Overview (Light) · Resumen (Claro)</strong><br><br>
       <img src="docs/screenshots/overview-light.png" alt="WhyCrash Overview Light" width="100%"><br>
-      <sub><b>TR:</b> Tek tıkla açık tema, Canlı İzleme ve anlık EN / TR / ES dil menüsü.<br><b>EN:</b> One-click light theme, Live Watch, and instant EN / TR / ES language menu.<br><b>ES:</b> Tema claro con un clic, monitor en vivo y menú instantáneo EN / TR / ES.</sub>
+      <sub><b>TR:</b> Tek tıkla açık tema, yeni Black-Box Sentinel logosu, Canlı İzleme ve anlık EN / TR / ES dil değiştirici.<br><b>EN:</b> One-click light theme, new Black-Box Sentinel logo, Live Watch, and instant EN / TR / ES language switcher.<br><b>ES:</b> Tema claro con un clic, nuevo logo Black-Box Sentinel, monitor en vivo y cambio instantáneo EN / TR / ES.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
-      <strong>Olaylar ve Tanı Paneli · Events &amp; Inspector · Eventos y Diagnóstico</strong><br><br>
+      <strong>Olaylar &amp; Tanı Paneli · Events &amp; Inspector · Eventos y Diagnóstico</strong><br><br>
       <img src="docs/screenshots/events-dark.png" alt="WhyCrash Events Inspector" width="100%"><br>
-      <sub><b>TR:</b> Gruplanmış olaylar, gürültü filtresi, 65 kayıtlı bilgi bankası, çevrimdışı ham olay çevirisi ve YZ analizi.<br><b>EN:</b> Grouped events, noise filter, 65-entry KB, offline raw event translation, and AI analysis.<br><b>ES:</b> Eventos agrupados, filtro de ruido, base de 65 reglas, traducción sin conexión y análisis IA.</sub>
+      <sub><b>TR:</b> Gruplanmış olaylar, gürültü filtresi, özel yoksayma, 65 kurallı bilgi bankası, 72 saatlik güncelleme ilişkisi ve akıllı onarım bağlantıları.<br><b>EN:</b> Grouped events, noise filter, custom mute rules, 65-rule KB, 72h update correlation, and smart repair deep-links.<br><b>ES:</b> Eventos agrupados, filtro de ruido, reglas de silenciado, base de 65 reglas, correlación de 72 h y enlaces de reparación.</sub>
     </td>
     <td align="center" width="50%" valign="top">
-      <strong>BSOD ve Minidump · BSOD &amp; Minidump Parser</strong><br><br>
+      <strong>BSOD, LiveKernel &amp; Minidump · BSOD &amp; Minidump Parser · Volcados BSOD y LiveKernel</strong><br><br>
       <img src="docs/screenshots/bsod-minidumps.png" alt="WhyCrash BSOD Minidumps" width="100%"><br>
-      <sub><b>TR:</b> <code>MDMP</code> ve çekirdek dökümlerden durdurma kodu, şüpheli sürücü, harici <code>.dmp</code> desteği ve WinDbg.<br><b>EN:</b> Stop code, suspected driver, external <code>.dmp</code> drag-and-drop, and optional WinDbg stack trace.<br><b>ES:</b> Código de detención, controlador sospechoso, volcados <code>.dmp</code> externos y WinDbg opcional.</sub>
+      <sub><b>TR:</b> <code>MDMP</code>, <code>PAGEDU64</code> ve sessiz <code>LiveKernelReports</code> (<code>[LKR]</code>) analizi, şüpheli sürücü, harici <code>.dmp</code> sürükle-bırak ve WinDbg.<br><b>EN:</b> <code>MDMP</code>, <code>PAGEDU64</code>, and silent <code>LiveKernelReports</code> (<code>[LKR]</code>) parsing, suspected driver, external <code>.dmp</code> drop, and WinDbg.<br><b>ES:</b> Análisis de <code>MDMP</code>, <code>PAGEDU64</code> y <code>LiveKernelReports</code> (<code>[LKR]</code>), controlador sospechoso, <code>.dmp</code> externo y WinDbg.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
-      <strong>Gemini API Ayarları · Gemini API Settings (BYOK)</strong><br><br>
-      <img src="docs/screenshots/ai-settings-gemini.png" alt="WhyCrash Gemini API Settings" width="100%"><br>
-      <sub><b>TR:</b> İsteğe bağlı Gemini API bağlantısı, kayıtlı/düzenlenebilir anahtar, doğrulama ve Vision destekli önerilen modeller.<br><b>EN:</b> Optional BYOK Gemini API setup, saved/editable key, verification, and Vision-ready model chips.<br><b>ES:</b> Configuración opcional de Gemini API (BYOK), clave guardada/editable y modelos con visión.</sub>
+      <strong>Windows Güncellemeleri · Windows Updates · Actualizaciones de Windows</strong><br><br>
+      <img src="docs/screenshots/updates-dark.png" alt="WhyCrash Windows Updates" width="100%"><br>
+      <sub><b>TR:</b> Güvenlik / Sürücü / Normal / İsteğe Bağlı filtreleri, bekleyen güncellemeler ve her güncelleme için 72 saat öncesi/sonrası hata etkisi.<br><b>EN:</b> Security / Driver / Normal / Optional filters, pending updates check, and 72-hour before/after error impact analysis.<br><b>ES:</b> Filtros por categoría, actualizaciones pendientes y análisis de impacto de errores 72 h antes y después.</sub>
     </td>
     <td align="center" width="50%" valign="top">
-      <strong>OpenRouter Ayarları · OpenRouter Settings (BYOK)</strong><br><br>
-      <img src="docs/screenshots/ai-settings-openrouter.png" alt="WhyCrash OpenRouter Settings" width="100%"><br>
-      <sub><b>TR:</b> Gerçek <code>/auth/key</code> doğrulaması ve canlı katalogdan seçilmiş ücretsiz teknik OpenRouter modelleri.<br><b>EN:</b> Real <code>/auth/key</code> verification and live-verified free technical OpenRouter model chips.<br><b>ES:</b> Verificación real <code>/auth/key</code> y modelos técnicos gratuitos verificados de OpenRouter.</sub>
+      <strong>Sürücüler &amp; GPU · Drivers &amp; GPU · Controladores y GPU</strong><br><br>
+      <img src="docs/screenshots/drivers-dark.png" alt="WhyCrash Drivers and GPU" width="100%"><br>
+      <sub><b>TR:</b> NVIDIA / Intel / AMD ekran kartı kartları (sürüm yaşı, TDR geçmişi, resmi indirme bağlantısı) ve aranabilir PnP sürücü sağlığı.<br><b>EN:</b> NVIDIA / Intel / AMD GPU cards (driver age, TDR history, official download link) and searchable PnP driver health.<br><b>ES:</b> Tarjetas GPU NVIDIA / Intel / AMD (edad, historial TDR, enlace oficial) e inventario buscable de controladores PnP.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
-      <strong>Genel Bakış, Olay Kümeleri ve YZ Danışmanı · Overview, Incidents &amp; AI Advisor</strong><br><br>
-      <img src="docs/screenshots/overview-ai-advisor.png" alt="WhyCrash Overview Incidents and System AI Advisor" width="100%"><br>
-      <sub><b>TR:</b> Sağlık puanı v2, 4 alt kategori, ilişkili olay kümeleri ve tüm taramadan 3 adımlı Genel Sistem AI Danışmanı.<br><b>EN:</b> Health Score v2, 4 sub-categories, correlated incident clusters, and 3-step System AI Advisor.<br><b>ES:</b> Puntuación v2, 4 subcategorías, incidentes correlacionados y Asesor IA del sistema con 3 pasos.</sub>
-    </td>
-    <td align="center" width="50%" valign="top">
-      <strong>Donanım, BIOS ve Disk/SMART Sağlığı · Hardware &amp; SMART Health</strong><br><br>
+      <strong>Canlı İzleyici, Donanım &amp; NVMe SMART · Telemetry, Hardware &amp; SMART · Telemetría y SMART</strong><br><br>
       <img src="docs/screenshots/hardware-smart-health.png" alt="WhyCrash Hardware Profile and Disk SMART Health" width="100%"><br>
-      <sub><b>TR:</b> CPU/RAM/Anakart/BIOS yaşı uyarısı ve fiziksel disk SMART (sıcaklık, yıpranma, hata, çalışma saati) tablosu.<br><b>EN:</b> CPU/RAM/Board/BIOS age warning and physical disk SMART table (temp, wear, errors, power-on hours).<br><b>ES:</b> Perfil CPU/RAM/Placa/BIOS con aviso de antigüedad y tabla SMART de discos (temp., desgaste, errores, horas).</sub>
+      <sub><b>TR:</b> Sürücüsüz canlı CPU/RAM/NVIDIA GPU grafikleri, RAM XMP/EXPO, TPM/Secure Boot/VBS/HAGS rozetleri, <code>Written</code> (TBW) sütunu ve seçili disk SMART detay şeridi.<br><b>EN:</b> Driverless live CPU/RAM/NVIDIA GPU sparklines, RAM XMP/EXPO, TPM/Secure Boot/VBS/HAGS badges, <code>Written</code> (TBW) column, and selected-disk SMART detail bar.<br><b>ES:</b> Gráficas en vivo sin drivers (CPU/RAM/GPU NVIDIA), RAM XMP/EXPO, insignias de seguridad, columna <code>Escrito</code> (TBW) y barra de detalle SMART.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>Güvenli Teşhis &amp; Onarım Araç Kutusu · Safe Repair Toolbox · Herramientas Seguras</strong><br><br>
+      <img src="docs/screenshots/repair-toolbox.png" alt="WhyCrash Safe Diagnostic and Repair Toolbox" width="100%"><br>
+      <sub><b>TR:</b> Salt-okunur ve onaylı onarım araçları (<code>DISM</code>, <code>sfc</code>, <code>chkdsk</code>, <code>sleepstudy</code>, <code>batteryreport</code>, <code>mdsched</code>) ve canlı konsol çıktısı.<br><b>EN:</b> Read-only and confirmed repair tools (<code>DISM</code>, <code>sfc</code>, <code>chkdsk</code>, <code>sleepstudy</code>, <code>batteryreport</code>, <code>mdsched</code>) with live console output.<br><b>ES:</b> Herramientas de solo lectura y reparación confirmada (<code>DISM</code>, <code>sfc</code>, <code>chkdsk</code>, etc.) con consola en vivo.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
-      <strong>Güvenli Teşhis ve Onarım Araç Kutusu · Safe Diagnostic &amp; Repair Toolbox</strong><br><br>
-      <img src="docs/screenshots/repair-toolbox.png" alt="WhyCrash Safe Diagnostic and Repair Toolbox" width="100%"><br>
-      <sub><b>TR:</b> Salt-okunur ve onaylı onarım araçları (<code>DISM</code>, <code>sfc</code>, <code>chkdsk</code>, <code>sleepstudy</code>, <code>batteryreport</code>, <code>mdsched</code>) ve canlı konsol.<br><b>EN:</b> Read-only and confirmed repair tools (<code>DISM</code>, <code>sfc</code>, <code>chkdsk</code>, <code>sleepstudy</code>, <code>batteryreport</code>, <code>mdsched</code>) with live console.<br><b>ES:</b> Herramientas de solo lectura y reparación confirmada con consola en vivo integrada.</sub>
+      <strong>Depolama — Özet &amp; Kategori Grafiği · Storage Summary · Resumen de Almacenamiento</strong><br><br>
+      <img src="docs/screenshots/storage-summary.png" alt="WhyCrash Storage Summary and Donut Chart" width="100%"><br>
+      <sub><b>TR:</b> USB tak-çıkar algılamalı canlı sürücü kartları, 9 kategorili halka grafik, anında Windows/sistem dosyası filtresi ve en büyük klasörler.<br><b>EN:</b> Live drive cards with USB hot-plug alerts, 9-category donut chart, instant Windows/system file toggle, and largest folders.<br><b>ES:</b> Tarjetas de unidades en vivo con detección USB, gráfico circular de 9 categorías, filtro del sistema y carpetas más grandes.</sub>
     </td>
     <td align="center" width="50%" valign="top">
-      <strong>Tarama Karşılaştırması (Ne Değişti?) · Scan Comparison (What Changed?)</strong><br><br>
+      <strong>Depolama — NTFS $MFT Ağaç &amp; Alan Haritası · Folder Tree &amp; Space Map · Árbol y Mapa de Espacio</strong><br><br>
+      <img src="docs/screenshots/storage-space-map.png" alt="WhyCrash NTFS MFT Folder Tree and Space Map" width="100%"><br>
+      <sub><b>TR:</b> Salt-okunur <code>NTFS $MFT</code> tarayıcıyla saniyeler içinde klasör ağacı, satır içi <code>%</code> çubukları ve etkileşimli renkli alan haritası.<br><b>EN:</b> Read-only <code>NTFS $MFT</code> indexing into a lazy folder tree with inline <code>%</code> bars and an interactive squarified space map.<br><b>ES:</b> Escaneo <code>NTFS $MFT</code> de solo lectura con árbol de carpetas, barras <code>%</code> y mapa interactivo de espacio.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <strong>Yapay Zeka Sağlayıcı Ayarları · AI Provider Settings · Proveedores de IA</strong><br><br>
+      <img src="docs/screenshots/ai-provider-settings.png" alt="WhyCrash AI Provider Settings (Ollama, LM Studio, OpenRouter, Gemini)" width="100%"><br>
+      <sub><b>TR:</b> Tek menüden yerel (<b>Ollama</b>, <b>LM Studio</b>) veya isteğe bağlı bulut (<b>OpenRouter</b>, <b>Gemini API</b>) bağlantısı, önerilen modeller ve otomatik anonimleştirme.<br><b>EN:</b> Switch seamlessly between local (<b>Ollama</b>, <b>LM Studio</b>) and optional BYOK cloud (<b>OpenRouter</b>, <b>Gemini API</b>) with recommended models and auto-anonymization.<br><b>ES:</b> Cambia fácilmente entre IA local (<b>Ollama</b>, <b>LM Studio</b>) y opcional en la nube (<b>OpenRouter</b>, <b>Gemini API</b>) con modelos sugeridos y anonimización automática.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>Tarama Karşılaştırması (Ne Değişti?) · Scan Comparison (Diff) · Comparación de Escaneos</strong><br><br>
       <img src="docs/screenshots/scan-comparison-diff.png" alt="WhyCrash Baseline Snapshot and Diff" width="100%"><br>
-      <sub><b>TR:</b> Referans (baseline) snapshot ile sağlık skoru, sürücü, güncelleme, döküm ve disk değişimlerinin karşılaştırılması.<br><b>EN:</b> Compare against a baseline snapshot for health score, driver, update, dump, and disk SMART changes.<br><b>ES:</b> Compara con una instantánea de referencia los cambios de salud, controladores, actualizaciones, volcados y discos.</sub>
+      <sub><b>TR:</b> Referans taramayla sağlık puanı, 4 alt kategori, yeni/çözülen olay kümeleri, yeni dökümler ve Windows güncelleme farkları.<br><b>EN:</b> Compare against a baseline snapshot for health score, sub-categories, new/resolved incidents, dumps, and update changes.<br><b>ES:</b> Compara con una captura base los cambios de salud, subcategorías, incidentes, volcados y actualizaciones.</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <strong>BSOD Fotoğraf Analizörü · BSOD Photo Analyzer · Analizador de fotos BSOD</strong><br><br>
+  <strong>BSOD Fotoğraf Analizörü · BSOD Photo Analyzer · Analizador de Fotos BSOD</strong><br><br>
   <img src="docs/screenshots/bsod-photo-analyzer.png" alt="WhyCrash BSOD Photo Analyzer" width="760"><br>
-  <sub><b>TR:</b> Yerel Windows OCR ile mavi ekran fotoğrafından Stop Code ve sürücü okuma + düzenlenebilir KB eşleştirme + isteğe bağlı Vision YZ analizi.<br><b>EN:</b> Local Windows OCR reads Stop Code &amp; driver from BSOD photos with editable KB re-matching + optional Vision AI analysis.<br><b>ES:</b> Windows OCR local extrae el código y controlador de fotos BSOD con edición manual + análisis opcional con IA de visión.</sub>
+  <sub><b>TR:</b> Yerel Windows OCR ile mavi ekran fotoğrafından Stop Code ve sürücü okuma, düzenlenebilir KB eşleştirme ve isteğe bağlı Vision YZ.<br><b>EN:</b> Local Windows OCR reads Stop Code &amp; driver from BSOD photos with editable KB re-matching and optional Vision AI.<br><b>ES:</b> Windows OCR local lee el código y controlador desde fotos BSOD con edición manual e IA de visión opcional.</sub>
 </p>
 
 ---
