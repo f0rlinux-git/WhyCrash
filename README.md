@@ -558,7 +558,11 @@ WhyCrash/
 │   ├── event_translator.py     # Offline TR <-> EN <-> ES raw event translator
 │   ├── dump_scanner.py         # MDMP/PAGEDU64 & LiveKernelReports parser + WinDbg installer
 │   ├── bsod_photo.py           # Native Windows.Media.Ocr BSOD photo parser
-│   ├── hardware_scanner.py     # CPU/RAM/Board/BIOS age & disk SMART health scanner
+│   ├── hardware_scanner.py     # CPU/RAM XMP/EXPO, TPM/Security flags & NVMe SMART (Log 0x02 / TBW)
+│   ├── live_telemetry.py       # Driverless live CPU/RAM/NVIDIA GPU (nvml.dll) telemetry
+│   ├── startup_scanner.py      # Startup items & overlay/anti-cheat/AV conflict detector
+│   ├── ntfs_mft.py             # Pure-Python read-only NTFS $MFT scanner
+│   ├── storage_scanner.py      # Live drives, hybrid disk analyzer & installed apps reader
 │   ├── wer_scanner.py          # Win32_ReliabilityRecords app crash summary collector
 │   ├── ignore_rules.py         # QSettings custom muted (provider, event_id) rules
 │   ├── snapshot_manager.py     # Privacy-safe baseline snapshots & diff engine
@@ -569,15 +573,16 @@ WhyCrash/
 │   ├── driver_scanner.py       # GPU (NVIDIA/AMD/Intel) & PnP driver health scanner
 │   ├── local_ai.py             # Ollama, LM Studio, OpenRouter, Gemini & System Advisor AI
 │   ├── reporter.py             # Anonymized HTML, Markdown, PDF & .zip support bundle exporter
-│   └── demo_data.py            # Synthetic demo dataset (BSOD, LKR, SMART, WER, baseline)
+│   └── demo_data.py            # Synthetic demo dataset (BSOD, LKR, SMART/TBW, WER, baseline)
 ├── ui/
-│   ├── main_window.py          # 6-view shell with System Tray Sentinel (--tray) & drag-and-drop
+│   ├── main_window.py          # 7-view shell with Tray Sentinel (--tray), USB WM_DEVICECHANGE & DnD
 │   ├── overview_tab.py         # KPIs, Health v2, Incidents, AI Advisor, Chart & WER summary
 │   ├── events_tab.py           # Events filter/inspector, Mute, .evtx import & smart repair links
 │   ├── bsod_tab.py             # BSOD, LiveKernelReports, App Dumps, WinDbg & smart repair links
 │   ├── updates_tab.py          # Windows Updates tab with category filters & 72h impact
 │   ├── drivers_tab.py          # Featured GPU cards & searchable PnP driver inventory
-│   ├── hardware_tools_tab.py   # Hardware/SMART profile & safe repair toolbox with live console
+│   ├── hardware_tools_tab.py   # Live System Monitor, SMART/TBW, Startup Conflicts & repair toolbox
+│   ├── storage_tab.py          # Storage & Apps: drives, folder tree, treemap, large files & apps
 │   ├── incident_dialog.py      # Correlated incident timeline, repair links & AI root-cause
 │   ├── diff_dialog.py          # Baseline Snapshot & Diff comparison modal
 │   ├── ignore_rules_dialog.py  # Custom muted rules manager modal
@@ -586,10 +591,11 @@ WhyCrash/
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 22-test unittest suite (locales, KB, dumps, WER, diff, i18n)
+├── tests/                      # 71-test unittest suite (11 files: core, UI, MFT, telemetry, i18n)
 ├── data/error_kb.json          # 65 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (477 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (606 keys x 3 languages)
 ├── docs/screenshots/           # Screenshots gallery
+├── requirements.txt            # Python dependencies
 ├── build_exe.py                # Icon generator & PyInstaller --onefile builder
 └── LICENSE                     # MIT License
 ```
