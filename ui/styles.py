@@ -508,11 +508,22 @@ QCheckBox:focus {{
     outline: none;
 }}
 
-/* ── Tabs (fallback if used in sub-dialogs) ───────────────────────────── */
+/* ── Tabs (storage sub-tabs & fallback) ───────────────────────────────── */
+QTabWidget {{
+    background-color: {p['bg']};
+    border: none;
+}}
+
 QTabWidget::pane {{
     border: none;
-    background-color: transparent;
-    top: 4px;
+    background-color: {p['bg']};
+    top: 0px;
+}}
+
+QTabBar {{
+    background-color: {p['bg']};
+    border: none;
+    border-bottom: 1px solid {p['border']};
 }}
 
 QTabBar::tab {{
@@ -520,6 +531,7 @@ QTabBar::tab {{
     color: {p['text_muted']};
     padding: 8px 16px;
     margin-right: 4px;
+    border: none;
     border-bottom: 2px solid transparent;
     font-weight: 600;
     font-size: 13px;

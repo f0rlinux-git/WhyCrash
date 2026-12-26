@@ -1043,7 +1043,7 @@ class StorageAppsTabWidget(QWidget):
 
         # Sub-tabs container
         self.sub_tabs = QTabWidget()
-        self.sub_tabs.setDocumentMode(False)
+        self.sub_tabs.setDocumentMode(True)
         self.sub_tabs.addTab(self._build_summary_subtab(), "")
         self.sub_tabs.addTab(self._build_tree_map_subtab(), "")
         self.sub_tabs.addTab(self._build_files_ext_subtab(), "")

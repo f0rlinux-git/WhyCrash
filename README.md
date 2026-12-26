@@ -309,7 +309,7 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 
 **WhyCrash v1.5.2 (`WhyCrash.exe`) SHA-256:**
 ```text
-9d145848d268a5031818ef55b6bd7aa556f8f1ccd1ab2d9b73eba3c911e61015
+bd57203e8eb2b01ba724d2f044ea738778eaa3065946cde3f0189f59c1a491cd
 ```
 
 ```powershell
@@ -469,7 +469,7 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.5.2):**
 ```text
-9d145848d268a5031818ef55b6bd7aa556f8f1ccd1ab2d9b73eba3c911e61015
+bd57203e8eb2b01ba724d2f044ea738778eaa3065946cde3f0189f59c1a491cd
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -614,7 +614,7 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.5.2):**
 ```text
-9d145848d268a5031818ef55b6bd7aa556f8f1ccd1ab2d9b73eba3c911e61015
+bd57203e8eb2b01ba724d2f044ea738778eaa3065946cde3f0189f59c1a491cd
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
