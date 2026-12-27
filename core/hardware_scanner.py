@@ -581,35 +581,42 @@ def read_nvme_health_log(device_id: str) -> dict[str, int | None] | None:
     path = f"\\\\.\\PhysicalDrive{dev_str}"
     ioctl_code = 0x002D1400  # IOCTL_STORAGE_QUERY_PROPERTY
 
-    for access in (0, 0x80000000):  # 0 (no-admin query) -> GENERIC_READ
+    for access in (0, 0x80000000, 0xC0000000):  # 0 (no-admin query) -> GENERIC_READ -> GENERIC_READ|WRITE
         handle = k32.CreateFileW(path, access, 3, None, 3, 0, None)
         if handle is None or handle == invalid_handle:
             continue
         try:
-            for prop_id in (50, 49):  # StorageDeviceProtocolSpecificProperty, StorageAdapter...
-                buf = bytearray(560)
-                struct.pack_into("<II", buf, 0, prop_id, 0)  # PropertyStandardQuery
-                # STORAGE_PROTOCOL_SPECIFIC_DATA: NVMe (3), LogPage (2), SMART/Health (2),
-                # SubValue=0xFFFFFFFF, Offset=40, Length=512
-                struct.pack_into("<IIIIIIIIII", buf, 8, 3, 2, 2, 0xFFFFFFFF, 40, 512, 0, 0, 0, 0)
-                raw = (ctypes.c_char * len(buf)).from_buffer(buf)
-                ret = wintypes.DWORD(0)
-                ok = k32.DeviceIoControl(
-                    ctypes.c_void_p(handle),
-                    ioctl_code,
-                    raw,
-                    len(buf),
-                    raw,
-                    len(buf),
-                    ctypes.byref(ret),
-                    None,
-                )
-                if ok and int(ret.value) >= 560:
-                    data_off = 8 + struct.unpack_from("<I", buf, 8 + 16)[0]
-                    if data_off + 512 <= len(buf):
-                        return parse_nvme_health_log(bytes(buf[data_off : data_off + 512]))
+            for sub_value in (0, 0xFFFFFFFF):  # 0 = Log Page Offset (NVMe 1.4/2.0); 0xFFFFFFFF fallback for legacy controllers
+                for prop_id in (49, 50):  # StorageAdapterProtocolSpecificProperty, StorageDeviceProtocolSpecificProperty
+                    buf = bytearray(640)
+                    struct.pack_into("<II", buf, 0, prop_id, 0)  # PropertyStandardQuery
+                    # STORAGE_PROTOCOL_SPECIFIC_DATA: NVMe (3), LogPage (2), SMART/Health (2),
+                    # SubValue=0 (lower 32-bit offset) / 0xFFFFFFFF fallback, Offset=40, Length=512
+                    struct.pack_into("<IIIIIIIIII", buf, 8, 3, 2, 2, sub_value, 40, 512, 0, 0, 0, 0)
+                    raw = (ctypes.c_char * len(buf)).from_buffer(buf)
+                    ret = wintypes.DWORD(0)
+                    ok = k32.DeviceIoControl(
+                        ctypes.c_void_p(handle),
+                        ioctl_code,
+                        raw,
+                        len(buf),
+                        raw,
+                        len(buf),
+                        ctypes.byref(ret),
+                        None,
+                    )
+                    if ok:
+                        ret_bytes = int(ret.value)
+                        proto_off = struct.unpack_from("<I", buf, 8 + 16)[0]
+                        proto_len = struct.unpack_from("<I", buf, 8 + 20)[0]
+                        data_off = 8 + proto_off
+                        eff_len = min(proto_len, 512) if proto_len > 0 else 512
+                        if eff_len >= 176 and data_off + eff_len <= min(len(buf), ret_bytes):
+                            payload = bytes(buf[data_off : data_off + eff_len])
+                            if any(payload):
+                                return parse_nvme_health_log(payload)
         except Exception:
-            return None
+            continue
         finally:
             k32.CloseHandle(ctypes.c_void_p(handle))
     return None

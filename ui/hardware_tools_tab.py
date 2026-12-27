@@ -1371,7 +1371,12 @@ class HardwareToolsTabWidget(QWidget):
             )
         )
         if not has_nvme_extra:
-            note_key = "hw.disk_hdd_detail_note" if dk.media_type == "HDD" else "hw.disk_sata_detail_note"
+            if dk.media_type == "HDD":
+                note_key = "hw.disk_hdd_detail_note"
+            elif dk.media_type == "NVMe":
+                note_key = "hw.disk_nvme_detail_note"
+            else:
+                note_key = "hw.disk_sata_detail_note"
             self.disk_detail_note.setText(tr.t(note_key))
             self.disk_detail_note.setVisible(True)
             self._disk_detail_layout.setStretch(self._disk_note_idx, 1)

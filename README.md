@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.6.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.6.0)
+[![Version](https://img.shields.io/badge/Version-v1.6.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.6.1)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -190,6 +190,13 @@ Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyi
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
 
+### 🛠️ v1.6.1 Mini Güncelleme — Yeni Nesil NVMe (1.4 / 2.0) SMART Düzeltmesi
+
+> **Neden bu mini güncellemeyi çıkardım?** Farklı laptop ve masaüstü bilgisayarlarda yaptığım gerçek donanım testlerinde yeni nesil NVMe 1.4/2.0 SSD'lerin (**Samsung PM9C1a / PM991a / PM9B1, Micron 2400, Kioxia Exceria Plus G3, Kingston NV3 / Renegade, MLD M500** vb.) **Yazılan (TBW), Hatalar ve Çalışma Saati** sayaçlarının boş (`—`) göründüğünü fark ettim ve bu hatayı giderdim.
+
+- **NVMe 1.4 / 2.0 SMART Log Okuma Düzeltmesi:** `IOCTL_STORAGE_QUERY_PROPERTY` (`Log Page 0x02`) sorgusundaki `ProtocolDataRequestSubValue` parametresi Microsoft `stornvme.sys` standardına uygun olarak birincil **`0`** (Log Page Offset) yapılacak şekilde düzeltildi (`0xFFFFFFFF` yalnızca eski kontrolcüler için yedek olarak bırakıldı); ayrıca `StorageAdapterProtocolSpecificProperty (49)` → `StorageDeviceProtocolSpecificProperty (50)` sırası, hizalamalı yanıt tamponu (`640` bayt), boş stub koruması ve OEM / Intel VMD / RST sürücüleri için `GENERIC_READ | GENERIC_WRITE` yedek erişimi eklendi.
+- **Doğru NVMe Bilgi Notu (TR / EN / ES):** Sürücü veya Intel VMD/RAID kısıtlaması nedeniyle gelişmiş NVMe SMART verisi alınamayan disklerde artık yanıltıcı *"SATA SMART sayaçları"* yazısı yerine doğru NVMe bilgi notu gösteriliyor.
+
 ### 🎉 v1.6.0'da Neler Yeni?
 
 > **Neden bu güncellemeyi getirdim?** Bir çökme sorununu çözdükten sonra bile eski `.dmp` dosyaları ve geçmiş Olay Günlüğü kayıtları listede kalıp sağlık puanını düşürmeye devam ediyordu. Karmaşık sistem klasörleriyle uğraşmadan, Windows dosyalarına zarar vermeden eski kayıtları doğrudan uygulama içinden güvenle temizleyebilmen için **v1.6.0**'ı hazırladım.
@@ -345,15 +352,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.6.0 paket içeriği (`releases/v1.6.0/`):** `WhyCrash.exe`, `WhyCrash-v1.6.0-win64.zip`, `WhyCrash-v1.6.0-win64.rar`, `SHA256SUMS.txt`
+- **v1.6.1 paket içeriği (`releases/v1.6.1/`):** `WhyCrash.exe`, `WhyCrash-v1.6.1-win64.zip`, `WhyCrash-v1.6.1-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.6.0 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.6.1 (`WhyCrash.exe`) SHA-256:**
 ```text
-157c86d71677a5a3fecc72deca741a091581cc6ed95efffb73c671c864ceb25b
+92545e526db9789f3f87d27bbba988582e928006c37265e8bc4ef4843ae86301
 ```
 
 ```powershell
@@ -380,6 +387,13 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🛠️ v1.6.1 Mini Update — Modern NVMe 1.4 / 2.0 SMART Telemetry Fix
+
+> **Why I released this mini update:** While testing WhyCrash across different laptops and desktop PCs, I noticed that modern NVMe 1.4/2.0 SSDs (**Samsung PM9C1a / PM991a / PM9B1, Micron 2400, Kioxia Exceria Plus G3, Kingston NV3 / Renegade, MLD M500**, etc.) were showing `—` for **Written (TBW), Errors, and Power-On Hours** while older NVMe 1.3 drives worked fine. I tracked down the IOCTL bug and fixed it.
+
+- **NVMe 1.4 / 2.0 SMART Log Fix:** Fixed `IOCTL_STORAGE_QUERY_PROPERTY` (`Log Page 0x02`) to send `ProtocolDataRequestSubValue = 0` (lower 32-bit Log Page Offset per Microsoft `stornvme.sys`) first, keeping `0xFFFFFFFF` strictly as a legacy fallback; queries `StorageAdapterProtocolSpecificProperty (49)` then `(50)`, expands buffer headroom (`640` bytes) for aligned driver offsets, rejects all-zero stub payloads, and adds a `GENERIC_READ | GENERIC_WRITE` handle fallback for elevated OEM / Intel VMD / RST drivers.
+- **Accurate NVMe Fallback Note (EN / TR / ES):** When an NVMe controller/RAID driver genuinely blocks extended SMART log access, the detail bar now shows an accurate NVMe notice instead of the misleading *"SATA SMART counters"* message.
 
 ### 🎉 What's New in v1.6.0
 
@@ -525,9 +539,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.6.0):**
+- **SHA-256 (`WhyCrash.exe` v1.6.1):**
 ```text
-157c86d71677a5a3fecc72deca741a091581cc6ed95efffb73c671c864ceb25b
+92545e526db9789f3f87d27bbba988582e928006c37265e8bc4ef4843ae86301
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -539,6 +553,13 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🛠️ v1.6.1 Mini Actualización — Corrección SMART para NVMe 1.4 / 2.0 Modernos
+
+> **¿Por qué lancé esta mini actualización?** Al probar WhyCrash en distintos portátiles y PCs de escritorio noté que los SSD NVMe 1.4/2.0 modernos (**Samsung PM9C1a / PM991a / PM9B1, Micron 2400, Kioxia Exceria Plus G3, Kingston NV3 / Renegade, MLD M500**, etc.) mostraban `—` en **Escrito (TBW), Errores y Horas encendido**, mientras que los NVMe 1.3 antiguos sí funcionaban. Encontré el fallo en el IOCTL y lo corregí.
+
+- **Corrección de lectura NVMe 1.4 / 2.0 SMART:** Se corrigió `IOCTL_STORAGE_QUERY_PROPERTY` (`Log Page 0x02`) para enviar primero `ProtocolDataRequestSubValue = 0` (desplazamiento inicial según `stornvme.sys` de Microsoft), manteniendo `0xFFFFFFFF` solo como respaldo; consulta `(49)` y luego `(50)`, amplía el búfer (`640` bytes) para desplazamientos alineados, descarta respuestas vacías de ceros y añade respaldo `GENERIC_READ | GENERIC_WRITE` para controladores OEM / Intel VMD / RST.
+- **Nota correcta para NVMe (ES / EN / TR):** Si un controlador NVMe/Intel VMD/RAID impide leer el registro extendido, la barra de detalle ahora muestra el aviso correcto de NVMe en lugar del mensaje confuso de *"Contadores SATA SMART"*.
 
 ### 🎉 Novedades en v1.6.0
 
@@ -684,9 +705,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.6.0):**
+- **SHA-256 (`WhyCrash.exe` v1.6.1):**
 ```text
-157c86d71677a5a3fecc72deca741a091581cc6ed95efffb73c671c864ceb25b
+92545e526db9789f3f87d27bbba988582e928006c37265e8bc4ef4843ae86301
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 

@@ -21,6 +21,7 @@ from core.hardware_scanner import (
     format_disk_tbw,
     format_hardware_summary,
     parse_nvme_health_log,
+    read_nvme_health_log,
     scan_disks_only,
     scan_hardware,
 )
@@ -612,6 +613,146 @@ class TestNvmeHealthLog(unittest.TestCase):
         self.assertEqual(disks[0].media_type, "HDD")
         self.assertEqual(disks[0].power_on_hours, 12000)
         self.assertIsNone(disks[0].data_written_bytes)
+
+    def test_read_nvme_health_log_primary_params_and_aligned_offset(self) -> None:
+        import ctypes
+        import struct
+
+        def _make_log(temp_k: int, wear: int, poh: int) -> bytes:
+            log = bytearray(512)
+            log[0] = 0
+            struct.pack_into("<H", log, 1, temp_k)
+            log[3] = 100
+            log[4] = 10
+            log[5] = wear
+            struct.pack_into("<Q", log, 32, 100_000)
+            struct.pack_into("<Q", log, 48, 200_000)
+            struct.pack_into("<Q", log, 112, 50)
+            struct.pack_into("<Q", log, 128, poh)
+            struct.pack_into("<Q", log, 144, 2)
+            struct.pack_into("<Q", log, 160, 0)
+            return bytes(log)
+
+        for proto_off, expected_temp in ((40, 42), (56, 51)):
+            captured: list[tuple[int, int, int, int, int, int, int, int]] = []
+            payload = _make_log(273 + expected_temp, 7, 1234)
+
+            def _create_file(path, access, share, sec, disp, flags, tmpl):
+                return 42
+
+            def _device_io_control(handle, code, in_buf, in_len, out_buf, out_len, ret_ptr, ovl):
+                raw_bytes = ctypes.string_at(ctypes.addressof(in_buf), in_len)
+                prop_id, query_type = struct.unpack_from("<II", raw_bytes, 0)
+                proto_type, data_type, req_val, sub_val, off, length = struct.unpack_from(
+                    "<IIIIII", raw_bytes, 8
+                )
+                captured.append((prop_id, query_type, proto_type, data_type, req_val, sub_val, off, length))
+                # Write response with proto_off (data_off = 8 + proto_off)
+                struct.pack_into("<II", out_buf, 8 + 16, proto_off, 512)
+                data_off = 8 + proto_off
+                ctypes.memmove(ctypes.addressof(out_buf) + data_off, payload, 512)
+                ctypes.cast(ret_ptr, ctypes.POINTER(ctypes.c_uint32))[0] = data_off + 512
+                return 1
+
+            from types import SimpleNamespace
+
+            k32_ns = SimpleNamespace(
+                CreateFileW=_create_file,
+                DeviceIoControl=_device_io_control,
+                CloseHandle=lambda handle: 1,
+            )
+            fake_windll = SimpleNamespace(kernel32=k32_ns)
+            with (
+                patch("core.hardware_scanner.os.name", "nt"),
+                patch.object(ctypes, "windll", fake_windll, create=True),
+            ):
+                parsed = read_nvme_health_log("1")
+
+            self.assertIsNotNone(parsed)
+            assert parsed is not None
+            self.assertEqual(parsed["temperature_c"], expected_temp)
+            self.assertEqual(parsed["wear_pct"], 7)
+            self.assertEqual(parsed["power_on_hours"], 1234)
+            self.assertEqual(len(captured), 1)
+            self.assertEqual(captured[0], (49, 0, 3, 2, 2, 0, 40, 512))
+
+    def test_read_nvme_health_log_skips_zero_stub_and_falls_back(self) -> None:
+        import ctypes
+        import struct
+        from types import SimpleNamespace
+
+        valid_log = bytearray(512)
+        struct.pack_into("<H", valid_log, 1, 313)  # 40 C
+        valid_log[3] = 98
+        valid_log[4] = 10
+        valid_log[5] = 4
+        struct.pack_into("<Q", valid_log, 48, 123_456)
+        struct.pack_into("<Q", valid_log, 128, 777)
+
+        open_accesses: list[int] = []
+        ioctl_calls: list[tuple[int, int, int]] = []  # (access, prop_id, sub_val)
+        current_access: dict[str, int] = {"val": -1}
+
+        def _create_file(path, access, share, sec, disp, flags, tmpl):
+            open_accesses.append(access)
+            current_access["val"] = access
+            if access == 0x80000000:
+                return ctypes.c_void_p(-1).value
+            return 99
+
+        def _device_io_control(handle, code, in_buf, in_len, out_buf, out_len, ret_ptr, ovl):
+            raw_bytes = ctypes.string_at(ctypes.addressof(in_buf), in_len)
+            prop_id = struct.unpack_from("<I", raw_bytes, 0)[0]
+            sub_val = struct.unpack_from("<I", raw_bytes, 8 + 12)[0]
+            acc = current_access["val"]
+            ioctl_calls.append((acc, prop_id, sub_val))
+
+            # First call (access=0, prop_id=49, sub_val=0) returns all-zero stub buffer
+            if acc == 0 and prop_id == 49 and sub_val == 0:
+                struct.pack_into("<II", out_buf, 8 + 16, 40, 512)
+                ctypes.memset(ctypes.addressof(out_buf) + 48, 0, 512)
+                ctypes.cast(ret_ptr, ctypes.POINTER(ctypes.c_uint32))[0] = 560
+                return 1
+            # Succeed only on elevated handle (0xC0000000) with legacy fallback sub_val=0xFFFFFFFF and prop_id=50
+            if acc == 0xC0000000 and prop_id == 50 and sub_val == 0xFFFFFFFF:
+                struct.pack_into("<II", out_buf, 8 + 16, 40, 512)
+                ctypes.memmove(ctypes.addressof(out_buf) + 48, bytes(valid_log), 512)
+                ctypes.cast(ret_ptr, ctypes.POINTER(ctypes.c_uint32))[0] = 560
+                return 1
+            return 0
+
+        fake_windll = SimpleNamespace(
+            kernel32=SimpleNamespace(
+                CreateFileW=_create_file,
+                DeviceIoControl=_device_io_control,
+                CloseHandle=lambda handle: 1,
+            )
+        )
+        with (
+            patch("core.hardware_scanner.os.name", "nt"),
+            patch.object(ctypes, "windll", fake_windll, create=True),
+        ):
+            parsed = read_nvme_health_log("2")
+
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed["temperature_c"], 40)
+        self.assertEqual(parsed["wear_pct"], 4)
+        self.assertEqual(parsed["power_on_hours"], 777)
+        self.assertEqual(open_accesses, [0, 0x80000000, 0xC0000000])
+        self.assertEqual(
+            ioctl_calls,
+            [
+                (0, 49, 0),
+                (0, 50, 0),
+                (0, 49, 0xFFFFFFFF),
+                (0, 50, 0xFFFFFFFF),
+                (0xC0000000, 49, 0),
+                (0xC0000000, 50, 0),
+                (0xC0000000, 49, 0xFFFFFFFF),
+                (0xC0000000, 50, 0xFFFFFFFF),
+            ],
+        )
 
 
 if __name__ == "__main__":

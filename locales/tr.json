@@ -397,6 +397,7 @@
   "hw.disk_pill_uptime_hr": "{val} saat",
   "hw.disk_hdd_detail_note": "Mekanik HDD'ler NAND yıpranması (%) ve toplam yazılan veri (TBW) sayacı raporlamaz.",
   "hw.disk_sata_detail_note": "SATA SMART sayaçları — yalnızca temel Windows güvenilirlik verileri kullanılabilir.",
+  "hw.disk_nvme_detail_note": "Gelişmiş NVMe SMART günlüğü alınamadı (sürücü / Intel VMD / RAID kısıtlaması) — yalnızca temel Windows güvenilirlik verileri gösteriliyor.",
   "hw.col_errors": "Hatalar (O/Y)",
   "hw.col_hours": "Çalışma Saati",
   "hw.status_healthy": "Sağlıklı",
