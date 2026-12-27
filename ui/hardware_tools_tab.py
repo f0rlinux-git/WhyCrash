@@ -1247,8 +1247,9 @@ class HardwareToolsTabWidget(QWidget):
                 for v in (dk.data_written_bytes, dk.data_read_bytes, dk.power_cycles, dk.unsafe_shutdowns)
             )
             if has_nvme_extra:
+                tip_key = "hw.disk_nvme_tooltip" if dk.media_type == "NVMe" else "hw.disk_sata_tooltip"
                 tip = tr.t(
-                    "hw.disk_nvme_tooltip",
+                    tip_key,
                     read=format_disk_tbw(dk.data_read_bytes),
                     written=format_disk_tbw(dk.data_written_bytes),
                     cycles=f"{dk.power_cycles:,}" if dk.power_cycles is not None else "—",
@@ -1375,6 +1376,8 @@ class HardwareToolsTabWidget(QWidget):
                 note_key = "hw.disk_hdd_detail_note"
             elif dk.media_type == "NVMe":
                 note_key = "hw.disk_nvme_detail_note"
+            elif dk.media_type == "SSD" and not is_admin():
+                note_key = "hw.disk_sata_admin_note"
             else:
                 note_key = "hw.disk_sata_detail_note"
             self.disk_detail_note.setText(tr.t(note_key))

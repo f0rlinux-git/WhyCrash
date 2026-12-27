@@ -622,6 +622,326 @@ def read_nvme_health_log(device_id: str) -> dict[str, int | None] | None:
     return None
 
 
+class _ATA_PASS_THROUGH_EX(ctypes.Structure):
+    """Windows ntddscsi.h ATA_PASS_THROUGH_EX (x64-safe via c_size_t DataBufferOffset)."""
+
+    _fields_ = [
+        ("Length", wintypes.USHORT),
+        ("AtaFlags", wintypes.USHORT),
+        ("PathId", ctypes.c_ubyte),
+        ("TargetId", ctypes.c_ubyte),
+        ("Lun", ctypes.c_ubyte),
+        ("ReservedAsUchar", ctypes.c_ubyte),
+        ("DataTransferLength", wintypes.ULONG),
+        ("TimeOutValue", wintypes.ULONG),
+        ("ReservedAsUlong", wintypes.ULONG),
+        ("DataBufferOffset", ctypes.c_size_t),
+        ("PreviousTaskFile", ctypes.c_ubyte * 8),
+        ("CurrentTaskFile", ctypes.c_ubyte * 8),
+    ]
+
+
+_ATA_GB_VENDOR_TOKENS = (
+    "KINGSTON",
+    "SA400",
+    "SUV400",
+    "SUV500",
+    "SKC",
+    "SHFS",
+    "SV300",
+    "SH103",
+    "SANDISK",
+    "WDC WDS",
+    "WD GREEN",
+    "WD BLUE",
+    "KIOXIA",
+    "TOSHIBA",
+    "GIGABYTE",
+    "PATRIOT",
+    "PNY",
+    "APACER",
+    "TEAM",
+    "PHISON",
+    "BIOSTAR",
+    "SILICON POWER",
+    "SPCC",
+)
+
+
+def _is_crucial_ct_model(model_upper: str) -> bool:
+    for tok in model_upper.replace("-", " ").split():
+        if tok.startswith("CT") and len(tok) > 2 and tok[2].isdigit():
+            return True
+    return False
+
+
+def _decode_ata_data_bytes(
+    raw_val: int,
+    model_name: str,
+    attr_id: int,
+    power_on_hours: int | None,
+) -> int | None:
+    """Convert ATA SMART raw read/written counters into bytes using vendor-specific units."""
+    max_bytes = 10_000_000_000_000_000  # 10 PB sanity cap
+    if raw_val < 0:
+        return None
+    if raw_val == 0:
+        return 0
+
+    if attr_id == 246:
+        b = raw_val * 512
+        return b if b <= max_bytes else None
+
+    m = (model_name or "").upper()
+    if any(tok in m for tok in _ATA_GB_VENDOR_TOKENS):
+        gb_bytes = raw_val * 1_000_000_000
+        if gb_bytes <= max_bytes:
+            return gb_bytes
+        lba_bytes = raw_val * 512
+        return lba_bytes if lba_bytes <= max_bytes else None
+
+    if "INTEL" in m:
+        mib32 = raw_val * 33_554_432
+        if mib32 <= max_bytes:
+            return mib32
+        lba_bytes = raw_val * 512
+        return lba_bytes if lba_bytes <= max_bytes else None
+
+    if "SAMSUNG" in m or "CRUCIAL" in m or "MICRON" in m or _is_crucial_ct_model(m):
+        lba_bytes = raw_val * 512
+        return lba_bytes if lba_bytes <= max_bytes else None
+
+    lba_bytes = raw_val * 512
+    if lba_bytes > max_bytes:
+        return None
+    if lba_bytes < 50_000_000 and power_on_hours is not None and power_on_hours >= 50:
+        return None
+    return lba_bytes
+
+
+def parse_ata_smart_data(data: bytes, model_name: str = "") -> dict[str, int | None]:
+    """Parse a 512-byte ATA SMART READ DATA attribute table."""
+    empty: dict[str, int | None] = {
+        "temperature_c": None,
+        "wear_pct": None,
+        "data_read_bytes": None,
+        "data_written_bytes": None,
+        "power_cycles": None,
+        "power_on_hours": None,
+        "unsafe_shutdowns": None,
+        "uncorrectable_errors": None,
+    }
+    if len(data) < 362:
+        return empty
+
+    attrs: dict[int, tuple[int, int, int]] = {}
+    for i in range(30):
+        off = 2 + i * 12
+        attr_id = int(data[off])
+        if attr_id == 0:
+            continue
+        current = int(data[off + 3])
+        worst = int(data[off + 4])
+        raw48 = int.from_bytes(data[off + 5 : off + 11], "little")
+        attrs[attr_id] = (current, worst, raw48)
+
+    temp_c: int | None = None
+    for tid in (194, 190):
+        if tid in attrs:
+            t = attrs[tid][2] & 0xFF
+            if 1 <= t <= 115:
+                temp_c = t
+                break
+
+    power_on_hours: int | None = None
+    if 9 in attrs:
+        v = attrs[9][2] & 0xFFFFFFFF
+        if 0 <= v <= 500_000:
+            power_on_hours = v
+
+    power_cycles: int | None = None
+    if 12 in attrs:
+        v = attrs[12][2] & 0xFFFFFFFF
+        if 0 <= v <= 10_000_000:
+            power_cycles = v
+
+    unsafe_shutdowns: int | None = None
+    for uid in (192, 174):
+        if uid in attrs:
+            v = attrs[uid][2] & 0xFFFFFFFF
+            if 0 <= v <= 10_000_000:
+                unsafe_shutdowns = v
+                break
+
+    wear_pct: int | None = None
+    if 231 in attrs and 1 <= attrs[231][0] <= 100:
+        wear_pct = 100 - attrs[231][0]
+    elif 202 in attrs:
+        raw_lo = attrs[202][2] & 0xFF
+        if 0 <= raw_lo <= 100:
+            wear_pct = raw_lo
+        elif 1 <= attrs[202][0] <= 100:
+            wear_pct = 100 - attrs[202][0]
+    elif 233 in attrs and 1 <= attrs[233][0] <= 100:
+        wear_pct = 100 - attrs[233][0]
+    elif 177 in attrs and 1 <= attrs[177][0] <= 100:
+        wear_pct = 100 - attrs[177][0]
+
+    uncorrectable_errors: int | None = None
+    if 187 in attrs:
+        v = attrs[187][2] & 0xFFFFFFFF
+        if 0 <= v <= 10_000_000:
+            uncorrectable_errors = v
+
+    m = (model_name or "").upper()
+    data_written_bytes: int | None = None
+    if 246 in attrs and (
+        "CRUCIAL" in m or "MICRON" in m or _is_crucial_ct_model(m) or 241 not in attrs
+    ):
+        data_written_bytes = _decode_ata_data_bytes(attrs[246][2], model_name, 246, power_on_hours)
+    elif 241 in attrs:
+        data_written_bytes = _decode_ata_data_bytes(attrs[241][2], model_name, 241, power_on_hours)
+
+    data_read_bytes: int | None = None
+    if 242 in attrs:
+        data_read_bytes = _decode_ata_data_bytes(attrs[242][2], model_name, 242, power_on_hours)
+
+    return {
+        "temperature_c": temp_c,
+        "wear_pct": wear_pct,
+        "data_read_bytes": data_read_bytes,
+        "data_written_bytes": data_written_bytes,
+        "power_cycles": power_cycles,
+        "power_on_hours": power_on_hours,
+        "unsafe_shutdowns": unsafe_shutdowns,
+        "uncorrectable_errors": uncorrectable_errors,
+    }
+
+
+def read_ata_smart_data(device_id: str, model_name: str = "") -> dict[str, int | None] | None:
+    """Read ATA SMART READ DATA (0xD0) via SMART_RCV_DRIVE_DATA with IOCTL_ATA_PASS_THROUGH fallback.
+
+    Strictly read-only. On Windows 10/11 this typically requires Administrator privileges.
+    """
+    if os.name != "nt":
+        return None
+    dev_str = str(device_id or "").strip()
+    if not dev_str.isdigit():
+        return None
+
+    k32 = ctypes.windll.kernel32
+    k32.CreateFileW.restype = ctypes.c_void_p
+    k32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+    ]
+    k32.DeviceIoControl.restype = wintypes.BOOL
+    k32.DeviceIoControl.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.c_void_p,
+    ]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+
+    invalid_handle = ctypes.c_void_p(-1).value
+    path = f"\\\\.\\PhysicalDrive{dev_str}"
+    smart_rcv_ioctl = 0x0007C088  # SMART_RCV_DRIVE_DATA
+    ata_pt_ioctl = 0x0004D02C  # IOCTL_ATA_PASS_THROUGH
+    drive_num = int(dev_str) & 0xFF
+
+    for access in (0xC0000000, 0x80000000):  # GENERIC_READ|WRITE -> GENERIC_READ
+        handle = k32.CreateFileW(path, access, 3, None, 3, 0, None)
+        if handle is None or handle == invalid_handle:
+            continue
+        try:
+            # 1) SMART_RCV_DRIVE_DATA
+            in_buf = bytearray(32)
+            struct.pack_into(
+                "<IBBBBBBBBB3x4I",
+                in_buf,
+                0,
+                512,
+                0xD0,  # SMART READ DATA
+                1,
+                1,
+                0x4F,
+                0xC2,
+                0xA0,
+                0xB0,  # SMART_CMD
+                0,
+                drive_num,
+                0,
+                0,
+                0,
+                0,
+            )
+            out_buf = bytearray(16 + 512)
+            in_raw = (ctypes.c_char * len(in_buf)).from_buffer(in_buf)
+            out_raw = (ctypes.c_char * len(out_buf)).from_buffer(out_buf)
+            ret = wintypes.DWORD(0)
+            ok = k32.DeviceIoControl(
+                ctypes.c_void_p(handle),
+                smart_rcv_ioctl,
+                in_raw,
+                len(in_buf),
+                out_raw,
+                len(out_buf),
+                ctypes.byref(ret),
+                None,
+            )
+            if ok and int(ret.value) >= 16 + 362:
+                payload = bytes(out_buf[16 : 16 + 512])
+                if any(payload):
+                    return parse_ata_smart_data(payload, model_name=model_name)
+
+            # 2) IOCTL_ATA_PASS_THROUGH fallback
+            hdr_size = ctypes.sizeof(_ATA_PASS_THROUGH_EX)
+            pt_buf = bytearray(hdr_size + 512)
+            pt = _ATA_PASS_THROUGH_EX.from_buffer(pt_buf)
+            pt.Length = hdr_size
+            pt.AtaFlags = 0x02  # ATA_FLAGS_DATA_IN
+            pt.DataTransferLength = 512
+            pt.TimeOutValue = 5
+            pt.DataBufferOffset = hdr_size
+            pt.CurrentTaskFile[0] = 0xD0  # Features: SMART READ DATA
+            pt.CurrentTaskFile[1] = 1  # Sector Count
+            pt.CurrentTaskFile[3] = 1  # Sector Number
+            pt.CurrentTaskFile[4] = 0x4F  # Cyl Low
+            pt.CurrentTaskFile[5] = 0xC2  # Cyl High
+            pt.CurrentTaskFile[6] = 0xB0  # Command: SMART_CMD
+            pt_raw = (ctypes.c_char * len(pt_buf)).from_buffer(pt_buf)
+            ret2 = wintypes.DWORD(0)
+            ok2 = k32.DeviceIoControl(
+                ctypes.c_void_p(handle),
+                ata_pt_ioctl,
+                pt_raw,
+                len(pt_buf),
+                pt_raw,
+                len(pt_buf),
+                ctypes.byref(ret2),
+                None,
+            )
+            if ok2 and int(ret2.value) >= hdr_size + 362:
+                payload2 = bytes(pt_buf[hdr_size : hdr_size + 512])
+                if any(payload2):
+                    return parse_ata_smart_data(payload2, model_name=model_name)
+        except Exception:
+            continue
+        finally:
+            k32.CloseHandle(ctypes.c_void_p(handle))
+    return None
+
+
 def scan_hardware(timeout: int = 25) -> HardwareScanResult:
     """Collect CPU, RAM, motherboard, BIOS, battery, and physical disk/SMART metrics."""
     res = HardwareScanResult()
@@ -789,6 +1109,7 @@ def _parse_disks_from_raw(disks_raw: Any) -> list[DiskHealthInfo]:
         spare_thresh_val: int | None = None
         health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
 
+        friendly_name = str(item.get("FriendlyName") or "Unknown Disk").strip()
         if norm_media == "NVMe" or "NVME" in bus_raw.upper():
             nvme = read_nvme_health_log(dev_id)
             if nvme is not None:
@@ -813,11 +1134,32 @@ def _parse_disks_from_raw(disks_raw: Any) -> list[DiskHealthInfo]:
                         spare_val is not None and spare_thresh_val is not None and 0 < spare_val < spare_thresh_val
                     ):
                         health = "warning"
+        elif norm_media == "SSD":
+            ata = read_ata_smart_data(dev_id, model_name=friendly_name)
+            if ata is not None:
+                if temp_val is None and ata["temperature_c"] is not None:
+                    temp_val = ata["temperature_c"]
+                if ata["wear_pct"] is not None and (wear_val is None or (wear_val == 0 and ata["wear_pct"] > 0)):
+                    wear_val = ata["wear_pct"]
+                if poh_val is None and ata["power_on_hours"] is not None:
+                    poh_val = ata["power_on_hours"]
+                if r_err_val is None and w_err_val is None and ata["uncorrectable_errors"] == 0:
+                    r_err_val = 0
+                    w_err_val = 0
+                if written_val is None and ata.get("data_written_bytes") is not None:
+                    written_val = ata["data_written_bytes"]
+                if read_val is None and ata.get("data_read_bytes") is not None:
+                    read_val = ata["data_read_bytes"]
+                if cycles_val is None and ata.get("power_cycles") is not None:
+                    cycles_val = ata["power_cycles"]
+                if unsafe_val is None and ata.get("unsafe_shutdowns") is not None:
+                    unsafe_val = ata["unsafe_shutdowns"]
+                health = _normalize_disk_health(raw_health, temp_val, wear_val, r_err_val, w_err_val)
 
         disks.append(
             DiskHealthInfo(
                 device_id=dev_id,
-                friendly_name=str(item.get("FriendlyName") or "Unknown Disk").strip(),
+                friendly_name=friendly_name,
                 media_type=norm_media,
                 bus_type=bus_raw.strip(),
                 size_bytes=_to_int(item.get("Size")) or 0,

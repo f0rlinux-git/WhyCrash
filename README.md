@@ -196,6 +196,7 @@ WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarı
 
 - **NVMe 1.4 / 2.0 SMART Log Okuma Düzeltmesi:** `IOCTL_STORAGE_QUERY_PROPERTY` (`Log Page 0x02`) sorgusundaki `ProtocolDataRequestSubValue` parametresi Microsoft `stornvme.sys` standardına uygun olarak birincil **`0`** (Log Page Offset) yapılacak şekilde düzeltildi (`0xFFFFFFFF` yalnızca eski kontrolcüler için yedek olarak bırakıldı); ayrıca `StorageAdapterProtocolSpecificProperty (49)` → `StorageDeviceProtocolSpecificProperty (50)` sırası, hizalamalı yanıt tamponu (`640` bayt), boş stub koruması ve OEM / Intel VMD / RST sürücüleri için `GENERIC_READ | GENERIC_WRITE` yedek erişimi eklendi.
 - **Doğru NVMe Bilgi Notu (TR / EN / ES):** Sürücü veya Intel VMD/RAID kısıtlaması nedeniyle gelişmiş NVMe SMART verisi alınamayan disklerde artık yanıltıcı *"SATA SMART sayaçları"* yazısı yerine doğru NVMe bilgi notu gösteriliyor.
+- **SATA SSD ATA SMART Desteği (Yönetici Modunda):** **Kingston SA400, Samsung 860/870 EVO, Crucial MX/BX, WD/SanDisk, Intel** gibi 2.5" SATA SSD'ler için salt-okunur `SMART_RCV_DRIVE_DATA` + `IOCTL_ATA_PASS_THROUGH` okuyucu eklendi (üreticiye özel birim dönüşümleriyle **Yazılan TBW · Okunan · Yıpranma % · Açılış · Güvensiz Kapanma · Sıcaklık · Çalışma Saati**; normal modda çalıştırılırsa alt barda açık Yönetici ipucu gösterilir).
 
 ### 🎉 v1.6.0'da Neler Yeni?
 
@@ -360,7 +361,7 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 
 **WhyCrash v1.6.1 (`WhyCrash.exe`) SHA-256:**
 ```text
-92545e526db9789f3f87d27bbba988582e928006c37265e8bc4ef4843ae86301
+a10c4ac43003b4eb335362133d400bfa1fed23311a90e1ebf89f3c70253bbdb0
 ```
 
 ```powershell
@@ -394,6 +395,7 @@ By default, everything runs locally on your machine with zero telemetry. Optiona
 
 - **NVMe 1.4 / 2.0 SMART Log Fix:** Fixed `IOCTL_STORAGE_QUERY_PROPERTY` (`Log Page 0x02`) to send `ProtocolDataRequestSubValue = 0` (lower 32-bit Log Page Offset per Microsoft `stornvme.sys`) first, keeping `0xFFFFFFFF` strictly as a legacy fallback; queries `StorageAdapterProtocolSpecificProperty (49)` then `(50)`, expands buffer headroom (`640` bytes) for aligned driver offsets, rejects all-zero stub payloads, and adds a `GENERIC_READ | GENERIC_WRITE` handle fallback for elevated OEM / Intel VMD / RST drivers.
 - **Accurate NVMe Fallback Note (EN / TR / ES):** When an NVMe controller/RAID driver genuinely blocks extended SMART log access, the detail bar now shows an accurate NVMe notice instead of the misleading *"SATA SMART counters"* message.
+- **SATA SSD ATA SMART Support (Administrator):** Added a read-only, driverless `SMART_RCV_DRIVE_DATA` + `IOCTL_ATA_PASS_THROUGH` reader for 2.5" SATA SSDs (**Kingston SA400, Samsung 860/870 EVO, Crucial MX/BX, WD/SanDisk, Intel**, etc.) with vendor-aware unit decoding (**Written TBW · Read · Wear % · Power Cycles · Unsafe Shutdowns · Temp · Power-On Hours**), plus a clear Administrator hint when run unprivileged.
 
 ### 🎉 What's New in v1.6.0
 
@@ -541,7 +543,7 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.6.1):**
 ```text
-92545e526db9789f3f87d27bbba988582e928006c37265e8bc4ef4843ae86301
+a10c4ac43003b4eb335362133d400bfa1fed23311a90e1ebf89f3c70253bbdb0
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -560,6 +562,7 @@ Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los prov
 
 - **Corrección de lectura NVMe 1.4 / 2.0 SMART:** Se corrigió `IOCTL_STORAGE_QUERY_PROPERTY` (`Log Page 0x02`) para enviar primero `ProtocolDataRequestSubValue = 0` (desplazamiento inicial según `stornvme.sys` de Microsoft), manteniendo `0xFFFFFFFF` solo como respaldo; consulta `(49)` y luego `(50)`, amplía el búfer (`640` bytes) para desplazamientos alineados, descarta respuestas vacías de ceros y añade respaldo `GENERIC_READ | GENERIC_WRITE` para controladores OEM / Intel VMD / RST.
 - **Nota correcta para NVMe (ES / EN / TR):** Si un controlador NVMe/Intel VMD/RAID impide leer el registro extendido, la barra de detalle ahora muestra el aviso correcto de NVMe en lugar del mensaje confuso de *"Contadores SATA SMART"*.
+- **Soporte ATA SMART para SSD SATA (Administrador):** Se añadió un lector de solo lectura y sin controladores (`SMART_RCV_DRIVE_DATA` + respaldo `IOCTL_ATA_PASS_THROUGH`) para SSD SATA de 2.5" (**Kingston SA400, Samsung 860/870 EVO, Crucial MX/BX, WD/SanDisk, Intel**, etc.) con conversión de unidades por fabricante (**Escrito TBW · Leído · Desgaste % · Encendidos · Apagados inseguros · Temp · Horas**) y aviso claro para ejecutar como Administrador cuando falta elevación.
 
 ### 🎉 Novedades en v1.6.0
 
@@ -707,7 +710,7 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.6.1):**
 ```text
-92545e526db9789f3f87d27bbba988582e928006c37265e8bc4ef4843ae86301
+a10c4ac43003b4eb335362133d400bfa1fed23311a90e1ebf89f3c70253bbdb0
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 

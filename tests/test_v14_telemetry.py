@@ -20,7 +20,9 @@ from core.hardware_scanner import (
     _read_security_stability_registry,
     format_disk_tbw,
     format_hardware_summary,
+    parse_ata_smart_data,
     parse_nvme_health_log,
+    read_ata_smart_data,
     read_nvme_health_log,
     scan_disks_only,
     scan_hardware,
@@ -753,6 +755,213 @@ class TestNvmeHealthLog(unittest.TestCase):
                 (0xC0000000, 50, 0xFFFFFFFF),
             ],
         )
+
+    def test_parse_ata_smart_data_vendor_units_and_bounds(self) -> None:
+        def _build_ata(entries: list[tuple[int, int, int]]) -> bytes:
+            buf = bytearray(512)
+            for idx, (attr_id, current, raw48) in enumerate(entries):
+                off = 2 + idx * 12
+                buf[off] = attr_id
+                buf[off + 3] = current
+                buf[off + 4] = current
+                buf[off + 5 : off + 11] = int(raw48).to_bytes(6, "little")
+            return bytes(buf)
+
+        # Short buffer
+        short = parse_ata_smart_data(b"\x00" * 100, "KINGSTON SA400S37240G")
+        self.assertIsNone(short["temperature_c"])
+        self.assertIsNone(short["data_written_bytes"])
+        self.assertIsNone(short["power_on_hours"])
+
+        # Kingston SA400 (GB units)
+        k_data = _build_ata(
+            [
+                (9, 100, 11261),
+                (12, 100, 840),
+                (187, 100, 0),
+                (192, 100, 12),
+                (194, 64, 0x002A00180024),  # 36 C
+                (231, 94, 0),  # 6% wear
+                (241, 100, 14500),  # 14.5 TB
+            ]
+        )
+        kp = parse_ata_smart_data(k_data, "KINGSTON SA400S37240G")
+        self.assertEqual(kp["temperature_c"], 36)
+        self.assertEqual(kp["wear_pct"], 6)
+        self.assertEqual(kp["power_on_hours"], 11261)
+        self.assertEqual(kp["power_cycles"], 840)
+        self.assertEqual(kp["unsafe_shutdowns"], 12)
+        self.assertEqual(kp["uncorrectable_errors"], 0)
+        self.assertEqual(kp["data_written_bytes"], 14_500_000_000_000)
+
+        # Kingston overflow fallback -> 512B LBAs
+        k_ovf = _build_ata([(241, 100, 28_000_000_000)])
+        k_ovfp = parse_ata_smart_data(k_ovf, "KINGSTON SA400S37240G")
+        self.assertEqual(k_ovfp["data_written_bytes"], 28_000_000_000 * 512)
+
+        # Samsung 870 EVO (512B LBAs + attr 177 wear)
+        s_data = _build_ata([(177, 98, 50), (241, 100, 40_000_000_000)])
+        sp = parse_ata_smart_data(s_data, "Samsung SSD 870 EVO 500GB")
+        self.assertEqual(sp["wear_pct"], 2)
+        self.assertEqual(sp["data_written_bytes"], 40_000_000_000 * 512)
+
+        # Crucial MX500 (attr 246 512B LBAs + attr 202 raw wear)
+        c_data = _build_ata([(202, 95, 5), (246, 100, 20_000_000_000)])
+        cp = parse_ata_smart_data(c_data, "CT500MX500SSD1")
+        self.assertEqual(cp["wear_pct"], 5)
+        self.assertEqual(cp["data_written_bytes"], 20_000_000_000 * 512)
+
+        # Intel SATA (32 MiB units + attr 233 wear)
+        i_data = _build_ata([(233, 95, 0), (241, 100, 500_000)])
+        ip = parse_ata_smart_data(i_data, "INTEL SSDSC2KW256G8")
+        self.assertEqual(ip["wear_pct"], 5)
+        self.assertEqual(ip["data_written_bytes"], 500_000 * 33_554_432)
+
+    def test_read_ata_smart_data_primary_and_passthrough_fallback(self) -> None:
+        import ctypes
+        from types import SimpleNamespace
+
+        from core.hardware_scanner import _ATA_PASS_THROUGH_EX
+
+        payload = bytearray(512)
+        # attr 9 (power_on_hours = 11261)
+        payload[2] = 9
+        payload[5] = 100
+        payload[7:13] = (11261).to_bytes(6, "little")
+        # attr 241 (Kingston GB = 14500)
+        payload[14] = 241
+        payload[17] = 100
+        payload[19:25] = (14500).to_bytes(6, "little")
+
+        # 1) Primary SMART_RCV_DRIVE_DATA succeeds
+        calls_1: list[int] = []
+
+        def _create_1(path, access, share, sec, disp, flags, tmpl):
+            return 55
+
+        def _ioctl_1(handle, code, in_buf, in_len, out_buf, out_len, ret_ptr, ovl):
+            calls_1.append(int(code))
+            if code == 0x0007C088:
+                ctypes.memmove(ctypes.addressof(out_buf) + 16, bytes(payload), 512)
+                ctypes.cast(ret_ptr, ctypes.POINTER(ctypes.c_uint32))[0] = 16 + 512
+                return 1
+            return 0
+
+        fake_windll_1 = SimpleNamespace(
+            kernel32=SimpleNamespace(
+                CreateFileW=_create_1,
+                DeviceIoControl=_ioctl_1,
+                CloseHandle=lambda handle: 1,
+            )
+        )
+        with (
+            patch("core.hardware_scanner.os.name", "nt"),
+            patch.object(ctypes, "windll", fake_windll_1, create=True),
+        ):
+            res1 = read_ata_smart_data("0", "KINGSTON SA400S37240G")
+        self.assertIsNotNone(res1)
+        assert res1 is not None
+        self.assertEqual(res1["power_on_hours"], 11261)
+        self.assertEqual(res1["data_written_bytes"], 14_500_000_000_000)
+        self.assertEqual(calls_1, [0x0007C088])
+
+        # 2) SMART_RCV_DRIVE_DATA returns all-zero stub -> falls back to IOCTL_ATA_PASS_THROUGH
+        hdr_size = ctypes.sizeof(_ATA_PASS_THROUGH_EX)
+        calls_2: list[int] = []
+
+        def _ioctl_2(handle, code, in_buf, in_len, out_buf, out_len, ret_ptr, ovl):
+            calls_2.append(int(code))
+            if code == 0x0007C088:
+                ctypes.memset(ctypes.addressof(out_buf) + 16, 0, 512)
+                ctypes.cast(ret_ptr, ctypes.POINTER(ctypes.c_uint32))[0] = 16 + 512
+                return 1
+            if code == 0x0004D02C:
+                ctypes.memmove(ctypes.addressof(out_buf) + hdr_size, bytes(payload), 512)
+                ctypes.cast(ret_ptr, ctypes.POINTER(ctypes.c_uint32))[0] = hdr_size + 512
+                return 1
+            return 0
+
+        fake_windll_2 = SimpleNamespace(
+            kernel32=SimpleNamespace(
+                CreateFileW=_create_1,
+                DeviceIoControl=_ioctl_2,
+                CloseHandle=lambda handle: 1,
+            )
+        )
+        with (
+            patch("core.hardware_scanner.os.name", "nt"),
+            patch.object(ctypes, "windll", fake_windll_2, create=True),
+        ):
+            res2 = read_ata_smart_data("0", "KINGSTON SA400S37240G")
+        self.assertIsNotNone(res2)
+        assert res2 is not None
+        self.assertEqual(res2["power_on_hours"], 11261)
+        self.assertEqual(res2["data_written_bytes"], 14_500_000_000_000)
+        self.assertEqual(calls_2, [0x0007C088, 0x0004D02C])
+
+    def test_scan_hardware_enriches_sata_ssd_not_hdd(self) -> None:
+        fake_payload = [
+            {
+                "Disks": [
+                    {
+                        "DeviceId": "2",
+                        "FriendlyName": "KINGSTON SA400S37240G",
+                        "MediaType": "SSD",
+                        "BusType": "SATA",
+                        "Size": 240 * 1024**3,
+                        "HealthStatus": "Healthy",
+                        "Temperature": 36,
+                        "Wear": 0,
+                        "ReadErrors": None,
+                        "WriteErrors": None,
+                        "PowerOnHours": 11261,
+                    },
+                    {
+                        "DeviceId": "0",
+                        "FriendlyName": "WDC WD10EZEX-00MFCA0",
+                        "MediaType": "HDD",
+                        "BusType": "SATA",
+                        "Size": 1000 * 1024**3,
+                        "HealthStatus": "Healthy",
+                        "Temperature": 39,
+                        "Wear": None,
+                        "ReadErrors": 0,
+                        "WriteErrors": 0,
+                        "PowerOnHours": 15000,
+                    },
+                ]
+            }
+        ]
+        fake_ata = {
+            "temperature_c": 37,
+            "wear_pct": 6,
+            "data_read_bytes": 18_000_000_000_000,
+            "data_written_bytes": 14_500_000_000_000,
+            "power_cycles": 840,
+            "power_on_hours": 11261,
+            "unsafe_shutdowns": 12,
+            "uncorrectable_errors": 0,
+        }
+        with (
+            patch("core.hardware_scanner.run_powershell_json", return_value=fake_payload),
+            patch("core.hardware_scanner.read_ata_smart_data", return_value=fake_ata) as mock_ata,
+        ):
+            res = scan_hardware()
+
+        self.assertEqual(mock_ata.call_count, 1)
+        mock_ata.assert_called_once_with("2", model_name="KINGSTON SA400S37240G")
+        self.assertEqual(len(res.disks), 2)
+        ssd = res.disks[0]
+        hdd = res.disks[1]
+        self.assertEqual(ssd.wear_pct, 6)
+        self.assertEqual(ssd.data_written_bytes, 14_500_000_000_000)
+        self.assertEqual(ssd.data_read_bytes, 18_000_000_000_000)
+        self.assertEqual(ssd.power_cycles, 840)
+        self.assertEqual(ssd.unsafe_shutdowns, 12)
+        self.assertEqual(ssd.read_errors, 0)
+        self.assertEqual(ssd.write_errors, 0)
+        self.assertIsNone(hdd.data_written_bytes)
+        self.assertIsNone(hdd.data_read_bytes)
 
 
 if __name__ == "__main__":
