@@ -208,8 +208,6 @@ WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarı
 - **Arşiv & Komut Güvenliği:** `.zip` arşivlerinde **zip-slip (dizin aşma)** ve **1 GB** boyut sınırı uygulanır; hiçbir yerde `shell=True` kullanılmaz; `winget` kurulumu sıkı izin listesiyle (`_ALLOWED_WINGET_IDS`) sınırlıdır.
 - **Onay & Gerçek Hata Koruması:** Tüm kritik işlemlerden (WUA kurulum, yedekleme, geri yükleme, `.cab`/`.zip` kurulumu, `winget`) önce yönetici (UAC) kontrolü ve varsayılanı **Hayır** olan 3 dilde (*"Emin misiniz?"*) onay penceresi çıkar. Elle verilen "Güncel Say" onayı ise o donanımda **herhangi bir hata, çökme, imzasızlık, eksiklik veya yeni WUA uyarısı** çıkarsa otomatik olarak iptal olur — gerçek hatalar asla gizlenmez.
 
-> **Geliştirme Notu & Geri Bildirim:** WhyCrash'i elimden geldiğince geliştirip iyileştirmeye devam ediyorum. Her bilgisayar, anakart, laptop ve Windows sürümü farklı kombinasyonlara sahip olduğu için beklenmedik hatalar veya kenar durumlar bulunabilir. Bir sorunla karşılaşırsanız ya da fikriniz olursa GitHub Issues üzerinden bildirmeniz beni çok mutlu eder; hızlıca inceleyip düzeltmeye çalışırım.
-
 ### 🛠️ v1.6.1 Mini Güncelleme — Yeni Nesil NVMe (1.4 / 2.0) SMART Düzeltmesi
 
 > **Neden bu mini güncellemeyi çıkardım?** Farklı laptop ve masaüstü bilgisayarlarda yaptığım gerçek donanım testlerinde yeni nesil NVMe 1.4/2.0 SSD'lerin (**Samsung PM9C1a / PM991a / PM9B1, Micron 2400, Kioxia Exceria Plus G3, Kingston NV3 / Renegade, MLD M500** vb.) **Yazılan (TBW), Hatalar ve Çalışma Saati** sayaçlarının boş (`—`) göründüğünü fark ettim ve bu hatayı giderdim.
@@ -427,8 +425,6 @@ By default, everything runs locally on your machine with zero telemetry. Optiona
 - **Hardened Execution:** Zero `shell=True`, strict `_ALLOWED_WINGET_IDS` allowlist, zip-slip & 1 GB archive guards, UAC checks, and default-`No` trilingual (`EN`/`TR`/`ES`) confirmation popups before every mutating action.
 - **Never Hides Real Issues:** Manual verifications are automatically bypassed the moment any error code, crash/event, missing/unsigned flag, or WUA firmware alert appears.
 
-> **Ongoing Development & Honest Note:** I'll keep improving WhyCrash as much as I can. Because every PC, motherboard, and laptop model behaves a little differently, bugs or edge cases may exist — please report anything you hit on GitHub Issues so I can investigate and fix it.
-
 ### 🛠️ v1.6.1 Mini Update — Modern NVMe 1.4 / 2.0 SMART Telemetry Fix
 
 > **Why I released this mini update:** While testing WhyCrash across different laptops and desktop PCs, I noticed that modern NVMe 1.4/2.0 SSDs (**Samsung PM9C1a / PM991a / PM9B1, Micron 2400, Kioxia Exceria Plus G3, Kingston NV3 / Renegade, MLD M500**, etc.) were showing `—` for **Written (TBW), Errors, and Power-On Hours** while older NVMe 1.3 drives worked fine. I tracked down the IOCTL bug and fixed it.
@@ -613,8 +609,6 @@ Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los prov
 - **Escudo Previo `.inf` HardwareID / OEM `SUBSYS`:** Bloquea paquetes de otro fabricante *antes* de llamar a `pnputil.exe`.
 - **Ejecución Segura:** Cero `shell=True`, lista blanca `_ALLOWED_WINGET_IDS`, protección zip-slip y límite de 1 GB, verificación UAC y confirmaciones trilingües (`EN`/`TR`/`ES`) con **No** por defecto.
 - **Nunca Oculta Errores Reales:** Cualquier código de error, fallo, falta de firma o alerta de firmware en WUA anula automáticamente la confirmación manual.
-
-> **Desarrollo Continuo:** Seguiré mejorando WhyCrash en la medida de mis posibilidades. Como cada equipo y modelo de hardware es distinto, pueden aparecer errores o casos límite; si encuentras alguno, repórtalo en GitHub Issues para poder revisarlo y corregirlo.
 
 ### 🛠️ v1.6.1 Mini Actualización — Corrección SMART para NVMe 1.4 / 2.0 Modernos
 
