@@ -197,8 +197,7 @@ WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarı
 
 > **Neyi neden ekledim?** Görev Yöneticisi'ndeki *Son BIOS zamanı* (ör. `9.0 sn`) ile WhyCrash'te görünen *Son Açılış Süresi* (ör. `100.3 sn`) farklı aşamaları ölçtüğü için kafa karışıklığı yaratabiliyordu. Bu mini güncellemede **`BIOS POST`** süresini doğrudan Windows'tan okuyup aynı satıra ekledim.
 
-- **Salt-Okunur `BIOS POST` Süresi (`FwPOSTTime`):** `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\FwPOSTTime` değeri yönetici izni gerektirmeden (`winreg`) okunup **`BIOS POST: X.X sn · Ana: Y.Y sn · Açılış Sonrası: Z.Z sn`** biçiminde gösteriliyor.
-- **Açıklayıcı Tooltip:** `Son Açılış Süresi` üzerine gelindiğinde *BIOS POST* (yalnızca anakart/donanım açılışı) ile *Windows Olay 100* (Windows + başlangıç uygulamalarının sakinleşmesine kadar geçen süre) farkı net biçimde açıklanıyor.
+- **Salt-Okunur `BIOS POST` Süresi (`FwPOSTTime`) & Temiz Rozet Şeridi:** `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\FwPOSTTime` değeri yönetici izni gerektirmeden (`winreg`) okunur ve 3 renkli rozetle (**`BIOS POST (Donanım)` · `Windows Ana` · `Açılış Sonrası (Uygulamalar)`**) tek bakışta gösterilir — *hover* tooltip karmaşası yoktur.
 - **Legacy / Eski BIOS Güvenliği:** `FwPOSTTime` anahtarı olmayan eski sistemlerde veya sanal makinelerde hata vermeden temizce gizlenir.
 
 ### 🎉 v1.7.1'da Neler Yeni? — Derin XML Teşhis, Çekirdek (Ring 0) İzleyici & 95 Kurallı Bilgi Bankası
@@ -403,7 +402,7 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 
 **WhyCrash v1.7.2 (`WhyCrash.exe`) SHA-256:**
 ```text
-cc12985a66f316cc9aa30eecccdd6469225d2bc262b75356ca72565a5082dd02
+35fed5f83ac7f62fb55b979179d226deb9257fb83d5e70596ce44f6e1ef60dd3
 ```
 
 ```powershell
@@ -435,8 +434,7 @@ By default, everything runs locally on your machine with zero telemetry. Optiona
 
 > **Why I added this:** Task Manager's *Last BIOS time* (e.g., `9.0 s`) and Windows Event 100's *Last Boot Time* (e.g., `100.3 s`) measure different stages of startup, which can look contradictory at first glance. This quick update surfaces **`BIOS POST`** right on the same line so the full timeline is crystal clear.
 
-- **Read-Only `BIOS POST` Time (`FwPOSTTime`):** Reads `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\FwPOSTTime` via pure `winreg` (no admin needed) and displays **`BIOS POST: X.X s · Main: Y.Y s · Post-Boot: Z.Z s`**.
-- **Clear Comparison Tooltip:** Hovering over *Last Boot Time* explains the difference between hardware-only BIOS POST and full Windows + startup-app settle time (`Event 100`).
+- **Read-Only `BIOS POST` Time (`FwPOSTTime`) & Clean Pill Breakdown:** Reads `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\FwPOSTTime` via pure `winreg` (no admin needed) and displays 3 color-coded pills (**`BIOS POST (Hardware)` · `Windows Core` · `Post-Boot (Apps)`**) at a glance without intrusive hover tooltips.
 - **Legacy BIOS / VM Safe:** Gracefully omits the value when `FwPOSTTime` is absent or out of range.
 
 ### 🎉 What's New in v1.7.1 — Precision XML Diagnostics, Kernel (Ring 0) Inspector & 95-Rule KB
@@ -624,7 +622,7 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.7.2):**
 ```text
-cc12985a66f316cc9aa30eecccdd6469225d2bc262b75356ca72565a5082dd02
+35fed5f83ac7f62fb55b979179d226deb9257fb83d5e70596ce44f6e1ef60dd3
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -641,8 +639,7 @@ Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los prov
 
 > **¿Por qué añadí esto?** El *Último tiempo de BIOS* del Administrador de tareas (p. ej. `9.0 s`) y el *Tiempo de arranque* del Evento 100 de Windows (p. ej. `100.3 s`) miden etapas distintas y podían parecer contradictorios. Esta mini actualización muestra **`BIOS POST`** en la misma línea para ver todo con claridad.
 
-- **Tiempo `BIOS POST` de Solo Lectura (`FwPOSTTime`):** Lee `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\FwPOSTTime` mediante `winreg` (sin administrador) y muestra **`BIOS POST: X.X s · Principal: Y.Y s · Post-arranque: Z.Z s`**.
-- **Tooltip Explicativo:** Al pasar el cursor sobre *Último tiempo de arranque* explica la diferencia entre el inicio del hardware y el tiempo total de Windows + apps de inicio (`Evento 100`).
+- **Tiempo `BIOS POST` (`FwPOSTTime`) y Etiquetas Claras:** Lee `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\FwPOSTTime` mediante `winreg` (sin administrador) y muestra 3 etiquetas de color (**`BIOS POST (Hardware)` · `Windows Base` · `Post-arranque (Apps)`**) a primera vista, sin tooltips molestos.
 - **Seguro en BIOS Antiguos / VMs:** Se oculta limpiamente si `FwPOSTTime` no existe o está fuera de rango.
 
 ### 🎉 Novedades en v1.7.1 — Diagnóstico XML Preciso, Inspector Kernel (Ring 0) y Base de 95 Reglas
@@ -830,7 +827,7 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.7.2):**
 ```text
-cc12985a66f316cc9aa30eecccdd6469225d2bc262b75356ca72565a5082dd02
+35fed5f83ac7f62fb55b979179d226deb9257fb83d5e70596ce44f6e1ef60dd3
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -893,7 +890,7 @@ WhyCrash/
 │   └── styles.py               # Dark & Light QSS themes
 ├── tests/                      # 133-test unittest suite (16 files: core, UI, Ring 0, XML, MFT, i18n)
 ├── data/error_kb.json          # 95 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (877 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (879 keys x 3 languages)
 ├── assets/
 │   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
 │   └── icon.ico                # Multi-resolution Windows app icon

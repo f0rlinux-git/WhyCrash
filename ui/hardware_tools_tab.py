@@ -358,20 +358,33 @@ class HardwareToolsTabWidget(QWidget):
         ex_cols.setSpacing(18)
 
         boot_col = QVBoxLayout()
-        boot_col.setSpacing(4)
+        boot_col.setSpacing(6)
         self.boot_val_lbl = QLabel("—")
-        self.boot_val_lbl.setStyleSheet("font-size: 13px; font-weight: 700;")
+        self.boot_val_lbl.setStyleSheet("QLabel { font-size: 13px; font-weight: 700; }")
+
+        boot_pills_row = QHBoxLayout()
+        boot_pills_row.setContentsMargins(0, 0, 0, 0)
+        boot_pills_row.setSpacing(6)
+        self.boot_pill_bios = QLabel()
+        self.boot_pill_main = QLabel()
+        self.boot_pill_post = QLabel()
+        for pl in (self.boot_pill_bios, self.boot_pill_main, self.boot_pill_post):
+            pl.setVisible(False)
+            boot_pills_row.addWidget(pl)
+        boot_pills_row.addStretch(1)
+
         self.boot_culprits_lbl = QLabel("—")
         self.boot_culprits_lbl.setWordWrap(True)
         self.boot_culprits_lbl.setStyleSheet("font-size: 11px;")
         boot_col.addWidget(self.boot_val_lbl)
+        boot_col.addLayout(boot_pills_row)
         boot_col.addWidget(self.boot_culprits_lbl)
         ex_cols.addLayout(boot_col, 1)
 
         bat_col = QVBoxLayout()
         bat_col.setSpacing(4)
         self.bat_val_lbl = QLabel("—")
-        self.bat_val_lbl.setStyleSheet("font-size: 13px; font-weight: 700;")
+        self.bat_val_lbl.setStyleSheet("QLabel { font-size: 13px; font-weight: 700; }")
         self.wake_val_lbl = QLabel("—")
         self.wake_val_lbl.setWordWrap(True)
         self.wake_val_lbl.setStyleSheet("font-size: 11px;")
@@ -898,7 +911,11 @@ class HardwareToolsTabWidget(QWidget):
         ex = self._extras
         if ex is None:
             self.boot_val_lbl.setText(f"{self._tx('hw.boot_label', 'Last Boot Time')}: —")
+            self.boot_val_lbl.setToolTip("")
+            for pl in (self.boot_pill_bios, self.boot_pill_main, self.boot_pill_post):
+                pl.setVisible(False)
             self.boot_culprits_lbl.setText("")
+            self.boot_culprits_lbl.setVisible(False)
             self.bat_val_lbl.setText(f"{self._tx('hw.bat_title', 'Battery Health')}: —")
             self.wake_val_lbl.setText("")
             return
@@ -906,15 +923,15 @@ class HardwareToolsTabWidget(QWidget):
         # Boot performance
         boot = ex.boot
         sec = self._tx("hw.sec_short", "s")
-        boot_tip = self._tx(
-            "hw.boot_time_tip",
-            "BIOS POST (Task Manager's 'Last BIOS time') measures motherboard hardware init only. Last Boot Time (Windows Event 100) measures full Windows startup until desktop and startup apps settle.",
-        )
-        bios_part = (
-            tr.t("hw.boot_bios_post", bios=f"{boot.bios_post_ms / 1000.0:.1f}")
-            if (boot.bios_post_ms is not None and boot.bios_post_ms > 0)
-            else ""
-        )
+        self.boot_val_lbl.setToolTip("")
+
+        if boot.bios_post_ms is not None and boot.bios_post_ms > 0:
+            self.boot_pill_bios.setText(tr.t("hw.boot_bios_post", bios=f"{boot.bios_post_ms / 1000.0:.1f}"))
+            self._style_pill(self.boot_pill_bios, "info")
+            self.boot_pill_bios.setVisible(True)
+        else:
+            self.boot_pill_bios.setVisible(False)
+
         if boot.available and boot.boot_time_ms > 0:
             tot_s = boot.boot_time_ms / 1000.0
             main_s = boot.main_path_ms / 1000.0
@@ -927,12 +944,18 @@ class HardwareToolsTabWidget(QWidget):
             else:
                 b_col = p["healthy"]
             self.boot_val_lbl.setText(f"{self._tx('hw.boot_label', 'Last Boot Time')}: {tot_s:.1f} {sec}{deg_tag}")
-            self.boot_val_lbl.setToolTip(boot_tip)
-            self.boot_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {b_col};")
-            split_line = tr.t("hw.boot_split", main=f"{main_s:.1f}", post=f"{post_s:.1f}")
-            if bios_part:
-                split_line = f"{bios_part} · {split_line}"
-            lines = [split_line]
+            self.boot_val_lbl.setStyleSheet(f"QLabel {{ font-size: 13px; font-weight: 700; color: {b_col}; }}")
+
+            main_lvl = "warn" if main_s >= 45.0 else ("good" if main_s < 20.0 else "muted")
+            self.boot_pill_main.setText(tr.t("hw.boot_pill_main", main=f"{main_s:.1f}"))
+            self._style_pill(self.boot_pill_main, main_lvl)
+            self.boot_pill_main.setVisible(True)
+
+            post_lvl = "crit" if post_s >= 60.0 else ("warn" if post_s >= 30.0 else ("good" if post_s < 15.0 else "muted"))
+            self.boot_pill_post.setText(tr.t("hw.boot_pill_post", post=f"{post_s:.1f}"))
+            self._style_pill(self.boot_pill_post, post_lvl)
+            self.boot_pill_post.setVisible(True)
+
             if boot.culprits:
                 top_c = ", ".join(
                     f"{c.friendly_name} (+{c.degradation_ms / 1000.0:.1f} {sec})"
@@ -940,23 +963,28 @@ class HardwareToolsTabWidget(QWidget):
                     else f"{c.friendly_name} ({c.total_ms / 1000.0:.1f} {sec})"
                     for c in boot.culprits[:5]
                 )
-                lines.append(f"{self._tx('hw.boot_culprits', 'Top Startup Slowdowns')}: {top_c}")
-            self.boot_culprits_lbl.setText("\n".join(lines))
-            self.boot_culprits_lbl.setToolTip(
-                self._tx(
-                    "hw.boot_culprits_tip",
-                    "Windows Event 101 logs only apps/services that measurably slowed down boot over the last 30 days (top 5 shown).",
+                self.boot_culprits_lbl.setText(f"{self._tx('hw.boot_culprits', 'Top Startup Slowdowns')}: {top_c}")
+                self.boot_culprits_lbl.setToolTip(
+                    self._tx(
+                        "hw.boot_culprits_tip",
+                        "Windows Event 101 logs only apps/services that measurably slowed down boot over the last 30 days (top 5 shown).",
+                    )
                 )
-            )
-            self.boot_culprits_lbl.setStyleSheet(f"font-size: 11px; color: {p['text_muted']};")
+                self.boot_culprits_lbl.setStyleSheet(f"font-size: 11px; color: {p['text_muted']};")
+                self.boot_culprits_lbl.setVisible(True)
+            else:
+                self.boot_culprits_lbl.setText("")
+                self.boot_culprits_lbl.setToolTip("")
+                self.boot_culprits_lbl.setVisible(False)
         else:
             self.boot_val_lbl.setText(f"{self._tx('hw.boot_label', 'Last Boot Time')}: —")
-            self.boot_val_lbl.setToolTip(boot_tip if bios_part else "")
-            self.boot_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {p['text_muted']};")
-            unavail = self._tx("hw.boot_unavailable", "No boot record available.")
-            self.boot_culprits_lbl.setText(f"{bios_part} · {unavail}" if bios_part else unavail)
+            self.boot_val_lbl.setStyleSheet(f"QLabel {{ font-size: 13px; font-weight: 700; color: {p['text_muted']}; }}")
+            self.boot_pill_main.setVisible(False)
+            self.boot_pill_post.setVisible(False)
+            self.boot_culprits_lbl.setText(self._tx("hw.boot_unavailable", "No boot record available."))
             self.boot_culprits_lbl.setToolTip("")
             self.boot_culprits_lbl.setStyleSheet(f"font-size: 11px; color: {p['text_muted']};")
+            self.boot_culprits_lbl.setVisible(True)
 
         # Battery & Wake Sources
         bat = ex.battery
@@ -975,10 +1003,10 @@ class HardwareToolsTabWidget(QWidget):
                 chg = f" ({self._tx('hw.bat_charging', 'Charging')})" if bat.is_charging else ""
                 parts.append(tr.t("hw.bat_charge", pct=bat.charge_pct) + chg)
             self.bat_val_lbl.setText(" · ".join(parts) if parts else self._tx("hw.bat_title", "Battery Health"))
-            self.bat_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {bat_col};")
+            self.bat_val_lbl.setStyleSheet(f"QLabel {{ font-size: 13px; font-weight: 700; color: {bat_col}; }}")
         else:
             self.bat_val_lbl.setText(self._tx("hw.bat_desktop", "Desktop PC (No battery)"))
-            self.bat_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {p['text_muted']};")
+            self.bat_val_lbl.setStyleSheet(f"QLabel {{ font-size: 13px; font-weight: 700; color: {p['text_muted']}; }}")
 
         wake_none = self._tx("hw.wake_none", "None recorded")
         last_w = bat.last_wake_summary or wake_none
