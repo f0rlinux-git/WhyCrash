@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import urllib.parse
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Iterable
@@ -22,7 +23,99 @@ _VENDOR_URLS = {
 }
 
 _GPU_HEALTH_RANK = {"error": 0, "warning": 1, "outdated": 2, "attention": 3, "healthy": 4}
-_DRV_HEALTH_RANK = {"critical": 0, "warning": 1, "outdated": 2, "healthy": 3}
+_DRV_HEALTH_RANK = {"missing": 0, "critical": 1, "warning": 2, "outdated": 3, "healthy": 4}
+
+_HWID_VENDOR_MAP = {
+    "8086": "Intel",
+    "10DE": "NVIDIA",
+    "1002": "AMD",
+    "1022": "AMD",
+    "10EC": "Realtek",
+    "0BDA": "Realtek",
+    "14C3": "MediaTek",
+    "0E8D": "MediaTek",
+    "17CB": "Qualcomm",
+    "168C": "Qualcomm/Atheros",
+    "1969": "Qualcomm/Atheros",
+    "14E4": "Broadcom",
+    "1B21": "ASMedia",
+    "144D": "Samsung",
+    "15B7": "WD/SanDisk",
+    "1987": "Phison",
+    "C0A9": "Micron/Crucial",
+    "126F": "Silicon Motion",
+    "04F3": "ELAN",
+    "06CB": "Synaptics",
+    "046D": "Logitech",
+    "1532": "Razer",
+    "1B1C": "Corsair",
+    "1043": "ASUS",
+    "17AA": "Lenovo",
+    "1028": "Dell",
+    "103C": "HP",
+    "1462": "MSI",
+    "1458": "Gigabyte",
+}
+
+_VEN_ID_RE = re.compile(r"(?:\\|&)VEN_([0-9A-Fa-f]{4})", re.IGNORECASE)
+_VID_ID_RE = re.compile(r"(?:\\|&)VID_([0-9A-Fa-f]{4})", re.IGNORECASE)
+_PCI_SHORT_RE = re.compile(r"(PCI\\VEN_[0-9A-Fa-f]{4}&DEV_[0-9A-Fa-f]{4})", re.IGNORECASE)
+_USB_SHORT_RE = re.compile(r"(USB\\VID_[0-9A-Fa-f]{4}&PID_[0-9A-Fa-f]{4})", re.IGNORECASE)
+_HDAUDIO_SHORT_RE = re.compile(
+    r"((?:HD|INTEL)AUDIO\\FUNC_[0-9A-Fa-f]{2}&VEN_[0-9A-Fa-f]{4}&DEV_[0-9A-Fa-f]{4})",
+    re.IGNORECASE,
+)
+_HID_SHORT_RE = re.compile(r"(HID\\VID_[0-9A-Fa-f]{4}&PID_[0-9A-Fa-f]{4})", re.IGNORECASE)
+_ACPI_SHORT_RE = re.compile(
+    r"(ACPI\\(?:VEN_[A-Z0-9]{3,4}&DEV_[0-9A-F]{4}|[A-Z0-9]{4,10}))",
+    re.IGNORECASE,
+)
+_BTHENUM_SHORT_RE = re.compile(
+    r"(BTHENUM\\(?:\{[0-9A-F-]{36}\}|DEV_[0-9A-F]+|VID&[0-9A-F]+_PID&[0-9A-F]+))",
+    re.IGNORECASE,
+)
+_REV_SUFFIX_RE = re.compile(r"&REV_[0-9A-Fa-f]+$", re.IGNORECASE)
+_SUBSYS_RE = re.compile(r"(SUBSYS_[0-9A-Fa-f]{8})", re.IGNORECASE)
+_EXACT_SUBSYS_ID_RE = re.compile(
+    r"((?:PCI\\VEN_[0-9A-Fa-f]{4}&DEV_[0-9A-Fa-f]{4}"
+    r"|(?:HD|INTEL)AUDIO\\FUNC_[0-9A-Fa-f]{2}&VEN_[0-9A-Fa-f]{4}&DEV_[0-9A-Fa-f]{4})"
+    r"&SUBSYS_[0-9A-Fa-f]{8})",
+    re.IGNORECASE,
+)
+_BASIC_DISPLAY_TOKEN = "microsoft basic display adapter"
+
+_VIRTUAL_DRIVER_KEYWORDS: tuple[str, ...] = (
+    "virtual audio",
+    "nvidia virtual",
+    "tap-windows",
+    "openvpn",
+    "wireguard",
+    "zerotier",
+    "tailscale",
+    "wintun",
+    "vb-audio",
+    "voicemeeter",
+    "virtualbox",
+    "vmware",
+    "hyper-v",
+    "steam streaming",
+    "parsec",
+    "steelseries sonar",
+    "razer audio",
+    "obs virtual",
+    "virtual desktop",
+    "wan miniport",
+    "wi-fi direct",
+)
+
+
+def is_virtual_or_software_driver(device_name: str, hardware_id: str = "") -> bool:
+    """Return True for virtual/app-bundled drivers updated by host apps rather than Windows Catalog."""
+    low = (device_name or "").lower()
+    if any(kw in low for kw in _VIRTUAL_DRIVER_KEYWORDS):
+        return True
+    hwid_up = (hardware_id or "").strip().upper()
+    return hwid_up.startswith(("ROOT\\", "SWD\\"))
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 _GENERIC_DRIVER_TOKENS = frozenset({
@@ -92,7 +185,11 @@ class DriverRecord:
     signer: str
     error_code: int = 0
     related_events: int = 0
-    health_state: str = "healthy"  # critical | warning | outdated | healthy
+    health_state: str = "healthy"  # missing | critical | warning | outdated | healthy
+    device_id: str = ""
+    hardware_id: str = ""
+    hardware_vendor_hint: str = ""
+    is_missing: bool = False
 
 
 @dataclass(slots=True)
@@ -116,6 +213,63 @@ def detect_gpu_vendor(name: str, compat: str = "") -> str:
 
 def vendor_download_url(vendor: str) -> str:
     return _VENDOR_URLS.get(vendor, "")
+
+
+def decode_hardware_id_vendor(hardware_id: str) -> str:
+    """Decode PCI VEN_xxxx or USB VID_xxxx into a human-friendly vendor hint."""
+    raw = (hardware_id or "").strip()
+    if not raw:
+        return ""
+    match = _VEN_ID_RE.search(raw) or _VID_ID_RE.search(raw)
+    if not match:
+        return ""
+    return _HWID_VENDOR_MAP.get(match.group(1).upper(), "")
+
+
+def extract_subsys_code(hardware_id: str) -> str:
+    """Extract uppercase SUBSYS_XXXXXXXX code from a hardware ID, or empty string."""
+    raw = (hardware_id or "").strip()
+    if not raw:
+        return ""
+    m = _SUBSYS_RE.search(raw)
+    return m.group(1).upper() if m else ""
+
+
+def microsoft_catalog_exact_url(hardware_id: str) -> str:
+    """Build an exact-match Microsoft Update Catalog URL including OEM SUBSYS when available."""
+    raw = (hardware_id or "").strip()
+    if not raw:
+        return ""
+    m = _EXACT_SUBSYS_ID_RE.search(raw)
+    if not m:
+        return ""
+    query = m.group(1).upper()
+    return f"https://www.catalog.update.microsoft.com/Search.aspx?q={urllib.parse.quote(query, safe='')}"
+
+
+def microsoft_catalog_url(hardware_id: str, device_name: str = "") -> str:
+    """Build an official Microsoft Update Catalog search URL for a hardware ID or device name."""
+    raw_hwid = (hardware_id or "").strip()
+    query = ""
+    if raw_hwid:
+        short_match = (
+            _PCI_SHORT_RE.search(raw_hwid)
+            or _USB_SHORT_RE.search(raw_hwid)
+            or _HDAUDIO_SHORT_RE.search(raw_hwid)
+            or _HID_SHORT_RE.search(raw_hwid)
+            or _ACPI_SHORT_RE.search(raw_hwid)
+            or _BTHENUM_SHORT_RE.search(raw_hwid)
+        )
+        query = short_match.group(1).upper() if short_match else _REV_SUFFIX_RE.sub("", raw_hwid)
+    if not query:
+        query = (device_name or "").strip()
+    if not query:
+        return ""
+    return f"https://www.catalog.update.microsoft.com/Search.aspx?q={urllib.parse.quote(query, safe='')}"
+
+
+def _is_basic_display_adapter(name: str) -> bool:
+    return _BASIC_DISPLAY_TOKEN in (name or "").strip().lower()
 
 
 def format_friendly_gpu_version(vendor: str, raw_ver: str) -> str:
@@ -152,13 +306,31 @@ def scan_drivers() -> DriverScanResult:
         "  } "
         "}); "
         "$errMap = @{}; "
-        "Get-CimInstance Win32_PnPEntity | Where-Object { $_.ConfigManagerErrorCode -and $_.ConfigManagerErrorCode -ne 0 } | ForEach-Object { "
-        "  if ($_.DeviceID) { $errMap[[string]$_.DeviceID] = [int]$_.ConfigManagerErrorCode } "
+        "$hwidMap = @{}; "
+        "$errEntities = @(); "
+        "Get-CimInstance Win32_PnPEntity | ForEach-Object { "
+        "  $did = [string]$_.DeviceID; "
+        "  $hwid = ''; "
+        "  if ($_.HardwareID -and $_.HardwareID.Count -gt 0) { $hwid = [string]$_.HardwareID[0] }; "
+        "  if ($did -and $hwid) { $hwidMap[$did] = $hwid }; "
+        "  $ec = 0; if ($_.ConfigManagerErrorCode) { $ec = [int]$_.ConfigManagerErrorCode }; "
+        "  if ($ec -ne 0) { "
+        "    if ($did) { $errMap[$did] = $ec }; "
+        "    $errEntities += [PSCustomObject]@{ "
+        "      Name = [string]$_.Name; "
+        "      PNPClass = [string]$_.PNPClass; "
+        "      DeviceID = $did; "
+        "      HardwareID = $hwid; "
+        "      Manufacturer = [string]$_.Manufacturer; "
+        "      ConfigManagerErrorCode = $ec "
+        "    } "
+        "  } "
         "}; "
         "$drvs = @(Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.DeviceName } | ForEach-Object { "
         "  $dd = ''; if ($_.DriverDate) { try { $dd = $_.DriverDate.ToString('yyyy-MM-dd') } catch { $dd = '' } }; "
         "  $did = [string]$_.DeviceID; "
         "  $ec = 0; if ($did -and $errMap.ContainsKey($did)) { $ec = $errMap[$did] }; "
+        "  $hwid = ''; if ($did -and $hwidMap.ContainsKey($did)) { $hwid = $hwidMap[$did] }; "
         "  [PSCustomObject]@{ "
         "    DeviceName = [string]$_.DeviceName; "
         "    DeviceClass = [string]$_.DeviceClass; "
@@ -168,10 +340,12 @@ def scan_drivers() -> DriverScanResult:
         "    InfName = [string]$_.InfName; "
         "    IsSigned = [bool]$_.IsSigned; "
         "    Signer = [string]$_.Signer; "
-        "    ErrorCode = $ec "
+        "    ErrorCode = $ec; "
+        "    DeviceID = $did; "
+        "    HardwareID = $hwid "
         "  } "
         "}); "
-        "[PSCustomObject]@{ gpus = $gpus; drivers = $drvs } | ConvertTo-Json -Depth 4 -Compress"
+        "[PSCustomObject]@{ gpus = $gpus; drivers = $drvs; errEntities = $errEntities } | ConvertTo-Json -Depth 4 -Compress"
     )
     now = datetime.now()
     try:
@@ -196,6 +370,7 @@ def scan_drivers() -> DriverScanResult:
         dt = parse_iso_datetime(g.get("DriverDate"))
         age = _calc_age_days(dt, now)
         ec = int(g.get("ErrorCode") or 0)
+        is_basic = _is_basic_display_adapter(name)
         gpus.append(
             GpuDriverInfo(
                 name=name,
@@ -206,6 +381,7 @@ def scan_drivers() -> DriverScanResult:
                 age_days=age,
                 status=str(g.get("Status") or "OK").strip(),
                 error_code=ec,
+                health_state="error" if (ec != 0 or is_basic) else "healthy",
                 download_url=vendor_download_url(vendor),
             )
         )
@@ -215,11 +391,15 @@ def scan_drivers() -> DriverScanResult:
         raw_drvs = [raw_drvs]
     drivers: list[DriverRecord] = []
     seen: set[tuple[str, str]] = set()
+    signed_device_ids: set[str] = set()
     for d in raw_drvs:
         if not isinstance(d, dict):
             continue
         dev_name = str(d.get("DeviceName") or "").strip()
         ver = str(d.get("DriverVersion") or "").strip()
+        did = str(d.get("DeviceID") or "").strip()
+        if did:
+            signed_device_ids.add(did.lower())
         if not dev_name:
             continue
         key = (dev_name.lower(), ver.lower())
@@ -230,6 +410,11 @@ def scan_drivers() -> DriverScanResult:
         age = _calc_age_days(dt, now)
         ec = int(d.get("ErrorCode") or 0)
         is_signed = bool(d.get("IsSigned", True))
+        hwid = str(d.get("HardwareID") or "").strip()
+        vendor_hint = decode_hardware_id_vendor(hwid)
+        is_basic = _is_basic_display_adapter(dev_name)
+        is_missing = is_basic or ec in (1, 28)
+        health_state = "missing" if is_missing else ("critical" if ec != 0 else "healthy")
         drivers.append(
             DriverRecord(
                 device_name=dev_name,
@@ -242,6 +427,50 @@ def scan_drivers() -> DriverScanResult:
                 is_signed=is_signed,
                 signer=str(d.get("Signer") or "").strip(),
                 error_code=ec,
+                health_state=health_state,
+                device_id=did,
+                hardware_id=hwid,
+                hardware_vendor_hint=vendor_hint,
+                is_missing=is_missing,
+            )
+        )
+
+    raw_errs = payload.get("errEntities") or []
+    if isinstance(raw_errs, dict):
+        raw_errs = [raw_errs]
+    for e in raw_errs:
+        if not isinstance(e, dict):
+            continue
+        did = str(e.get("DeviceID") or "").strip()
+        if did and did.lower() in signed_device_ids:
+            continue
+        ec = int(e.get("ConfigManagerErrorCode") or 0)
+        if ec == 0:
+            continue
+        dev_name = str(e.get("Name") or "Unknown Device").strip() or "Unknown Device"
+        dev_class = str(e.get("PNPClass") or "Unknown").strip() or "Unknown"
+        hwid = str(e.get("HardwareID") or "").strip()
+        vendor_hint = decode_hardware_id_vendor(hwid)
+        is_missing = ec in (1, 28) or _is_basic_display_adapter(dev_name)
+        if did:
+            signed_device_ids.add(did.lower())
+        drivers.append(
+            DriverRecord(
+                device_name=dev_name,
+                device_class=dev_class,
+                manufacturer=str(e.get("Manufacturer") or "").strip(),
+                driver_version="",
+                driver_date=None,
+                age_days=-1,
+                inf_name="",
+                is_signed=False,
+                signer="",
+                error_code=ec,
+                health_state="missing" if is_missing else "critical",
+                device_id=did,
+                hardware_id=hwid,
+                hardware_vendor_hint=vendor_hint,
+                is_missing=is_missing,
             )
         )
 
@@ -287,7 +516,7 @@ def cross_reference_drivers(
                 if "display" in txt or "nvlddmkm" in txt or "amdkmdag" in txt or "igdkmd" in txt or "tdr" in txt:
                     crash_cnt += 1
         gpu.crash_count = crash_cnt
-        if gpu.error_code != 0:
+        if gpu.error_code != 0 or _is_basic_display_adapter(gpu.name):
             gpu.health_state = "error"
         elif gpu.crash_count > 0:
             gpu.health_state = "warning"
@@ -324,7 +553,10 @@ def cross_reference_drivers(
                 related += 1
         drv.related_events = related
 
-        if drv.error_code != 0:
+        if drv.is_missing or _is_basic_display_adapter(drv.device_name):
+            drv.is_missing = True
+            drv.health_state = "missing"
+        elif drv.error_code != 0:
             drv.health_state = "critical"
         elif not drv.is_signed or drv.related_events >= 2:
             drv.health_state = "warning"
@@ -332,6 +564,7 @@ def cross_reference_drivers(
             drv.age_days > 730
             and cls_low in _KEY_DRIVER_CLASSES
             and not _is_placeholder_driver_date(drv.driver_date)
+            and not is_virtual_or_software_driver(drv.device_name, drv.hardware_id)
         ):
             drv.health_state = "outdated"
         else:

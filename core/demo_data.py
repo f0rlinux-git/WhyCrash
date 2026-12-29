@@ -6,6 +6,7 @@ import random
 from datetime import datetime, timedelta
 
 from .driver_scanner import DriverRecord, DriverScanResult, GpuDriverInfo
+from .driver_updater import WuaDriverUpdate
 from .dump_scanner import DumpScanResult, MinidumpInfo
 from .event_reader import EventRecord, HotfixRecord
 from .hardware_scanner import DiskHealthInfo, HardwareScanResult, SystemHardwareInfo
@@ -461,6 +462,23 @@ def generate_demo_drivers() -> DriverScanResult:
     ]
     drivers = [
         DriverRecord(
+            device_name="PCI Simple Communications Controller",
+            device_class="Unknown",
+            manufacturer="",
+            driver_version="",
+            driver_date=None,
+            age_days=None,
+            inf_name="",
+            is_signed=False,
+            signer="",
+            error_code=28,
+            health_state="missing",
+            device_id="PCI\\VEN_8086&DEV_43E0&SUBSYS_380217AA&REV_11\\3&11583659&0&B0",
+            hardware_id="PCI\\VEN_8086&DEV_43E0",
+            hardware_vendor_hint="Intel",
+            is_missing=True,
+        ),
+        DriverRecord(
             device_name="Intel(R) Wi-Fi 6 AX200 160MHz",
             device_class="Net",
             manufacturer="Intel Corporation",
@@ -471,6 +489,9 @@ def generate_demo_drivers() -> DriverScanResult:
             is_signed=True,
             signer="Microsoft Windows Hardware Compatibility Publisher",
             error_code=0,
+            device_id="PCI\\VEN_8086&DEV_2723&SUBSYS_00848086&REV_1A\\4&1A2B3C4D&0&00E0",
+            hardware_id="PCI\\VEN_8086&DEV_2723",
+            hardware_vendor_hint="Intel",
         ),
         DriverRecord(
             device_name="NVIDIA GeForce RTX 4070",
@@ -483,6 +504,9 @@ def generate_demo_drivers() -> DriverScanResult:
             is_signed=True,
             signer="Microsoft Windows Hardware Compatibility Publisher",
             error_code=0,
+            device_id="PCI\\VEN_10DE&DEV_2786&SUBSYS_40D11458&REV_A1\\4&2C3D4E5F&0&0008",
+            hardware_id="PCI\\VEN_10DE&DEV_2786",
+            hardware_vendor_hint="NVIDIA",
         ),
         DriverRecord(
             device_name="Realtek PCIe GbE Family Controller",
@@ -495,6 +519,9 @@ def generate_demo_drivers() -> DriverScanResult:
             is_signed=True,
             signer="Microsoft Windows Hardware Compatibility Publisher",
             error_code=0,
+            device_id="PCI\\VEN_10EC&DEV_8168&SUBSYS_87C31043&REV_15\\01000000684CE00000",
+            hardware_id="PCI\\VEN_10EC&DEV_8168",
+            hardware_vendor_hint="Realtek",
         ),
         DriverRecord(
             device_name="Standard NVM Express Controller",
@@ -507,6 +534,9 @@ def generate_demo_drivers() -> DriverScanResult:
             is_signed=True,
             signer="Microsoft Windows",
             error_code=0,
+            device_id="PCI\\VEN_144D&DEV_A80C&SUBSYS_A801144D&REV_00\\4&3E4F5A6B&0&0012",
+            hardware_id="PCI\\VEN_144D&DEV_A80C",
+            hardware_vendor_hint="Samsung",
         ),
         DriverRecord(
             device_name="Generic USB Serial Adapter",
@@ -519,6 +549,9 @@ def generate_demo_drivers() -> DriverScanResult:
             is_signed=False,
             signer="",
             error_code=43,
+            device_id="USB\\VID_0403&PID_6001\\A50285BI",
+            hardware_id="USB\\VID_0403&PID_6001",
+            hardware_vendor_hint="",
         ),
     ]
     return DriverScanResult(gpus=gpus, drivers=drivers, scanned_at=now)
@@ -537,6 +570,9 @@ def generate_demo_hardware() -> HardwareScanResult:
         ram_speed_mhz=6000,
         board_manufacturer="ASUSTeK COMPUTER INC.",
         board_product="ROG STRIX B650E-F GAMING WIFI",
+        system_manufacturer="Lenovo",
+        system_model="Legion 5 Pro 16ACH6H",
+        system_family="Legion 5 Pro",
         bios_vendor="American Megatrends Inc.",
         bios_version="1616",
         bios_date=bios_dt,
@@ -697,3 +733,57 @@ def generate_demo_baseline_snapshot(current_report) -> dict:
             },
         ],
     }
+
+
+def generate_demo_wua_drivers() -> list[WuaDriverUpdate]:
+    """Generate realistic Windows Update driver updates + 1 read-only BIOS/UEFI firmware alert."""
+    return [
+        WuaDriverUpdate(
+            update_id="demo-wua-intel-wifi-ax210",
+            title="Intel - Net - 23.100.0.4",
+            driver_class="Net",
+            driver_manufacturer="Intel Corporation",
+            driver_model="Intel(R) Wi-Fi 6E AX210 160MHz",
+            driver_ver_date="2025-11-12",
+            size_bytes=28_400_000,
+            is_mandatory=False,
+            is_firmware=False,
+            reboot_required=False,
+        ),
+        WuaDriverUpdate(
+            update_id="demo-wua-realtek-audio-uad",
+            title="Realtek - MEDIA - 6.0.9715.1",
+            driver_class="MEDIA",
+            driver_manufacturer="Realtek Semiconductor Corp.",
+            driver_model="Realtek High Definition Audio (UAD)",
+            driver_ver_date="2025-10-08",
+            size_bytes=46_200_000,
+            is_mandatory=False,
+            is_firmware=False,
+            reboot_required=True,
+        ),
+        WuaDriverUpdate(
+            update_id="demo-wua-intel-mei",
+            title="Intel - System - 2418.6.2.0",
+            driver_class="System",
+            driver_manufacturer="Intel",
+            driver_model="Intel(R) Management Engine Interface #1",
+            driver_ver_date="2025-09-22",
+            size_bytes=12_800_000,
+            is_mandatory=False,
+            is_firmware=False,
+            reboot_required=True,
+        ),
+        WuaDriverUpdate(
+            update_id="demo-wua-lenovo-firmware-115",
+            title="Lenovo - Firmware - 1.15.0.0",
+            driver_class="Firmware",
+            driver_manufacturer="Lenovo Ltd.",
+            driver_model="System Firmware (BIOS/UEFI)",
+            driver_ver_date="2025-12-01",
+            size_bytes=18_500_000,
+            is_mandatory=False,
+            is_firmware=True,
+            reboot_required=True,
+        ),
+    ]

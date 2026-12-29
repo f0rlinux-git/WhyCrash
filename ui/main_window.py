@@ -46,6 +46,7 @@ from core.demo_data import (
     generate_demo_pending_updates,
     generate_demo_updates,
     generate_demo_wer_crashes,
+    generate_demo_wua_drivers,
 )
 from core.dump_scanner import (
     WINDBG_DOWNLOAD_URL,
@@ -293,6 +294,7 @@ class MainWindow(QMainWindow):
         self.updates_tab.check_pending_requested.connect(self._on_check_pending_updates)
 
         self.drivers_tab = DriversTabWidget(self._tr, self._theme, self)
+        self.drivers_tab.drivers_changed.connect(self.start_scan)
         self.hardware_tools_tab = HardwareToolsTabWidget(self._tr, self._theme, self)
         self.storage_tab = StorageAppsTabWidget(self._tr, self._theme, self)
 
@@ -882,6 +884,7 @@ class MainWindow(QMainWindow):
                 self.drivers_tab.set_pending_driver_updates(
                     [u for u in self._pending_updates if u.category == "driver"]
                 )
+                self.drivers_tab.set_wua_firmware_alerts([])
                 self.overview_tab.update_security_banner(
                     self._pending_updates, self._pending_security_dismissed
                 )
@@ -889,6 +892,7 @@ class MainWindow(QMainWindow):
                 self._pending_updates = []
                 self.updates_tab.clear_pending_results()
                 self.drivers_tab.set_pending_driver_updates([])
+                self.drivers_tab.set_wua_firmware_alerts([])
                 self.overview_tab.update_security_banner([], self._pending_security_dismissed)
                 self._pending_updates_checked_once = False
             self._refresh_badges()
@@ -961,6 +965,7 @@ class MainWindow(QMainWindow):
         self._pending_updates = demo_pending
         self.updates_tab.set_pending_results(demo_pending)
         self.drivers_tab.set_pending_driver_updates([u for u in demo_pending if u.category == "driver"])
+        self.drivers_tab.set_wua_firmware_alerts(generate_demo_wua_drivers())
         self.overview_tab.update_security_banner(demo_pending, self._pending_security_dismissed)
         self._refresh_badges()
         self._refresh_icons()
@@ -1418,6 +1423,7 @@ class MainWindow(QMainWindow):
         self.events_tab.set_report(rep, ai_notes_lookup=self._ai_note_for)
         self.dumps_tab.set_report(rep, ai_notes_lookup=self._ai_note_for)
         self.updates_tab.set_entries(rep.update_entries)
+        self.drivers_tab.set_hardware_context(rep.hardware_scan, is_demo=self._demo_mode)
         self.drivers_tab.set_scan_result(rep.driver_scan)
         self.hardware_tools_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
         self.storage_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)

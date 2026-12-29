@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.6.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.6.1)
+[![Version](https://img.shields.io/badge/Version-v1.7.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.7.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -190,6 +190,26 @@ Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyi
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
 
+### 🎉 v1.7.0'da Neler Yeni? — Hibrit Resmi Sürücü Komuta Merkezi
+
+> **Neyi neden yaptım?** Bilgisayara format attıktan sonra ya da günlük kullanımda *"Hangi sürücüm eksik, hangisi gerçekten güncel, laptop/anakartım için en doğrusunu nereden bulacağım?"* diye uğraşmak zorunda kalınmasını istemedim. Riskli 3. parti *"driver booster"* programlarına bulaşmadan, tamamen resmi kaynaklarla çalışan ve eski/yeni sistemleri birbirinden ayırt edebilen bir **Sürücü Komuta Merkezi** kurdum.
+
+- **Eksik / Hatalı Aygıt & `HardwareID` Çözümleyici:** Sadece kurulu sürücüleri değil, Aygıt Yöneticisi'nde sarı ünlemli/sürücüsüz kalan aygıtları (`Code 28` / `Code 1`) ve `Microsoft Basic Display Adapter` durumunu da **`SÜRÜCÜ EKSİK`** rozetiyle en üstte listeler. `PCI` / `USB` / `HDAUDIO` / `INTELAUDIO` / `HID` kimliklerini okuyup gerçek üretici/çip ipucunu gösterir.
+- **Tek Tıkla Resmi Windows Update (WUA) Sürücü Kurucu:** `Microsoft.Update.Session` (`Type='Driver'`) üzerinden sisteme uyumlu, Microsoft imzalı WHQL sürücülerini (LAN, Wi-Fi, Bluetooth, ses, chipset, touchpad, GPU WHQL) opsiyonel **Sistem Geri Yükleme Noktası** ile uygulama içinden indirip kurar.
+- **Sistem Profili (Laptop / Masaüstü) & Doğrulanmış Üretici Araçları:** Cihazın laptop mu masaüstü mü olduğunu otomatik algılar, doğrudan kendi marka/anakart modelinin resmi destek sayfasına götürür ve gerekirse yalnızca doğrulanmış resmi araçları (`Lenovo Vantage`, `Dell Command Update`, `Intel DSA`, `NVIDIA App`) **`winget`** üzerinden kurar.
+- **Hafif (GPU Hariç) / Tam Sürücü Yedekleme & Geri Yükleme:** Format veya büyük güncelleme öncesi `pnputil.exe` ile **Temel Yedek (GPU hariç — daha hafif)** ya da **Tam Yedek (GPU dahil)** alıp tahmini boyutu önceden görür, gerektiğinde klasörden geri yüklersin.
+- **Doğrudan `.cab` / `.zip` Sürücü Paketi Kurucu (Sürükle-Bırak):** Microsoft Update Catalog'dan inen `.cab` veya üretici `.zip` dosyalarını WinRAR ile açmaya gerek kalmadan seçip ya da sürükleyip bırakarak kurabilirsin.
+- **İki Kademeli Catalog Araması & Eski Nesil Sistem Rehberi:** `SUBSYS` kodu olan donanımlarda önce **Tam Eşleşme (`SUBSYS_...`)**, gerekirse **Genel Çip Ara** sunar; sistemin **`Windows 10` / `Windows 11`** sürümünü ve `SUBSYS` kodunu seçim rehberi olarak gösterir. BIOS yaşı 4+ yıl olan eski anakartlarda üreticinin destek sayfasına yönlendiren not çıkar; `NVIDIA Virtual Audio`, `TAP-Windows` gibi uygulamayla güncellenen sanal sürücüler sırf yaşları yüzünden `ESKİ` alarmı vermez.
+- **Geri Alınabilir "Kontrol Ettim — Güncel Say" Onayı:** Hatasız, çökmesiz ve imzalı yaş uyarılarında (**PnP sürücü**, **GPU kartı** ve **BIOS rozeti**) kontrol edip tek tıkla **`Güncel (Onaylı)`** yapabilir, istediğin zaman geri alabilir ya da üst çubuktan topluca sıfırlayabilirsin (`QSettings`'te saklanır, Demo Modu'nda sisteme yazılmaz).
+
+**Alınan Güvenlik Önlemleri:**
+- **BIOS / UEFI Asla Otomatik Kurulmaz:** Firmware/BIOS/UEFI paketleri hem Python hem PowerShell katmanında WUA kurulumundan hariç tutulur; yalnızca salt-okunur bilgi rozeti/uyarısı olarak gösterilir. Manuel `.cab`/`.zip` paketlerinde de `Class=Firmware` / UEFI `ClassGuid` tespit edilirse kurulum engellenir.
+- **Yanlış Sürücü (`OEM SUBSYS`) Ön-Kontrol Kalkanı:** `.cab`/`.zip` kurulumundan önce paketteki `.inf` kimlikleri yerel donanımlarla karşılaştırılır; başka üreticiye ait bir paket (ör. MSI anakarta Clevo/HP ses sürücüsü) **`pnputil.exe` hiç çalıştırılmadan** engellenir.
+- **Arşiv & Komut Güvenliği:** `.zip` arşivlerinde **zip-slip (dizin aşma)** ve **1 GB** boyut sınırı uygulanır; hiçbir yerde `shell=True` kullanılmaz; `winget` kurulumu sıkı izin listesiyle (`_ALLOWED_WINGET_IDS`) sınırlıdır.
+- **Onay & Gerçek Hata Koruması:** Tüm kritik işlemlerden (WUA kurulum, yedekleme, geri yükleme, `.cab`/`.zip` kurulumu, `winget`) önce yönetici (UAC) kontrolü ve varsayılanı **Hayır** olan 3 dilde (*"Emin misiniz?"*) onay penceresi çıkar. Elle verilen "Güncel Say" onayı ise o donanımda **herhangi bir hata, çökme, imzasızlık, eksiklik veya yeni WUA uyarısı** çıkarsa otomatik olarak iptal olur — gerçek hatalar asla gizlenmez.
+
+> **Geliştirme Notu & Geri Bildirim:** WhyCrash'i elimden geldiğince geliştirip iyileştirmeye devam ediyorum. Her bilgisayar, anakart, laptop ve Windows sürümü farklı kombinasyonlara sahip olduğu için beklenmedik hatalar veya kenar durumlar bulunabilir. Bir sorunla karşılaşırsanız ya da fikriniz olursa GitHub Issues üzerinden bildirmeniz beni çok mutlu eder; hızlıca inceleyip düzeltmeye çalışırım.
+
 ### 🛠️ v1.6.1 Mini Güncelleme — Yeni Nesil NVMe (1.4 / 2.0) SMART Düzeltmesi
 
 > **Neden bu mini güncellemeyi çıkardım?** Farklı laptop ve masaüstü bilgisayarlarda yaptığım gerçek donanım testlerinde yeni nesil NVMe 1.4/2.0 SSD'lerin (**Samsung PM9C1a / PM991a / PM9B1, Micron 2400, Kioxia Exceria Plus G3, Kingston NV3 / Renegade, MLD M500** vb.) **Yazılan (TBW), Hatalar ve Çalışma Saati** sayaçlarının boş (`—`) göründüğünü fark ettim ve bu hatayı giderdim.
@@ -353,15 +373,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.6.1 paket içeriği (`releases/v1.6.1/`):** `WhyCrash.exe`, `WhyCrash-v1.6.1-win64.zip`, `WhyCrash-v1.6.1-win64.rar`, `SHA256SUMS.txt`
+- **v1.7.0 paket içeriği (`releases/v1.7.0/`):** `WhyCrash.exe`, `WhyCrash-v1.7.0-win64.zip`, `WhyCrash-v1.7.0-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.6.1 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.7.0 (`WhyCrash.exe`) SHA-256:**
 ```text
-a10c4ac43003b4eb335362133d400bfa1fed23311a90e1ebf89f3c70253bbdb0
+0fc74ad804e4807d017212d6d041ac9287a3a3a017be3fb89ec857b3121d3a30
 ```
 
 ```powershell
@@ -388,6 +408,26 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🎉 What's New in v1.7.0 — Hybrid Official Driver Command Center
+
+> **Why I built this:** After a clean Windows install or during everyday use, figuring out which drivers are missing, outdated, or right for your specific laptop/motherboard shouldn't push anyone toward sketchy third-party "driver booster" apps. I rebuilt the **Drivers & GPU** tab into a safe, official-source-only **Driver Command Center** that guides both modern and legacy PCs clearly.
+
+- **Missing Device & `HardwareID` Detection:** Surfaces driverless/errored devices (`Code 28` / `Code 1`) and `Microsoft Basic Display Adapter` at the top with a **`MISSING`** badge, vendor hints (`PCI` / `USB` / `HDAUDIO` / `INTELAUDIO` / `HID`), and one-click Hardware ID copy.
+- **One-Click Official Windows Update (WUA) Driver Installer:** Scans and installs Microsoft-signed WHQL drivers via `Microsoft.Update.Session` (`Type='Driver'`) with optional **System Restore Point** creation, live progress, and reboot detection.
+- **Laptop / Desktop System Profile & Allowlisted Vendor Tools:** Automatically identifies your laptop or motherboard model, opens the official vendor support page, and offers curated official tools (`Lenovo Vantage`, `Dell Command Update`, `Intel DSA`, `NVIDIA App`) via **`winget`**.
+- **Essential (No-GPU) vs Full Driver Backup & Restore:** Exports 3rd-party `oem*.inf` drivers with `pnputil.exe` (with pre-calculated size estimate) and restores `.inf` packages from a folder.
+- **Direct `.cab` / `.zip` Driver Package Installer (Drag & Drop):** Install Microsoft Update Catalog `.cab` or vendor `.zip` packages directly inside WhyCrash without manually extracting them.
+- **Two-Step Catalog Search, Legacy Notice & Virtual Driver Filter:** Shows **Exact Match (`SUBSYS_...`)** and **Generic Chip Search** buttons alongside your OS (`Windows 10` / `Windows 11`) selection guide; displays a helpful vendor-support notice on 4+ year old platforms; exempts app-bundled virtual drivers (`NVIDIA Virtual Audio`, `TAP-Windows`, etc.) from false age-only `OUTDATED` alerts.
+- **Reversible "Checked — Mark Up to Date" Verification:** Confirm healthy, error-free age warnings across **PnP drivers**, **GPU cards**, and **BIOS check notices** (`QSettings`-backed, isolated in Demo Mode, individually undoable or bulk resettable).
+
+**Safety Measures:**
+- **BIOS/UEFI Check-Only Lock:** Firmware/BIOS/UEFI updates are excluded in both Python and PowerShell WUA installers and blocked in `.cab`/`.zip` archives (`Class=Firmware` / UEFI `ClassGuid`).
+- **Pre-Flight `.inf` HardwareID / OEM `SUBSYS` Shield:** Rejects mismatched OEM packages *before* invoking `pnputil.exe`.
+- **Hardened Execution:** Zero `shell=True`, strict `_ALLOWED_WINGET_IDS` allowlist, zip-slip & 1 GB archive guards, UAC checks, and default-`No` trilingual (`EN`/`TR`/`ES`) confirmation popups before every mutating action.
+- **Never Hides Real Issues:** Manual verifications are automatically bypassed the moment any error code, crash/event, missing/unsigned flag, or WUA firmware alert appears.
+
+> **Ongoing Development & Honest Note:** I'll keep improving WhyCrash as much as I can. Because every PC, motherboard, and laptop model behaves a little differently, bugs or edge cases may exist — please report anything you hit on GitHub Issues so I can investigate and fix it.
 
 ### 🛠️ v1.6.1 Mini Update — Modern NVMe 1.4 / 2.0 SMART Telemetry Fix
 
@@ -541,9 +581,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.6.1):**
+- **SHA-256 (`WhyCrash.exe` v1.7.0):**
 ```text
-a10c4ac43003b4eb335362133d400bfa1fed23311a90e1ebf89f3c70253bbdb0
+0fc74ad804e4807d017212d6d041ac9287a3a3a017be3fb89ec857b3121d3a30
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -555,6 +595,26 @@ a10c4ac43003b4eb335362133d400bfa1fed23311a90e1ebf89f3c70253bbdb0
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades en v1.7.0 — Centro Oficial Híbrido de Controladores
+
+> **¿Por qué hice esta actualización?** Tras formatear o en el uso diario, encontrar qué controladores faltan o cuáles corresponden exactamente a tu portátil/placa base no debería empujarte a programas de terceros riesgosos. Rediseñé la pestaña **Controladores y GPU** en un **Centro de Controladores** que trabaja solo con fuentes oficiales y diferencia claramente entre equipos modernos y veteranos.
+
+- **Detección de Dispositivos Sin Controlador y `HardwareID`:** Muestra dispositivos con error (`Code 28` / `Code 1`) y `Microsoft Basic Display Adapter` arriba del todo como **`FALTA`**, con pista de fabricante (`PCI` / `USB` / `HDAUDIO` / `INTELAUDIO` / `HID`) y copia rápida del ID.
+- **Instalador Oficial de Windows Update (WUA) en un Clic:** Busca e instala controladores WHQL firmados por Microsoft mediante `Microsoft.Update.Session` (`Type='Driver'`) con **Punto de Restauración** opcional.
+- **Perfil de Sistema (Portátil / Escritorio) y Herramientas Oficiales:** Detecta tu marca/modelo, abre su página oficial de soporte e incluye utilidades verificadas (`Lenovo Vantage`, `Dell Command Update`, `Intel DSA`, `NVIDIA App`) mediante **`winget`**.
+- **Respaldo Esencial (Sin GPU) / Completo y Restauración:** Exporta controladores de terceros (`pnputil.exe`) con tamaño estimado y restaura carpetas `.inf`.
+- **Instalador Directo de Paquetes `.cab` / `.zip` (Arrastrar y Soltar):** Instala paquetes de Microsoft Catalog o del fabricante sin extraerlos manualmente.
+- **Búsqueda en Dos Pasos en Catalog, Aviso de Equipo Veterano y Filtro Virtual:** Botones de **Coincidencia exacta (`SUBSYS_...`)** y **Chip genérico** con guía de `Windows 10` / `Windows 11`; nota informativa para placas de 4+ años y exclusión de drivers virtuales (`NVIDIA Virtual Audio`, `TAP-Windows`) de falsas alertas por edad.
+- **Confirmación Reversible "Revisado — Marcar al día":** Permite confirmar avisos solo por edad en **PnP**, **GPU** y **BIOS** (reversible y con botón para restablecer todo; aislado en Modo Demo).
+
+**Medidas de Seguridad:**
+- **BIOS/UEFI Solo Comprobación:** Nunca instala firmware automáticamente (bloqueado en Python, PowerShell y archivos `.inf` `Class=Firmware` / UEFI `ClassGuid`).
+- **Escudo Previo `.inf` HardwareID / OEM `SUBSYS`:** Bloquea paquetes de otro fabricante *antes* de llamar a `pnputil.exe`.
+- **Ejecución Segura:** Cero `shell=True`, lista blanca `_ALLOWED_WINGET_IDS`, protección zip-slip y límite de 1 GB, verificación UAC y confirmaciones trilingües (`EN`/`TR`/`ES`) con **No** por defecto.
+- **Nunca Oculta Errores Reales:** Cualquier código de error, fallo, falta de firma o alerta de firmware en WUA anula automáticamente la confirmación manual.
+
+> **Desarrollo Continuo:** Seguiré mejorando WhyCrash en la medida de mis posibilidades. Como cada equipo y modelo de hardware es distinto, pueden aparecer errores o casos límite; si encuentras alguno, repórtalo en GitHub Issues para poder revisarlo y corregirlo.
 
 ### 🛠️ v1.6.1 Mini Actualización — Corrección SMART para NVMe 1.4 / 2.0 Modernos
 
@@ -708,9 +768,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.6.1):**
+- **SHA-256 (`WhyCrash.exe` v1.7.0):**
 ```text
-a10c4ac43003b4eb335362133d400bfa1fed23311a90e1ebf89f3c70253bbdb0
+0fc74ad804e4807d017212d6d041ac9287a3a3a017be3fb89ec857b3121d3a30
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -741,7 +801,8 @@ WhyCrash/
 │   ├── analyzer.py             # KB matcher, Health Score v2, LKR/SMART/WER weighting
 │   ├── incident_engine.py      # Root-cause clustering & trilingual incident timelines
 │   ├── update_analyzer.py      # WUA + HotFix merger, 72h impact & TR/EN/ES title translator
-│   ├── driver_scanner.py       # GPU (NVIDIA/AMD/Intel) & PnP driver health scanner
+│   ├── driver_scanner.py       # GPU/PnP, missing/HWID decoder, catalog URLs & virtual filter
+│   ├── driver_updater.py       # WUA WHQL updater, BIOS check-only, backup & .cab/.zip SUBSYS guard
 │   ├── local_ai.py             # Ollama, LM Studio, OpenRouter, Gemini & System Advisor AI
 │   ├── reporter.py             # Anonymized HTML, Markdown, PDF & .zip support bundle exporter
 │   └── demo_data.py            # Synthetic demo dataset (BSOD, LKR, SMART/TBW, WER, baseline)
@@ -760,12 +821,13 @@ WhyCrash/
 │   ├── clear_logs_dialog.py    # Safe System/Application event log reset modal with .evtx backup
 │   ├── ai_dialog.py            # Local & BYOK Cloud AI settings dialog
 │   ├── bsod_photo_dialog.py    # BSOD Photo Analyzer modal
+│   ├── driver_update_dialog.py # WUA driver updater, backup/restore & .cab/.zip installer modals
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 93-test unittest suite (14 files: core, UI, MFT, telemetry, i18n)
+├── tests/                      # 119-test unittest suite (15 files: core, UI, drivers, MFT, telemetry, i18n)
 ├── data/error_kb.json          # 65 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (685 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (779 keys x 3 languages)
 ├── assets/
 │   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
 │   └── icon.ico                # Multi-resolution Windows app icon

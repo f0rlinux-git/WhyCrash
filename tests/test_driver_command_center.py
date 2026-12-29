@@ -1,0 +1,1096 @@
+"""Comprehensive unit, safety, i18n, and headless PyQt6 tests for the Driver Command Center."""
+
+from __future__ import annotations
+
+import ast
+import json
+import os
+import re
+import tempfile
+import unittest
+import zipfile
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt6.QtCore import QSettings, Qt
+from PyQt6.QtWidgets import QApplication, QMessageBox, QPushButton
+
+from core.demo_data import (
+    generate_demo_drivers,
+    generate_demo_hardware,
+    generate_demo_wua_drivers,
+)
+from core.driver_scanner import (
+    DriverRecord,
+    DriverScanResult,
+    GpuDriverInfo,
+    cross_reference_drivers,
+    decode_hardware_id_vendor,
+    extract_subsys_code,
+    is_virtual_or_software_driver,
+    microsoft_catalog_exact_url,
+    microsoft_catalog_url,
+)
+from core.driver_updater import (
+    _ALLOWED_WINGET_IDS,
+    WuaDriverUpdate,
+    build_official_support_url,
+    build_system_driver_profile,
+    can_verify_bios_current,
+    can_verify_driver_current,
+    can_verify_gpu_current,
+    check_inf_hardware_compatibility,
+    detect_windows_os_label,
+    estimate_driver_backup,
+    export_drivers_backup,
+    filter_installable_wua_drivers,
+    inspect_inf_driver_versions,
+    inspect_inf_hardware_ids,
+    install_driver_from_archive,
+    install_winget_tool,
+    install_wua_driver_updates,
+    is_bios_verified_current,
+    is_driver_verified_current,
+    is_firmware_driver_update,
+    is_gpu_verified_current,
+    load_verified_current_keys,
+    make_verified_key,
+    restore_drivers_from_folder,
+    save_verified_current_keys,
+)
+from core.hardware_scanner import HardwareScanResult, SystemHardwareInfo
+from core.i18n import Translator
+from ui.driver_update_dialog import DriverBackupDialog, DriverUpdateDialog
+from ui.drivers_tab import DriversTabWidget
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _make_drv(
+    name: str,
+    dev_class: str = "System",
+    inf_name: str = "oem1.inf",
+    *,
+    error_code: int = 0,
+    is_signed: bool = True,
+    is_missing: bool = False,
+    health_state: str = "healthy",
+    age_days: int | None = 30,
+) -> DriverRecord:
+    dt = datetime.now() - timedelta(days=age_days) if (age_days is not None and age_days >= 0) else None
+    return DriverRecord(
+        device_name=name,
+        device_class=dev_class,
+        manufacturer="TestVendor",
+        driver_version="1.0.0.0" if not is_missing else "",
+        driver_date=dt,
+        age_days=age_days,
+        inf_name=inf_name,
+        is_signed=is_signed,
+        signer="Microsoft Windows" if is_signed else "",
+        error_code=error_code,
+        health_state=health_state,
+        is_missing=is_missing,
+    )
+
+
+class TestDriverScannerEnhancements(unittest.TestCase):
+    def test_decode_hardware_id_vendor_pci_usb_and_unknown(self) -> None:
+        self.assertEqual(decode_hardware_id_vendor(r"PCI\VEN_8086&DEV_43E0&SUBSYS_380217AA"), "Intel")
+        self.assertEqual(decode_hardware_id_vendor(r"pci\ven_10de&dev_2786"), "NVIDIA")
+        self.assertEqual(decode_hardware_id_vendor(r"PCI\VEN_1002&DEV_744C"), "AMD")
+        self.assertEqual(decode_hardware_id_vendor(r"PCI\VEN_1022&DEV_1480"), "AMD")
+        self.assertEqual(decode_hardware_id_vendor(r"PCI\VEN_10EC&DEV_8168"), "Realtek")
+        self.assertEqual(decode_hardware_id_vendor(r"USB\VID_0BDA&PID_8153"), "Realtek")
+        self.assertEqual(decode_hardware_id_vendor(r"USB\VID_046D&PID_C52B"), "Logitech")
+        self.assertEqual(decode_hardware_id_vendor(r"PCI\VEN_144D&DEV_A80C"), "Samsung")
+        self.assertEqual(decode_hardware_id_vendor(r"PCI\VEN_17AA&DEV_1234"), "Lenovo")
+        self.assertEqual(
+            decode_hardware_id_vendor(r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68&REV_1003"),
+            "Realtek",
+        )
+        self.assertEqual(decode_hardware_id_vendor(r"PCI\VEN_FFFF&DEV_0001"), "")
+        self.assertEqual(decode_hardware_id_vendor(""), "")
+
+    def test_microsoft_catalog_url_short_extraction_and_fallbacks(self) -> None:
+        url_pci = microsoft_catalog_url(r"PCI\VEN_8086&DEV_43E0&SUBSYS_380217AA&REV_11", "Fallback")
+        self.assertTrue(url_pci.startswith("https://www.catalog.update.microsoft.com/Search.aspx?q="))
+        self.assertIn("PCI%5CVEN_8086%26DEV_43E0", url_pci)
+        self.assertNotIn("SUBSYS", url_pci)
+
+        url_usb = microsoft_catalog_url(r"usb\vid_046d&pid_c52b&mi_00", "Mouse")
+        self.assertIn("USB%5CVID_046D%26PID_C52B", url_usb)
+
+        url_hda = microsoft_catalog_url(r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68&REV_1003", "Realtek")
+        self.assertIn("HDAUDIO%5CFUNC_01%26VEN_10EC%26DEV_0892", url_hda)
+        self.assertNotIn("SUBSYS", url_hda)
+        self.assertNotIn("REV_", url_hda)
+
+        url_intelaudio = microsoft_catalog_url(
+            r"INTELAUDIO\FUNC_01&VEN_10EC&DEV_0256&SUBSYS_17AA3801&REV_1000", "Audio"
+        )
+        self.assertIn("INTELAUDIO%5CFUNC_01%26VEN_10EC%26DEV_0256", url_intelaudio)
+        self.assertNotIn("SUBSYS", url_intelaudio)
+
+        url_hid = microsoft_catalog_url(r"HID\VID_046D&PID_C52B&MI_01&Col02", "HID")
+        self.assertIn("HID%5CVID_046D%26PID_C52B", url_hid)
+        self.assertNotIn("MI_01", url_hid)
+
+        url_acpi = microsoft_catalog_url(r"ACPI\VEN_INT&DEV_3400&REV_01", "Thermal")
+        self.assertIn("ACPI%5CVEN_INT%26DEV_3400", url_acpi)
+        self.assertNotIn("REV_", url_acpi)
+
+        url_bt = microsoft_catalog_url(
+            r"BTHENUM\{0000110b-0000-1000-8000-00805f9b34fb}_LOCALMFG&0002", "Audio"
+        )
+        self.assertIn("BTHENUM%5C%7B0000110B-0000-1000-8000-00805F9B34FB%7D", url_bt)
+        self.assertNotIn("LOCALMFG", url_bt)
+
+        url_raw = microsoft_catalog_url(r"ACPI\INT3400", "Thermal")
+        self.assertIn("ACPI%5CINT3400", url_raw)
+
+        # SUBSYS extractor & exact-match URL
+        self.assertEqual(
+            extract_subsys_code(r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68&REV_1003"),
+            "SUBSYS_1462FA68",
+        )
+        self.assertEqual(extract_subsys_code(r"PCI\VEN_8086&DEV_43E0"), "")
+
+        exact_hda = microsoft_catalog_exact_url(r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68&REV_1003")
+        self.assertIn("HDAUDIO%5CFUNC_01%26VEN_10EC%26DEV_0892%26SUBSYS_1462FA68", exact_hda)
+        self.assertNotIn("REV_", exact_hda)
+
+        exact_pci = microsoft_catalog_exact_url(r"PCI\VEN_8086&DEV_A2AF&SUBSYS_7A681462&REV_00")
+        self.assertIn("PCI%5CVEN_8086%26DEV_A2AF%26SUBSYS_7A681462", exact_pci)
+        self.assertNotIn("REV_", exact_pci)
+
+        self.assertEqual(microsoft_catalog_exact_url(r"PCI\VEN_8086&DEV_43E0"), "")
+
+        url_name = microsoft_catalog_url("", "PCI Simple Communications Controller")
+        self.assertIn("PCI%20Simple%20Communications%20Controller", url_name)
+
+        self.assertEqual(microsoft_catalog_url("", ""), "")
+
+    def test_missing_device_and_basic_display_priority_sorting(self) -> None:
+        now = datetime.now()
+        old_dt = now - timedelta(days=1500)
+        scan = DriverScanResult(
+            gpus=[
+                GpuDriverInfo(
+                    name="Microsoft Basic Display Adapter",
+                    vendor="Other",
+                    driver_version="10.0.22621.1",
+                    friendly_version="10.0.22621.1",
+                    driver_date=datetime(2006, 6, 21),
+                    age_days=7000,
+                    status="OK",
+                    error_code=0,
+                ),
+                GpuDriverInfo(
+                    name="NVIDIA GeForce RTX 4070",
+                    vendor="NVIDIA",
+                    driver_version="32.0.15.6094",
+                    friendly_version="560.94",
+                    driver_date=now - timedelta(days=20),
+                    age_days=20,
+                    status="OK",
+                    error_code=0,
+                ),
+            ],
+            drivers=[
+                _make_drv("Healthy NIC", "Net", "oem1.inf", age_days=20),
+                _make_drv("Old Audio", "MEDIA", "oem2.inf", age_days=1500),
+                _make_drv("Unsigned Sensor", "HIDCLASS", "oem3.inf", is_signed=False, age_days=20),
+                _make_drv("Broken USB", "USB", "oem4.inf", error_code=43, age_days=20),
+                _make_drv(
+                    "PCI Simple Communications Controller",
+                    "Unknown",
+                    "",
+                    error_code=28,
+                    is_signed=False,
+                    is_missing=True,
+                    health_state="missing",
+                    age_days=None,
+                ),
+                DriverRecord(
+                    device_name="Microsoft Basic Display Adapter",
+                    device_class="Display",
+                    manufacturer="Microsoft",
+                    driver_version="10.0.22621.1",
+                    driver_date=old_dt,
+                    age_days=1500,
+                    inf_name="basicdisplay.inf",
+                    is_signed=True,
+                    signer="Microsoft Windows",
+                    error_code=0,
+                ),
+            ],
+        )
+
+        cross_reference_drivers(scan, [], [])
+
+        # GPU: Microsoft Basic Display Adapter is flagged "error" and sorted first
+        self.assertEqual(scan.gpus[0].name, "Microsoft Basic Display Adapter")
+        self.assertEqual(scan.gpus[0].health_state, "error")
+        self.assertEqual(scan.gpus[1].health_state, "healthy")
+
+        # Drivers sorted strictly: missing -> critical -> warning -> outdated -> healthy
+        states = [d.health_state for d in scan.drivers]
+        self.assertEqual(states, ["missing", "missing", "critical", "warning", "outdated", "healthy"])
+        missing_names = {d.device_name for d in scan.drivers[:2]}
+        self.assertEqual(
+            missing_names,
+            {"PCI Simple Communications Controller", "Microsoft Basic Display Adapter"},
+        )
+        self.assertTrue(all(d.is_missing for d in scan.drivers[:2]))
+
+    def test_virtual_and_software_driver_exemption(self) -> None:
+        self.assertTrue(is_virtual_or_software_driver("NVIDIA Virtual Audio Device (Wave Extensible) (WDM)"))
+        self.assertTrue(is_virtual_or_software_driver("TAP-Windows Adapter V9 for OpenVPN Connect"))
+        self.assertTrue(is_virtual_or_software_driver("Generic Device", r"ROOT\NET\0001"))
+        self.assertTrue(is_virtual_or_software_driver("Software Device", r"SWD\MMDEVAPI\1234"))
+        self.assertFalse(is_virtual_or_software_driver("Realtek High Definition Audio", r"HDAUDIO\FUNC_01"))
+
+        nv_va = _make_drv("NVIDIA Virtual Audio Device (Wave Extensible) (WDM)", "MEDIA", "oem22.inf", age_days=1035)
+        tap_vpn = _make_drv("TAP-Windows Adapter V9 for OpenVPN Connect", "Net", "oem30.inf", age_days=1036)
+        realtek = _make_drv("Realtek High Definition Audio", "MEDIA", "oem10.inf", age_days=1500)
+        broken_virt = _make_drv(
+            "NVIDIA Virtual Audio Device",
+            "MEDIA",
+            "",
+            error_code=28,
+            is_signed=False,
+            is_missing=True,
+            health_state="missing",
+            age_days=None,
+        )
+        scan = DriverScanResult(drivers=[nv_va, tap_vpn, realtek, broken_virt])
+        cross_reference_drivers(scan, [], [])
+
+        by_key = {(d.device_name, d.error_code): d.health_state for d in scan.drivers}
+        self.assertEqual(by_key[("NVIDIA Virtual Audio Device (Wave Extensible) (WDM)", 0)], "healthy")
+        self.assertEqual(by_key[("TAP-Windows Adapter V9 for OpenVPN Connect", 0)], "healthy")
+        self.assertEqual(by_key[("Realtek High Definition Audio", 0)], "outdated")
+        self.assertEqual(by_key[("NVIDIA Virtual Audio Device", 28)], "missing")
+
+
+class TestDriverUpdaterLogic(unittest.TestCase):
+    def test_is_firmware_driver_update_detection(self) -> None:
+        self.assertTrue(is_firmware_driver_update("Lenovo - Firmware - 1.15.0.0", "Firmware"))
+        self.assertTrue(is_firmware_driver_update("Dell Inc. - System Firmware - 2.18.0"))
+        self.assertTrue(is_firmware_driver_update("ASUS UEFI Capsule Update", "System"))
+        self.assertTrue(is_firmware_driver_update("HP BIOS Update Utility"))
+        self.assertTrue(is_firmware_driver_update("Embedded Controller Update", "System"))
+        self.assertTrue(is_firmware_driver_update("Windows Secure Boot DBX Update"))
+
+        self.assertFalse(is_firmware_driver_update("Intel - Net - 23.100.0.4", "Net"))
+        self.assertFalse(is_firmware_driver_update("Realtek - MEDIA - 6.0.9715.1", "MEDIA"))
+        self.assertFalse(is_firmware_driver_update("NVIDIA - Display - 32.0.15.6636", "Display"))
+
+    def test_filter_installable_wua_drivers_strictly_excludes_bios_and_firmware(self) -> None:
+        updates = [
+            WuaDriverUpdate("u1", "Intel - Net - 23.100.0.4", driver_class="Net", is_firmware=False),
+            WuaDriverUpdate("u2", "Lenovo - Firmware - 1.15.0.0", driver_class="Firmware", is_firmware=False),
+            WuaDriverUpdate("u3", "Dell BIOS Capsule", driver_class="System", is_firmware=False),
+            WuaDriverUpdate("u4", "Realtek Audio UAD", driver_class="MEDIA", is_firmware=False),
+            WuaDriverUpdate("u5", "Marked Firmware", driver_class="Other", is_firmware=True),
+        ]
+        installable, firmware = filter_installable_wua_drivers(updates)
+        self.assertEqual([u.update_id for u in installable], ["u1", "u4"])
+        self.assertEqual([u.update_id for u in firmware], ["u2", "u3", "u5"])
+        self.assertTrue(all(u.is_firmware for u in firmware))
+
+    def test_build_system_driver_profile_laptop_vs_desktop_and_bios_status(self) -> None:
+        now = datetime.now()
+
+        # Laptop with WUA firmware alert -> update_available overrides age
+        hw_laptop = HardwareScanResult(
+            system=SystemHardwareInfo(
+                cpu_name="Intel(R) Core(TM) i7-13700H",
+                chassis_type="Laptop",
+                has_battery=True,
+                system_manufacturer="Lenovo",
+                system_model="Legion 5 Pro 16IRX8",
+                board_manufacturer="LENOVO",
+                board_product="LNVNB161216",
+                bios_vendor="LENOVO",
+                bios_version="KWCN42WW",
+                bios_date=now - timedelta(days=60),
+                bios_age_days=60,
+            )
+        )
+        fw_alert = WuaDriverUpdate("fw1", "Lenovo - Firmware - 1.15.0.0", driver_class="Firmware", is_firmware=True)
+        drv_nvidia = DriverScanResult(
+            gpus=[
+                GpuDriverInfo(
+                    name="NVIDIA GeForce RTX 4060",
+                    vendor="NVIDIA",
+                    driver_version="32.0.15.6094",
+                    friendly_version="560.94",
+                    driver_date=now,
+                    age_days=10,
+                    status="OK",
+                    error_code=0,
+                )
+            ]
+        )
+        prof_laptop = build_system_driver_profile(hw_laptop, drv_nvidia, firmware_alerts=[fw_alert])
+        self.assertTrue(prof_laptop.is_laptop)
+        self.assertIn("Lenovo", prof_laptop.device_label)
+        self.assertIn("pcsupport.lenovo.com", prof_laptop.official_support_url)
+        self.assertEqual(prof_laptop.bios_status.status, "update_available")
+        self.assertEqual(len(prof_laptop.bios_status.wua_firmware_updates), 1)
+        tool_ids = {t.winget_id for t in prof_laptop.recommended_tools if t.winget_id}
+        self.assertTrue(tool_ids.issubset(_ALLOWED_WINGET_IDS))
+        self.assertIn("9WZDNCRFJ4MV", tool_ids)
+        self.assertIn("Nvidia.NvidiaApp", tool_ids)
+        self.assertIn("Intel.IntelDriverAndSupportAssistant", tool_ids)
+
+        # Desktop with old BIOS (>= 365 days) and no WUA firmware -> check_recommended
+        hw_desktop = HardwareScanResult(
+            system=SystemHardwareInfo(
+                cpu_name="AMD Ryzen 7 7800X3D",
+                chassis_type="Desktop",
+                has_battery=False,
+                system_manufacturer="System manufacturer",
+                system_model="To be filled by O.E.M.",
+                board_manufacturer="ASUSTeK COMPUTER INC.",
+                board_product="ROG STRIX B650E-F GAMING WIFI",
+                bios_vendor="American Megatrends Inc.",
+                bios_version="1616",
+                bios_date=now - timedelta(days=480),
+                bios_age_days=480,
+            )
+        )
+        prof_desktop = build_system_driver_profile(hw_desktop, None, firmware_alerts=[])
+        self.assertFalse(prof_desktop.is_laptop)
+        self.assertIn("ROG STRIX B650E-F", prof_desktop.device_label)
+        self.assertIn("asus.com", prof_desktop.official_support_url)
+        self.assertEqual(prof_desktop.bios_status.status, "check_recommended")
+
+        # Recent BIOS with no firmware alert -> up_to_date
+        hw_recent = HardwareScanResult(
+            system=SystemHardwareInfo(
+                chassis_type="Desktop",
+                has_battery=False,
+                board_manufacturer="MSI",
+                board_product="MAG B650 TOMAHAWK",
+                bios_version="1.90",
+                bios_date=now - timedelta(days=45),
+                bios_age_days=45,
+            )
+        )
+        prof_recent = build_system_driver_profile(hw_recent, None, firmware_alerts=[])
+        self.assertEqual(prof_recent.bios_status.status, "up_to_date")
+        self.assertFalse(prof_recent.is_legacy_platform)
+        self.assertTrue(bool(prof_recent.os_label))
+        self.assertIn("msi.com", prof_recent.official_support_url)
+
+        # Very old BIOS (>= 1460 days) -> is_legacy_platform True
+        hw_legacy = HardwareScanResult(
+            system=SystemHardwareInfo(
+                chassis_type="Desktop",
+                has_battery=False,
+                board_manufacturer="MSI",
+                board_product="Z270 TOMAHAWK (MS-7A68)",
+                bios_version="1.60",
+                bios_date=now - timedelta(days=3101),
+                bios_age_days=3101,
+            )
+        )
+        prof_legacy = build_system_driver_profile(hw_legacy, None, firmware_alerts=[])
+        self.assertTrue(prof_legacy.is_legacy_platform)
+        self.assertEqual(prof_legacy.bios_status.status, "check_recommended")
+        self.assertTrue(bool(prof_legacy.os_label))
+
+        # Missing hardware info -> unknown
+        prof_unknown = build_system_driver_profile(None, None)
+        self.assertEqual(prof_unknown.bios_status.status, "unknown")
+
+    def test_build_official_support_url_vendors(self) -> None:
+        self.assertIn("dell.com", build_official_support_url(True, "Dell Inc.", "XPS 15 9530"))
+        self.assertIn("support.hp.com", build_official_support_url(True, "HP", "Victus 16"))
+        self.assertIn("monsternotebook.com.tr", build_official_support_url(True, "Monster", "Tulpar T7"))
+        self.assertIn("catalog.update.microsoft.com", build_official_support_url(False, "", ""))
+
+    def test_estimate_driver_backup_essential_vs_full(self) -> None:
+        scan = DriverScanResult(
+            drivers=[
+                _make_drv("NVIDIA GeForce RTX 4070", "Display", "oem12.inf"),
+                _make_drv("NVIDIA Audio", "Display", "oem12.inf"),  # duplicate inf
+                _make_drv("Intel Wi-Fi", "Net", "oem5.inf"),
+                _make_drv("Realtek Audio", "MEDIA", "oem7.inf"),
+                _make_drv("Inbox Disk", "DiskDrive", "disk.inf"),  # not oem*.inf
+            ]
+        )
+        with patch("core.driver_updater._lookup_driverstore_size_bytes", return_value=None):
+            est = estimate_driver_backup(scan)
+
+        self.assertEqual(est.gpu_count, 1)
+        self.assertEqual(est.essential_count, 2)
+        self.assertEqual(est.total_third_party_count, 3)
+        self.assertEqual(est.essential_estimated_bytes, 2 * 22 * 1024 * 1024)
+        self.assertEqual(est.total_estimated_bytes, (2 * 22 + 850) * 1024 * 1024)
+
+        empty_est = estimate_driver_backup(None)
+        self.assertEqual(empty_est.total_third_party_count, 0)
+        self.assertEqual(empty_est.total_estimated_bytes, 0)
+
+
+class TestDriverUpdaterSafety(unittest.TestCase):
+    def test_install_wua_driver_updates_safety_guards_and_demo(self) -> None:
+        # Empty IDs rejected
+        res_empty = install_wua_driver_updates([], demo_mode=False)
+        self.assertFalse(res_empty["ok"])
+
+        # Non-admin blocked in real mode (never invokes subprocess)
+        with patch("core.driver_updater.is_admin", return_value=False), patch(
+            "core.driver_updater.subprocess.Popen"
+        ) as mock_popen:
+            res_non_admin = install_wua_driver_updates(["id-1"], demo_mode=False)
+            self.assertFalse(res_non_admin["ok"])
+            self.assertTrue(res_non_admin.get("admin_required"))
+            mock_popen.assert_not_called()
+
+        # Demo mode simulates cleanly without touching OS
+        progress_events: list[tuple[str, int]] = []
+        with patch("core.driver_updater.subprocess.Popen") as mock_popen:
+            res_demo = install_wua_driver_updates(
+                ["demo-1", "demo-2"],
+                create_restore_point=True,
+                progress_cb=lambda line, pct: progress_events.append((line, pct)),
+                demo_mode=True,
+            )
+            self.assertTrue(res_demo["ok"])
+            self.assertEqual(res_demo["installed_count"], 2)
+            self.assertEqual(res_demo["failed_count"], 0)
+            self.assertTrue(res_demo["restore_point_ok"])
+            self.assertGreaterEqual(len(progress_events), 3)
+            mock_popen.assert_not_called()
+
+    def test_install_winget_tool_allowlist_and_demo(self) -> None:
+        # Arbitrary/unapproved package ID strictly rejected even in demo mode
+        with patch("core.driver_updater.subprocess.Popen") as mock_popen:
+            for bad_id in ("Evil.Malware", "Microsoft.PowerShell; calc", "", "7zip.7zip"):
+                res_bad = install_winget_tool(bad_id, demo_mode=True)
+                self.assertFalse(res_bad["ok"], f"Expected rejection for {bad_id!r}")
+                self.assertIn("allowlist", res_bad["error"].lower())
+            mock_popen.assert_not_called()
+
+        # Curated ID allowed in demo mode without invoking subprocess
+        with patch("core.driver_updater.subprocess.Popen") as mock_popen:
+            res_ok = install_winget_tool("Nvidia.NvidiaApp", demo_mode=True)
+            self.assertTrue(res_ok["ok"])
+            self.assertEqual(res_ok["winget_id"], "Nvidia.NvidiaApp")
+            mock_popen.assert_not_called()
+
+        # Real mode requires admin
+        with patch("core.driver_updater.is_admin", return_value=False), patch(
+            "core.driver_updater.subprocess.Popen"
+        ) as mock_popen:
+            res_no_admin = install_winget_tool("Nvidia.NvidiaApp", demo_mode=False)
+            self.assertFalse(res_no_admin["ok"])
+            self.assertTrue(res_no_admin.get("admin_required"))
+            mock_popen.assert_not_called()
+
+    def test_export_and_restore_safety_guards_and_demo(self) -> None:
+        # Empty folder rejected
+        self.assertFalse(export_drivers_backup("", demo_mode=False)["ok"])
+        self.assertFalse(restore_drivers_from_folder("", demo_mode=False)["ok"])
+
+        # Non-admin blocked
+        with patch("core.driver_updater.is_admin", return_value=False), patch(
+            "core.driver_updater.subprocess.Popen"
+        ) as mock_popen, patch("core.driver_updater.subprocess.run") as mock_run:
+            r_exp = export_drivers_backup(r"C:\Temp\Drivers", demo_mode=False)
+            r_res = restore_drivers_from_folder(r"C:\Temp\Drivers", demo_mode=False)
+            self.assertFalse(r_exp["ok"])
+            self.assertTrue(r_exp.get("admin_required"))
+            self.assertFalse(r_res["ok"])
+            self.assertTrue(r_res.get("admin_required"))
+            mock_popen.assert_not_called()
+            mock_run.assert_not_called()
+
+        # Invalid folder / folder without .inf files rejected even when admin
+        with patch("core.driver_updater.is_admin", return_value=True), patch(
+            "core.driver_updater.subprocess.Popen"
+        ) as mock_popen:
+            r_missing = restore_drivers_from_folder(r"C:\NonExistent_WhyCrash_Test_Folder_9999", demo_mode=False)
+            self.assertFalse(r_missing["ok"])
+            with tempfile.TemporaryDirectory() as tmpdir:
+                r_no_inf = restore_drivers_from_folder(tmpdir, demo_mode=False)
+                self.assertFalse(r_no_inf["ok"])
+                self.assertIn(".inf", r_no_inf["error"].lower())
+            mock_popen.assert_not_called()
+
+        # Demo mode simulates safely without creating files or running pnputil
+        demo_drv = generate_demo_drivers()
+        with patch("core.driver_updater.subprocess.Popen") as mock_popen, patch(
+            "core.driver_updater.subprocess.run"
+        ) as mock_run:
+            r_exp_demo = export_drivers_backup(
+                r"C:\Fake\DemoBackup", include_gpu=False, drv_scan=demo_drv, demo_mode=True
+            )
+            r_res_demo = restore_drivers_from_folder(r"C:\Fake\DemoBackup", demo_mode=True)
+            self.assertTrue(r_exp_demo["ok"])
+            self.assertTrue(r_res_demo["ok"])
+            mock_popen.assert_not_called()
+            mock_run.assert_not_called()
+
+    def test_inspect_inf_driver_versions_and_archive_safety(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            inf_path = tmp / "e1d.inf"
+            inf_path.write_text("[Version]\nSignature=\"$WINDOWS NT$\"\nDriverVer = 11/16/2025, 12.19.2.66\n", encoding="utf-8")
+            versions = inspect_inf_driver_versions(tmp)
+            self.assertEqual(versions, ["e1d.inf: 11/16/2025, 12.19.2.66"])
+
+            # Reject unsupported extension (.exe)
+            exe_file = tmp / "setup.exe"
+            exe_file.write_bytes(b"MZ")
+            res_exe = install_driver_from_archive(str(exe_file), demo_mode=True)
+            self.assertFalse(res_exe["ok"])
+            self.assertIn(".cab", res_exe["error"].lower())
+
+            # Non-admin blocked in real mode
+            cab_file = tmp / "intel.cab"
+            cab_file.write_bytes(b"MSCF")
+            with patch("core.driver_updater.is_admin", return_value=False), patch(
+                "core.driver_updater.subprocess.Popen"
+            ) as mock_popen, patch("core.driver_updater.subprocess.run") as mock_run:
+                res_no_admin = install_driver_from_archive(str(cab_file), demo_mode=False)
+                self.assertFalse(res_no_admin["ok"])
+                self.assertTrue(res_no_admin.get("admin_required"))
+                mock_popen.assert_not_called()
+                mock_run.assert_not_called()
+
+            # Block zip-slip path traversal
+            slip_zip = tmp / "slip.zip"
+            with zipfile.ZipFile(slip_zip, "w") as zf:
+                zf.writestr("../../evil.inf", "[Version]\nDriverVer=01/01/2025, 1.0.0.0\n")
+            with patch("core.driver_updater.is_admin", return_value=True), patch(
+                "core.driver_updater.subprocess.Popen"
+            ) as mock_popen:
+                res_slip = install_driver_from_archive(str(slip_zip), demo_mode=False)
+                self.assertFalse(res_slip["ok"])
+                self.assertIn("traversal", res_slip["error"].lower())
+                mock_popen.assert_not_called()
+
+            # Block Firmware INF inside .zip even when admin
+            fw_zip = tmp / "bios_fw.zip"
+            with zipfile.ZipFile(fw_zip, "w") as zf:
+                zf.writestr(
+                    "fw.inf",
+                    "[Version]\nClass=Firmware\nClassGuid={f2e7dd72-6468-4e36-b6f1-6488f42c1b52}\nDriverVer=01/01/2026, 1.0\n",
+                )
+            with patch("core.driver_updater.is_admin", return_value=True), patch(
+                "core.driver_updater.subprocess.Popen"
+            ) as mock_popen:
+                res_fw = install_driver_from_archive(str(fw_zip), demo_mode=False)
+                self.assertFalse(res_fw["ok"])
+                self.assertTrue(res_fw.get("firmware_blocked"))
+                mock_popen.assert_not_called()
+
+            # Demo mode succeeds safely without invoking subprocesses
+            with patch("core.driver_updater.subprocess.Popen") as mock_popen, patch(
+                "core.driver_updater.subprocess.run"
+            ) as mock_run:
+                res_demo = install_driver_from_archive(str(cab_file), demo_mode=True)
+                self.assertTrue(res_demo["ok"])
+                self.assertGreaterEqual(len(res_demo["log_lines"]), 2)
+                mock_popen.assert_not_called()
+                mock_run.assert_not_called()
+
+    def test_inf_hardware_id_and_subsys_mismatch_guard(self) -> None:
+        msi_audio = _make_drv("Realtek High Definition Audio", "MEDIA", "oem31.inf")
+        msi_audio.hardware_id = r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68&REV_1003"
+        scan = DriverScanResult(drivers=[msi_audio])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+
+            # 1) Wrong OEM SUBSYS (.zip) must be blocked BEFORE pnputil runs
+            wrong_inf = tmp / "hp_audio.inf"
+            wrong_inf.write_text(
+                "[Models]\n"
+                "; Comment HDAUDIO\\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68\n"
+                "%Dev%=Install, HDAUDIO\\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_103C8888\n",
+                encoding="utf-8",
+            )
+            found_wrong = inspect_inf_hardware_ids([wrong_inf])
+            self.assertEqual(found_wrong, {r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_103C8888"})
+            ok_w, matched_w, err_w = check_inf_hardware_compatibility([wrong_inf], scan)
+            self.assertFalse(ok_w)
+            self.assertEqual(matched_w, [])
+            self.assertIn("SUBSYS", err_w)
+
+            wrong_zip = tmp / "wrong_oem.zip"
+            with zipfile.ZipFile(wrong_zip, "w") as zf:
+                zf.write(wrong_inf, "hp_audio.inf")
+            with patch("core.driver_updater.is_admin", return_value=True), patch(
+                "core.driver_updater.subprocess.Popen"
+            ) as mock_popen:
+                res_mm = install_driver_from_archive(str(wrong_zip), drv_scan=scan, demo_mode=False)
+                self.assertFalse(res_mm["ok"])
+                self.assertTrue(res_mm.get("hardware_mismatch"))
+                mock_popen.assert_not_called()
+
+            # 2) Exact matching OEM SUBSYS -> compatible
+            exact_inf = tmp / "msi_audio.inf"
+            exact_inf.write_text(
+                "[Models]\n%Dev%=Install, HDAUDIO\\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68\n",
+                encoding="utf-8",
+            )
+            ok_e, matched_e, err_e = check_inf_hardware_compatibility([exact_inf], scan)
+            self.assertTrue(ok_e)
+            self.assertEqual(err_e, "")
+            self.assertIn(r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68", matched_e)
+
+            # 3) Generic hardware ID (no SUBSYS) -> compatible
+            gen_inf = tmp / "gen_audio.inf"
+            gen_inf.write_text(
+                "[Models]\n%Dev%=Install, HDAUDIO\\FUNC_01&VEN_10EC&DEV_0892\n",
+                encoding="utf-8",
+            )
+            ok_g, matched_g, err_g = check_inf_hardware_compatibility([gen_inf], scan)
+            self.assertTrue(ok_g)
+            self.assertEqual(err_g, "")
+            self.assertIn(r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892", matched_g)
+
+    def test_static_security_and_i18n_invariants(self) -> None:
+        # Zero shell=True in AST calls across all Driver Command Center files
+        target_files = [
+            "core/driver_scanner.py",
+            "core/driver_updater.py",
+            "core/hardware_scanner.py",
+            "ui/driver_update_dialog.py",
+            "ui/drivers_tab.py",
+            "ui/main_window.py",
+        ]
+        for rel in target_files:
+            src = (ROOT / rel).read_text(encoding="utf-8")
+            tree = ast.parse(src, filename=rel)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    for kw in node.keywords:
+                        if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+                            self.fail(f"Forbidden shell=True call in {rel}:{node.lineno}")
+
+        # PowerShell WUA installer double-checks firmware pattern
+        updater_src = (ROOT / "core/driver_updater.py").read_text(encoding="utf-8")
+        self.assertIn("SKIP_FW:", updater_src)
+        self.assertIn("$fwPattern", updater_src)
+
+        # No super().nativeEvent call in ui/main_window.py
+        mw_src = (ROOT / "ui/main_window.py").read_text(encoding="utf-8")
+        mw_tree = ast.parse(mw_src, filename="ui/main_window.py")
+        for node in ast.walk(mw_tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "nativeEvent"
+                and isinstance(node.func.value, ast.Call)
+                and isinstance(node.func.value.func, ast.Name)
+                and node.func.value.func.id == "super"
+            ):
+                self.fail("Forbidden super().nativeEvent() call in ui/main_window.py")
+
+        # All drv.* keys referenced in UI exist in EN/TR/ES with identical placeholders
+        locales = {
+            lang: json.loads((ROOT / "locales" / f"{lang}.json").read_text(encoding="utf-8"))
+            for lang in ("en", "tr", "es")
+        }
+        key_re = re.compile(r'["\'](drv\.[a-zA-Z0-9_]+)["\']')
+        ph_re = re.compile(r"\{[a-zA-Z0-9_]+\}")
+        refs: set[str] = set()
+        for rel in ("ui/drivers_tab.py", "ui/driver_update_dialog.py"):
+            refs.update(key_re.findall((ROOT / rel).read_text(encoding="utf-8")))
+        for m in re.findall(r'description_key=["\']([a-zA-Z0-9_]+)["\']', updater_src):
+            refs.add(m if m.startswith("drv.") else f"drv.{m}")
+
+        self.assertGreaterEqual(len(refs), 50)
+        for k in sorted(refs):
+            for lang in ("en", "tr", "es"):
+                self.assertIn(k, locales[lang], f"Missing {k} in locales/{lang}.json")
+            p_en = set(ph_re.findall(locales["en"][k]))
+            self.assertEqual(p_en, set(ph_re.findall(locales["tr"][k])), f"Placeholder mismatch in tr for {k}")
+            self.assertEqual(p_en, set(ph_re.findall(locales["es"][k])), f"Placeholder mismatch in es for {k}")
+
+
+class TestDriverCommandCenterUI(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._app = QApplication.instance() or QApplication([])
+
+    def test_drivers_tab_demo_trilingual_themes_missing_and_confirmations(self) -> None:
+        tr = Translator("en")
+        tab = DriversTabWidget(tr, "dark")
+        try:
+            hw = generate_demo_hardware()
+            drv = generate_demo_drivers()
+            wua = generate_demo_wua_drivers()
+
+            tab.set_hardware_context(hw, is_demo=True)
+            tab.set_wua_firmware_alerts(wua)
+            tab.set_scan_result(drv)
+
+            for lang in ("en", "tr", "es"):
+                tr.set_language(lang)
+                for theme in ("dark", "light"):
+                    tab.apply_theme(theme)
+                    tab.retranslate_ui()
+                    self.assertFalse(tab.profile_badge.isHidden())
+                    self.assertFalse(tab.bios_pill_btn.isHidden())
+                    self.assertFalse(tab.stat_missing_lbl.isHidden())
+                    self.assertTrue(bool(tab.cmd_title_lbl.text().strip()))
+
+            # Check vendor tool buttons have translated tooltips (no raw tool_desc_* keys)
+            tool_btns = [
+                tab.tools_buttons_layout.itemAt(i).widget()
+                for i in range(tab.tools_buttons_layout.count())
+            ]
+            self.assertGreater(len(tool_btns), 0)
+            for btn in tool_btns:
+                assert isinstance(btn, QPushButton)
+                tip = btn.toolTip()
+                self.assertNotIn("tool_desc_", tip, f"Untranslated tooltip key leaked: {tip!r}")
+
+            # Filter to missing devices -> only the missing PCI device remains
+            idx_missing = tab.status_filter.findData("missing")
+            self.assertGreaterEqual(idx_missing, 0)
+            tab.status_filter.setCurrentIndex(idx_missing)
+            self.assertEqual(tab.table.rowCount(), 1)
+            self.assertFalse(tab.btn_copy_hwid.isHidden())
+            self.assertFalse(tab.btn_ms_catalog.isHidden())
+            self.assertTrue(tab.btn_ms_catalog_exact.isHidden())
+            self.assertFalse(tab.det_catalog_hint.isHidden())
+            os_lbl = detect_windows_os_label()
+            self.assertEqual(tab.det_catalog_hint.text(), tr.t("drv.catalog_guide_generic", os=os_lbl))
+            self.assertIn("PCI\\VEN_8086&amp;DEV_43E0", tab.det_meta.text())
+
+            # Copy Hardware ID updates clipboard
+            tab._copy_current_hwid()
+            cb = QApplication.clipboard()
+            if cb is not None:
+                self.assertEqual(cb.text(), r"PCI\VEN_8086&DEV_43E0")
+
+            # Clicking a winget tool shows QMessageBox.question confirmation first; No cancels
+            winget_tool = next(t for t in tab._profile.recommended_tools if t.winget_id)
+            with patch.object(
+                QMessageBox, "question", return_value=QMessageBox.StandardButton.No
+            ) as mock_q, patch("ui.drivers_tab.WingetToolInstallWorker") as mock_worker:
+                tab._on_vendor_tool_clicked(winget_tool)
+                mock_q.assert_called_once()
+                mock_worker.assert_not_called()
+        finally:
+            tab.close()
+
+    def test_drivers_tab_legacy_banner_two_step_catalog_and_outdated_note(self) -> None:
+        now = datetime.now()
+        hw_legacy = HardwareScanResult(
+            system=SystemHardwareInfo(
+                chassis_type="Desktop",
+                has_battery=False,
+                board_manufacturer="MSI",
+                board_product="Z270 TOMAHAWK (MS-7A68)",
+                bios_version="1.60",
+                bios_date=now - timedelta(days=3101),
+                bios_age_days=3101,
+            )
+        )
+        hw_recent = HardwareScanResult(
+            system=SystemHardwareInfo(
+                chassis_type="Desktop",
+                has_battery=False,
+                board_manufacturer="MSI",
+                board_product="MAG B650 TOMAHAWK",
+                bios_version="1.90",
+                bios_date=now - timedelta(days=45),
+                bios_age_days=45,
+            )
+        )
+        old_audio = _make_drv("Realtek High Definition Audio", "MEDIA", "oem31.inf", age_days=2500, health_state="outdated")
+        old_audio.hardware_id = r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68&REV_1003"
+        drv_scan = DriverScanResult(drivers=[old_audio])
+
+        tr = Translator("en")
+        tab = DriversTabWidget(tr, "dark")
+        try:
+            # Legacy hardware shows legacy banner
+            tab.set_hardware_context(hw_legacy, is_demo=True)
+            tab.set_scan_result(drv_scan)
+            for lang in ("en", "tr", "es"):
+                tr.set_language(lang)
+                for theme in ("dark", "light"):
+                    tab.apply_theme(theme)
+                    tab.retranslate_ui()
+                    self.assertFalse(tab.legacy_banner_lbl.isHidden())
+                    self.assertFalse(tab.btn_ms_catalog_exact.isHidden())
+                    self.assertFalse(tab.btn_ms_catalog.isHidden())
+                    self.assertFalse(tab.det_catalog_hint.isHidden())
+                    self.assertIn("SUBSYS_1462FA68", tab.det_catalog_hint.text())
+                    self.assertFalse(tab.det_outdated_note.isHidden())
+                    self.assertEqual(tab.det_outdated_note.text(), tr.t("drv.outdated_no_error_note"))
+
+            # Recent hardware hides legacy banner
+            tab.set_hardware_context(hw_recent, is_demo=True)
+            self.assertTrue(tab.legacy_banner_lbl.isHidden())
+        finally:
+            tab.close()
+
+    def test_verified_current_persistence_and_safety_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ini_path = str(Path(tmpdir) / "whycrash_test.ini")
+            settings = QSettings(ini_path, QSettings.Format.IniFormat)
+            keys = {
+                make_verified_key("pnp", r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892", "6.0.1.8186"),
+                make_verified_key("gpu", "NVIDIA GeForce GTX 1080 Ti", "32.0.15.8278"),
+                make_verified_key("bios", "MSI Z270 TOMAHAWK (MS-7A68)", "1.60"),
+            }
+            save_verified_current_keys(keys, settings=settings)
+            loaded = load_verified_current_keys(settings=settings)
+            self.assertEqual(loaded, keys)
+
+        # PnP safety: outdated error-free signed driver allowed, ANY error/event/unsigned/missing blocks
+        drv = _make_drv("Realtek Audio", "MEDIA", "oem31.inf", age_days=2500, health_state="outdated")
+        drv.hardware_id = r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892"
+        drv.driver_version = "6.0.1.8186"
+        self.assertTrue(can_verify_driver_current(drv))
+        self.assertTrue(is_driver_verified_current(drv, keys))
+
+        for mutate in (
+            lambda d: setattr(d, "error_code", 43),
+            lambda d: setattr(d, "related_events", 1),
+            lambda d: setattr(d, "is_signed", False),
+            lambda d: setattr(d, "is_missing", True),
+            lambda d: setattr(d, "health_state", "warning"),
+        ):
+            bad = _make_drv("Realtek Audio", "MEDIA", "oem31.inf", age_days=2500, health_state="outdated")
+            bad.hardware_id = drv.hardware_id
+            bad.driver_version = drv.driver_version
+            mutate(bad)
+            self.assertFalse(can_verify_driver_current(bad))
+            self.assertFalse(is_driver_verified_current(bad, keys))
+
+        # GPU safety: attention/outdated crash-free allowed, crash or error blocks
+        gpu = GpuDriverInfo(
+            name="NVIDIA GeForce GTX 1080 Ti",
+            vendor="NVIDIA",
+            driver_version="32.0.15.8278",
+            friendly_version="582.78",
+            driver_date=datetime.now() - timedelta(days=200),
+            age_days=200,
+            status="OK",
+            error_code=0,
+            crash_count=0,
+            health_state="attention",
+        )
+        self.assertTrue(can_verify_gpu_current(gpu))
+        self.assertTrue(is_gpu_verified_current(gpu, keys))
+        gpu.crash_count = 1
+        self.assertFalse(is_gpu_verified_current(gpu, keys))
+        gpu.crash_count = 0
+        gpu.error_code = 43
+        self.assertFalse(is_gpu_verified_current(gpu, keys))
+
+        # BIOS safety: check_recommended without WUA alert allowed; WUA firmware alert immediately overrides
+        hw = HardwareScanResult(
+            system=SystemHardwareInfo(
+                chassis_type="Desktop",
+                has_battery=False,
+                board_manufacturer="MSI",
+                board_product="Z270 TOMAHAWK (MS-7A68)",
+                bios_version="1.60",
+                bios_date=datetime.now() - timedelta(days=3101),
+                bios_age_days=3101,
+            )
+        )
+        prof_ok = build_system_driver_profile(hw, None, firmware_alerts=[])
+        self.assertTrue(can_verify_bios_current(prof_ok.bios_status))
+        self.assertTrue(is_bios_verified_current(prof_ok, keys))
+
+        fw = WuaDriverUpdate("fw1", "MSI - Firmware - 1.70", driver_class="Firmware", is_firmware=True)
+        prof_fw = build_system_driver_profile(hw, None, firmware_alerts=[fw])
+        self.assertFalse(can_verify_bios_current(prof_fw.bios_status))
+        self.assertFalse(is_bios_verified_current(prof_fw, keys))
+
+    def test_drivers_tab_verify_undo_reset_and_demo_isolation(self) -> None:
+        now = datetime.now()
+        hw = HardwareScanResult(
+            system=SystemHardwareInfo(
+                chassis_type="Desktop",
+                has_battery=False,
+                board_manufacturer="MSI",
+                board_product="Z270 TOMAHAWK (MS-7A68)",
+                bios_version="1.60",
+                bios_date=now - timedelta(days=3101),
+                bios_age_days=3101,
+            )
+        )
+        gpu = GpuDriverInfo(
+            name="NVIDIA GeForce GTX 1080 Ti",
+            vendor="NVIDIA",
+            driver_version="32.0.15.8278",
+            friendly_version="582.78",
+            driver_date=now - timedelta(days=190),
+            age_days=190,
+            status="OK",
+            error_code=0,
+            crash_count=0,
+            health_state="attention",
+        )
+        old_audio = _make_drv("Realtek High Definition Audio", "MEDIA", "oem31.inf", age_days=2500, health_state="outdated")
+        old_audio.hardware_id = r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0892&SUBSYS_1462FA68&REV_1003"
+        drv_scan = DriverScanResult(gpus=[gpu], drivers=[old_audio])
+
+        tr = Translator("tr")
+        with patch("ui.drivers_tab.save_verified_current_keys") as mock_save:
+            tab = DriversTabWidget(tr, "dark")
+            try:
+                tab.set_hardware_context(hw, is_demo=True)
+                tab.set_scan_result(drv_scan)
+
+                self.assertTrue(tab.btn_reset_verified.isHidden())
+                self.assertFalse(tab.btn_verify_driver.isHidden())
+                self.assertFalse(tab.btn_verify_bios.isHidden())
+                self.assertTrue(tab.stat_prob_lbl.text().endswith(": 1"))
+
+                # Verify PnP driver -> drops problem count to 0 and shows state_verified
+                tab._toggle_current_driver_verified()
+                self.assertTrue(tab.stat_prob_lbl.text().endswith(": 0"))
+                self.assertEqual(tab.det_badge.text(), tr.t("drv.state_verified").upper())
+                self.assertTrue(tab.det_outdated_note.isHidden())
+                self.assertFalse(tab.btn_reset_verified.isHidden())
+
+                # Undo PnP driver -> returns to outdated & problem count 1
+                tab._toggle_current_driver_verified()
+                self.assertTrue(tab.stat_prob_lbl.text().endswith(": 1"))
+                self.assertEqual(tab.det_badge.text(), tr.t("drv.state_outdated").upper())
+
+                # Verify GPU & BIOS
+                tab._toggle_gpu_verified(gpu)
+                tab._toggle_bios_verified()
+                self.assertIn(tr.t("drv.bios_verified", ver="1.60"), tab.bios_pill_btn.text())
+                self.assertEqual(len(tab._active_verified_keys()), 2)
+
+                # Reset all via confirmation dialog
+                with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+                    tab._on_reset_verified_clicked()
+                self.assertEqual(len(tab._active_verified_keys()), 0)
+                self.assertTrue(tab.btn_reset_verified.isHidden())
+
+                # Demo mode MUST NEVER write to QSettings
+                mock_save.assert_not_called()
+            finally:
+                tab.close()
+
+    def test_driver_update_dialog_bios_readonly_and_confirmation(self) -> None:
+        hw = generate_demo_hardware()
+        drv = generate_demo_drivers()
+        wua = generate_demo_wua_drivers()
+        profile = build_system_driver_profile(hw, drv, firmware_alerts=wua)
+
+        for lang in ("en", "tr", "es"):
+            tr = Translator(lang)
+            for theme in ("dark", "light"):
+                dlg = DriverUpdateDialog(
+                    translator=tr,
+                    theme=theme,
+                    profile=profile,
+                    initial_updates=wua,
+                    is_demo=True,
+                )
+                try:
+                    # BIOS/UEFI read-only banner renders with firmware title
+                    self.assertFalse(dlg.firmware_banner.isHidden())
+                    self.assertEqual(len(dlg.firmware_alerts), 1)
+                    self.assertIn("Lenovo - Firmware - 1.15.0.0", dlg.fw_titles_lbl.text())
+
+                    # BIOS/UEFI item is STRICTLY EXCLUDED from installable table checkboxes
+                    self.assertEqual(dlg.table.rowCount(), 3)
+                    for row in range(dlg.table.rowCount()):
+                        title = dlg.table.item(row, 1).text()
+                        self.assertNotIn("Firmware", title)
+                        self.assertNotIn("BIOS", title)
+
+                    # Restore point checked by default
+                    self.assertTrue(dlg.chk_restore_point.isChecked())
+
+                    # Clicking Install prompts confirmation; No aborts without starting worker
+                    with patch.object(
+                        QMessageBox, "question", return_value=QMessageBox.StandardButton.No
+                    ) as mock_q, patch("ui.driver_update_dialog.WuaDriverInstallWorker") as mock_w:
+                        dlg._on_install_clicked()
+                        mock_q.assert_called_once()
+                        mock_w.assert_not_called()
+                finally:
+                    dlg.close()
+
+    def test_driver_backup_dialog_modes_and_confirmations(self) -> None:
+        drv = generate_demo_drivers()
+        for lang in ("en", "tr", "es"):
+            tr = Translator(lang)
+            for theme in ("dark", "light"):
+                dlg = DriverBackupDialog(
+                    translator=tr,
+                    theme=theme,
+                    drv_scan=drv,
+                    is_demo=True,
+                )
+                try:
+                    # Essential mode selected by default
+                    self.assertTrue(dlg.rb_essential.isChecked())
+                    self.assertFalse(dlg.rb_full.isChecked())
+
+                    # Export asks QMessageBox.question confirmation first; No cancels
+                    dlg.export_dir_edit.setText(r"C:\Temp\WhyCrashDemoBackup")
+                    with patch.object(
+                        QMessageBox, "question", return_value=QMessageBox.StandardButton.No
+                    ) as mock_q, patch("ui.driver_update_dialog.DriverBackupWorker") as mock_w:
+                        dlg._on_export_clicked()
+                        mock_q.assert_called_once()
+                        mock_w.assert_not_called()
+
+                    # Restore asks QMessageBox.warning confirmation first; No cancels
+                    dlg.restore_dir_edit.setText(r"C:\Temp\WhyCrashDemoBackup")
+                    with patch.object(
+                        QMessageBox, "warning", return_value=QMessageBox.StandardButton.No
+                    ) as mock_warn, patch("ui.driver_update_dialog.DriverBackupWorker") as mock_w:
+                        dlg._on_restore_clicked()
+                        mock_warn.assert_called_once()
+                        mock_w.assert_not_called()
+
+                    # Archive (.cab / .zip) section acceptsDrops and asks QMessageBox.warning first; No cancels
+                    self.assertTrue(dlg.acceptDrops())
+                    dlg.archive_file_edit.setText(r"C:\Temp\intel_lan.cab")
+                    with patch.object(
+                        QMessageBox, "warning", return_value=QMessageBox.StandardButton.No
+                    ) as mock_warn, patch("ui.driver_update_dialog.DriverBackupWorker") as mock_w:
+                        dlg._on_archive_clicked()
+                        mock_warn.assert_called_once()
+                        mock_w.assert_not_called()
+
+                    # Rejects invalid archive extension without prompting confirmation
+                    dlg.archive_file_edit.setText(r"C:\Temp\setup.exe")
+                    with patch.object(QMessageBox, "warning") as mock_warn, patch(
+                        "ui.driver_update_dialog.DriverBackupWorker"
+                    ) as mock_w:
+                        dlg._on_archive_clicked()
+                        mock_warn.assert_not_called()
+                        mock_w.assert_not_called()
+                        self.assertFalse(dlg.status_banner.isHidden())
+
+                    # Localized hardware_mismatch and firmware_blocked banners
+                    dlg._on_worker_finished({"ok": False, "hardware_mismatch": True, "error": "raw"})
+                    self.assertEqual(dlg.status_banner.text(), tr.t("drv.bkp_archive_mismatch"))
+                    dlg._on_worker_finished({"ok": False, "firmware_blocked": True, "error": "raw"})
+                    self.assertEqual(dlg.status_banner.text(), tr.t("drv.bkp_archive_firmware_blocked"))
+                finally:
+                    dlg.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -85,6 +85,9 @@ class SystemHardwareInfo:
     ram_speed_mhz: int | None = None
     board_manufacturer: str = ""
     board_product: str = ""
+    system_manufacturer: str = ""
+    system_model: str = ""
+    system_family: str = ""
     bios_vendor: str = ""
     bios_version: str = ""
     bios_date: datetime | None = None
@@ -372,7 +375,7 @@ def _read_security_stability_registry() -> dict[str, Any]:
 
 def _build_hardware_ps_script() -> str:
     return (
-        "$result = @{ Cpu = $null; Ram = @(); Board = $null; Bios = $null; "
+        "$result = @{ Cpu = $null; Ram = @(); Board = $null; CompSys = $null; Bios = $null; "
         "Chassis = @(); Battery = $false; Disks = @(); Tpm = $null }; "
         "try { "
         "  $cpu = @(Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue) | Select-Object -First 1; "
@@ -395,6 +398,10 @@ def _build_hardware_ps_script() -> str:
         "try { "
         "  $mb = @(Get-CimInstance Win32_BaseBoard -ErrorAction SilentlyContinue) | Select-Object -First 1; "
         "  if ($mb) { $result.Board = @{ Manufacturer = [string]$mb.Manufacturer; Product = [string]$mb.Product } } "
+        "} catch {}; "
+        "try { "
+        "  $cs = @(Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue) | Select-Object -First 1; "
+        "  if ($cs) { $result.CompSys = @{ Manufacturer = [string]$cs.Manufacturer; Model = [string]$cs.Model; SystemFamily = [string]$cs.SystemFamily } } "
         "} catch {}; "
         "try { "
         "  $bios = @(Get-CimInstance Win32_BIOS -ErrorAction SilentlyContinue) | Select-Object -First 1; "
@@ -1048,6 +1055,12 @@ def scan_hardware(timeout: int = 25) -> HardwareScanResult:
     if isinstance(board, dict):
         sys_info.board_manufacturer = str(board.get("Manufacturer") or "").strip()
         sys_info.board_product = str(board.get("Product") or "").strip()
+
+    comp_sys = payload.get("CompSys")
+    if isinstance(comp_sys, dict):
+        sys_info.system_manufacturer = str(comp_sys.get("Manufacturer") or "").strip()
+        sys_info.system_model = str(comp_sys.get("Model") or "").strip()
+        sys_info.system_family = str(comp_sys.get("SystemFamily") or "").strip()
 
     bios = payload.get("Bios")
     if isinstance(bios, dict):

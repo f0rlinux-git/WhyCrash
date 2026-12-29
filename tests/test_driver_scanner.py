@@ -87,6 +87,16 @@ class TestDriverScanner(unittest.TestCase):
         scan = DriverScanResult(
             gpus=[
                 GpuDriverInfo(
+                    name="Intel(R) UHD Graphics",
+                    vendor="Intel",
+                    driver_version="10.0.19041.3636",
+                    friendly_version="10.0.19041.3636",
+                    driver_date=inbox_dt,
+                    age_days=(now - inbox_dt).days,
+                    status="OK",
+                    error_code=0,
+                ),
+                GpuDriverInfo(
                     name="Microsoft Basic Display Adapter",
                     vendor="Other",
                     driver_version="10.0.19041.3636",
@@ -95,7 +105,7 @@ class TestDriverScanner(unittest.TestCase):
                     age_days=(now - inbox_dt).days,
                     status="OK",
                     error_code=0,
-                )
+                ),
             ],
             drivers=[
                 _make_driver("Disk drive", "DISKDRIVE", inbox_dt, (now - inbox_dt).days),
@@ -113,7 +123,9 @@ class TestDriverScanner(unittest.TestCase):
         cross_reference_drivers(scan, [], [])
         by_name = {d.device_name: d for d in scan.drivers}
 
-        self.assertEqual(scan.gpus[0].health_state, "healthy")
+        gpu_by_name = {g.name: g for g in scan.gpus}
+        self.assertEqual(gpu_by_name["Intel(R) UHD Graphics"].health_state, "healthy")
+        self.assertEqual(gpu_by_name["Microsoft Basic Display Adapter"].health_state, "error")
         for name in (
             "Disk drive",
             "Standard NVM Express Controller",
