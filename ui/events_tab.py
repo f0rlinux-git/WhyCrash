@@ -32,6 +32,7 @@ from PyQt6.QtWidgets import (
 from core.analyzer import AnalysisReport, DiagnosticFinding
 from core.event_translator import translate_event_message
 from core.i18n import Translator
+from core.precision_diagnostics import analyze_finding_precision
 from core.repair_runner import get_repair_action, recommend_actions_for_finding
 from ui.icons import make_icon, make_pixmap
 from ui.styles import get_palette
@@ -217,6 +218,33 @@ class EventsTabWidget(QWidget):
         self.evt_summary_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         hc_lay.addWidget(self.evt_summary_lbl)
         il.addWidget(hdr_card)
+
+        # Precision XML Diagnostics Box (Kernel-Power 41 / WHEA-Logger)
+        self.evt_precision_box = QFrame()
+        self.evt_precision_box.setObjectName("corrBox")
+        epb = QVBoxLayout(self.evt_precision_box)
+        epb.setContentsMargins(14, 10, 14, 10)
+        epb.setSpacing(5)
+        ep_hdr = QHBoxLayout()
+        ep_hdr.setSpacing(7)
+        self.evt_precision_icon = QLabel()
+        self.evt_precision_icon.setFixedSize(16, 16)
+        self.evt_precision_title = QLabel()
+        self.evt_precision_title.setStyleSheet("font-weight: 700;")
+        self.evt_precision_badge = QLabel()
+        ep_hdr.addWidget(self.evt_precision_icon)
+        ep_hdr.addWidget(self.evt_precision_title, 1)
+        ep_hdr.addWidget(self.evt_precision_badge, 0, Qt.AlignmentFlag.AlignRight)
+        self.evt_precision_body = QLabel()
+        self._make_wrappable(self.evt_precision_body)
+        self.evt_precision_chips = QLabel()
+        self._make_wrappable(self.evt_precision_chips)
+        self.evt_precision_chips.setTextFormat(Qt.TextFormat.RichText)
+        epb.addLayout(ep_hdr)
+        epb.addWidget(self.evt_precision_body)
+        epb.addWidget(self.evt_precision_chips)
+        self.evt_precision_box.setVisible(False)
+        il.addWidget(self.evt_precision_box)
 
         # Correlation Box
         self.evt_corr_box = QFrame()
@@ -409,6 +437,7 @@ class EventsTabWidget(QWidget):
         muted = p["text_muted"]
         text = p["text"]
         self.search_icon_lbl.setPixmap(make_pixmap("search", muted, 15))
+        self.evt_precision_icon.setPixmap(make_pixmap("shield", p["accent"], 16))
         self.evt_corr_icon.setPixmap(make_pixmap("link", p["banner_border"], 16))
         self.evt_ai_icon.setPixmap(make_pixmap("cloud" if is_cloud else "ai", primary, 16))
         self.evt_ai_ask_btn.setIcon(make_icon("ai", "#ffffff", 15))
@@ -473,6 +502,7 @@ class EventsTabWidget(QWidget):
             tr.t("col.last_seen"),
         ])
         self.evt_corr_title.setText(tr.t("inspector.correlation_title"))
+        self.evt_precision_badge.setText(tr.t("prec.section_title"))
         self.evt_drivers_hdr.setText(tr.t("inspector.drivers"))
         self.evt_causes_hdr.setText(tr.t("inspector.causes"))
         self.evt_fixes_hdr.setText(tr.t("inspector.fixes"))
@@ -643,6 +673,7 @@ class EventsTabWidget(QWidget):
             self.evt_title_lbl.setText(tr.t("overview.no_issues"))
             self.evt_summary_lbl.setText("")
             self.evt_meta_lbl.setText("")
+            self.evt_precision_box.setVisible(False)
             self.evt_corr_box.setVisible(False)
             self.evt_drivers_lbl.setText(f"<span style='color:{p['text_muted']};'>—</span>")
             self.evt_causes_lbl.setText("")
@@ -753,6 +784,34 @@ class EventsTabWidget(QWidget):
                 (tr.t("inspector.last_seen"), f.group.last_seen.strftime("%Y-%m-%d %H:%M")),
             ])
         )
+
+        insight = analyze_finding_precision(f)
+        if insight is not None:
+            p_col = self._sev_color(insight.severity, False).name()
+            self.evt_precision_icon.setPixmap(make_pixmap("shield", p_col, 16))
+            self.evt_precision_title.setText(tr.t(insight.title_key, **insight.params))
+            self.evt_precision_title.setStyleSheet(f"font-weight: 700; color: {p_col};")
+            self.evt_precision_badge.setText(tr.t("prec.section_title"))
+            self.evt_precision_badge.setStyleSheet(
+                f"background:{p['card_alt']}; color:{p['text_muted']}; border:1px solid {p['border']}; "
+                "border-radius:6px; padding:1px 6px; font-size:10px; font-weight:600;"
+            )
+            self.evt_precision_body.setText(tr.t(insight.body_key, **insight.params))
+            if insight.chips:
+                sep = f" <span style='color:{p['text_muted']}; font-weight:700;'>·</span> "
+                chip_html = sep.join(
+                    f"<span style='background:{p['input_bg']}; border:1px solid {p['border']}; "
+                    f"border-radius:5px; padding:1px 6px; font-family:Consolas, monospace; "
+                    f"font-size:11px; color:{p['accent']};'>{html.escape(c)}</span>"
+                    for c in insight.chips
+                )
+                self.evt_precision_chips.setText(chip_html)
+                self.evt_precision_chips.setVisible(True)
+            else:
+                self.evt_precision_chips.setVisible(False)
+            self.evt_precision_box.setVisible(True)
+        else:
+            self.evt_precision_box.setVisible(False)
 
         if f.correlations:
             lines = [

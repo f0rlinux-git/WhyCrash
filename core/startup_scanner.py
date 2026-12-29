@@ -88,9 +88,9 @@ _PUBLISHER_PATTERNS: list[tuple[tuple[str, ...], str]] = [
 ]
 
 _OVERLAY_FAMILIES: dict[str, tuple[str, ...]] = {
-    "Discord Overlay": ("discord.exe", "discordptb.exe", "discordcanary.exe", "update.exe --processstart discord"),
-    "NVIDIA Overlay": ("nvcontainer.exe", "nvidia share.exe", "nvidia overlay.exe"),
-    "RTSS / MSI Afterburner": ("rtss.exe", "rtsshooksloader.exe", "rtsshooksloader64.exe", "msiafterburner.exe"),
+    "Discord Overlay": ("discordoverlay.exe", "discordhookhelper.exe", "discordhookhelper64.exe"),
+    "NVIDIA Overlay": ("nvidia share.exe", "nvidia overlay.exe"),
+    "RTSS / MSI Afterburner": ("rtss.exe", "rtsshooksloader.exe", "rtsshooksloader64.exe"),
     "Overwolf": ("overwolf.exe", "overwolfbrowser.exe"),
     "Xbox Game Bar": ("gamebar.exe", "gamebarftserver.exe", "xboxgamebarwidgets.exe"),
 }
@@ -481,6 +481,7 @@ def generate_demo_conflicts() -> list[ConflictFinding]:
         running_procs=[
             "discord.exe",
             "nvcontainer.exe",
+            "nvidia overlay.exe",
             "rtss.exe",
             "msiafterburner.exe",
             "vgtray.exe",

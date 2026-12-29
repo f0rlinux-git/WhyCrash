@@ -231,7 +231,12 @@ class KnowledgeBase:
         msg_low = group.sample_message.lower()
         bug_hex = _normalize_hex(extract_bugcheck_code(group.sample_message))
 
-        # Pass 1: exact (event_id + provider) match
+        # Pass 1: exact (event_id + provider) match — prefer entries with a matching keyword
+        # (e.g. specific GameInput / WHEA 17 / DXGI / Audio rules over generic catch-alls).
+        generic_match: dict | None = None
+        generic_id_count = 999
+        specific_match: dict | None = None
+        specific_kw_len = 0
         for entry in self.entries:
             rule = entry.get("match", {})
             ids = rule.get("event_ids", [])
@@ -242,7 +247,47 @@ class KnowledgeBase:
                     bc_match = self.match_bugcheck(bug_hex, msg_low)
                     if bc_match:
                         return bc_match
-                return entry
+                keywords = [k.lower() for k in rule.get("keywords", []) if k]
+                hit_len = max((len(k) for k in keywords if k in msg_low), default=0)
+                if hit_len > 0:
+                    if hit_len > specific_kw_len:
+                        specific_kw_len = hit_len
+                        specific_match = entry
+                elif not keywords and (generic_match is None or len(ids) < generic_id_count):
+                    # Prefer event-specific rules (fewer IDs) like whea-pcie-17 over generic whea-hardware
+                    generic_match = entry
+                    generic_id_count = len(ids)
+                elif generic_match is None:
+                    generic_match = entry
+                    generic_id_count = len(ids)
+
+        if specific_match is not None:
+            return specific_match
+
+        # Pass 1b: specific driver/anti-cheat/error keyword-only rules (no event_id/provider restriction)
+        # beat generic catch-all event rules such as scm-service-crash or app-error-1000.
+        kw_only_match: dict | None = None
+        kw_only_len = 0
+        for entry in self.entries:
+            rule = entry.get("match", {})
+            if rule.get("event_ids") or rule.get("providers"):
+                continue
+            keywords = [k.lower() for k in rule.get("keywords", []) if k]
+            hit_len = max((len(k) for k in keywords if k in msg_low), default=0)
+            if hit_len > kw_only_len:
+                kw_only_len = hit_len
+                kw_only_match = entry
+
+        # If a keyword-only entry matches a known high-specificity signature (anti-cheat / DXGI / driver),
+        # prefer it over a generic catch-all provider rule when generic_match is a broad catch-all.
+        if kw_only_match is not None and (
+            generic_match is None
+            or generic_match.get("id") in {"scm-service-crash", "app-error-1000", "app-hang-1002", "whea-hardware"}
+        ):
+            return kw_only_match
+
+        if generic_match is not None:
+            return generic_match
 
         # Pass 2: event_id + keyword match
         for entry in self.entries:
@@ -257,6 +302,9 @@ class KnowledgeBase:
             bc_match = self.match_bugcheck(bug_hex, msg_low)
             if bc_match:
                 return bc_match
+
+        if kw_only_match is not None:
+            return kw_only_match
 
         # Pass 4: provider-only match if no event_ids restricted
         for entry in self.entries:

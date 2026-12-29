@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.7.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.7.0)
+[![Version](https://img.shields.io/badge/Version-v1.7.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.7.1)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -31,12 +31,13 @@ Bilgisayarın aniden kapandı, oyun oynarken ekran dondu, mavi ekran verdi ya da
 | Özellik | Günlük Hayatta İşine Nasıl Yarar? |
 | :--- | :--- |
 | **🔵 Mavi Ekran (BSOD), Gizli Çökmeler & Fotoğraftan Okuma** | Bilgisayarın neden kapandığını ve hangi sürücü/dosyanın suçlu olduğunu tek tıkla görürsün. Mavi ekran vermeden gerçekleşen **sessiz ekran kartı/USB çökmelerini (`LiveKernelReports`)** ve **uygulama çökmelerini (WER)** de yakalar. Telefonla çektiğin mavi ekran fotoğrafını sürükleyip bırakarak bile okutup ne anlama geldiğini öğrenebilirsin. Arkadaşının `.dmp` veya `.evtx` dosyasını da inceleyebilir, istersen tek tıkla WinDbg `!analyze -v` çalıştırabilirsin. |
-| **📋 Sade Olay Günlüğü & Güncelleme Etki Kontrolü** | Windows'un anlaşılmaz hata kodlarını **65 hazır çözüm kuralıyla** günlük dile çevirir ve önemsiz sistem gürültüsünü gizler. İlgili hataları tek bir **Kök Neden Kartı** altında toplar. *"Hatalar son Windows güncellemesinden sonra mı başladı?"* sorusunu 72 saatlik önce/sonra karşılaştırmasıyla net olarak gösterir. |
-| **📈 Canlı Sistem İzleyici, Donanım & SSD Ömrü (NVMe SMART)** | **Oyunların anti-cheat sistemini veya antivirüsünü bozan riskli sürücüleri kurmadan** işlemci, RAM ve NVIDIA ekran kartını canlı grafiklerle takip edersin. RAM'inin **XMP/EXPO** ile gerçek hızında çalışıp çalışmadığına, **TPM 2.0 / Secure Boot / VBS / HAGS** ayarlarına, BIOS yaşına ve SSD'nin **sıcaklığına, yıpranma yüzdesine (`%`), toplam kaç TB veri yazıldığına (`TBW`) ve çalışma süresine** doğrudan bakarsın. |
+| **📋 Sade Olay Günlüğü, Derin XML Teşhis & Güncelleme Kontrolü** | Windows'un anlaşılmaz hata kodlarını **95 hazır çözüm kuralıyla** (anti-cheat, modern oyun/GPU ve depolama hataları dahil) günlük dile çevirir ve önemsiz sistem gürültüsünü gizler. **`Kernel-Power 41`** ve **`WHEA-Logger`** kayıtlarının XML kanıtını açıp *gerçek elektrik kesintisi mi, gizli mavi ekran mı, güç tuşuna basılı tutma mı, hangi PCIe/CPU hattı?* net olarak gösterir. *"Hatalar son Windows güncellemesinden sonra mı başladı?"* sorusunu 72 saatlik karşılaştırmayla cevaplar. |
+| **📈 Canlı İzleyici (NVML / PDH), Açılış Süresi, Pil & SSD Ömrü** | **Oyunların anti-cheat sistemini veya antivirüsünü bozan riskli sürücüleri kurmadan** işlemci, RAM ve ekran kartını (**NVIDIA NVML** + **AMD / Intel Windows PDH**) canlı grafiklerle takip edersin. RAM **XMP/EXPO** durumuna, **TPM 2.0 / Secure Boot / VBS / HAGS** ayarlarına, BIOS yaşına, **son açılış süresine ve en çok yavaşlatan 5 uygulamaya (`Event 100/101`)**, laptop **pil sağlığına (`%`, mWh, döngü)**, uyandıran kaynaklara ve SSD'nin **sıcaklığına, yıpranma yüzdesine (`%`), TBW değerine ve çalışma süresine** tek ekrandan bakarsın. |
 | **💾 Saniyeler İçinde "Diskim Neden Doldu?" Analizi** | `NTFS $MFT` motoruyla yüz binlerce dosyayı saniyeler içinde tarayıp **renkli grafik ve etkileşimli alan haritasıyla** en çok yer kaplayan klasörleri ve en büyük 100 dosyayı gösterir. USB bellek/harici disk takıp çıkardığında canlı kartlar anında güncellenir; **Yüklü Uygulamalar** listesi de elinin altındadır. |
-| **🛠️ Sürücüler, Çakışan Programlar & Tek Tıkla Güvenli Onarım** | Ekran kartı ve donanım sürücülerinin eski/sorunlu olup olmadığını kontrol eder; arka planda birbirini bozan programları (**çift antivirüs, oyun overlay'leri, anti-cheat çakışmaları**) yakalar. Komut ezberlemeden Windows'un güvenli bakım araçlarını (`DISM`, `sfc`, `chkdsk`, bellek testi, pil & uyku raporu) onaylı ve canlı konsollu tek panelden çalıştırırsın. |
+| **🛡️ Çekirdek Seviyesi (Ring 0) Sürücü İzleyici** | Ayrı **Çekirdek (Ring 0)** sekmesinde Windows çekirdeğinde aktif çalışan **`.sys` sürücülerini** salt-okunur ve yönetici izni gerektirmeden görürsün (**Anti-Cheat, Güvenlik/AV, OC/RGB/Sensör, VPN/Ağ, Donanım**). Microsoft sistem sürücülerini gizleyebilir, **alışılmadık konum (`Temp`/`AppData`/`Users`), diskte olmayan veya yayıncısız dış sürücüleri** `⚠` uyarısıyla en üstte fark edebilir, çift tıkla dosya konumuna gidip tek tıkla Olaylar'da arayabilirsin. |
+| **🛠️ Resmi Sürücü Merkezi, Çakışan Programlar & Güvenli Onarım** | Eksik/hatalı aygıtları (`Code 28` / `Code 1`) ve **Hibrit Resmi Sürücü Komuta Merkezi** ile Microsoft imzalı WHQL güncellemelerini (BIOS salt-kontrol), hafif/tam yedeklemeyi ve `.cab`/`.zip` kurulumunu güvenle yönetirsin; arka planda birbirini bozan programları (**çift antivirüs, gerçek oyun overlay'leri, anti-cheat çakışmaları**) yakalar ve güvenli Windows bakım araçlarını (`DISM`, `sfc`, `chkdsk`, bellek testi, pil & uyku raporu) tek panelden çalıştırırsın. |
 | **🤖 İsteğe Bağlı 4 Farklı Yapay Zeka Desteği** | **Hiç yapay zeka kurmadan da %100 çalışır!** İstersen sorunlarını senin için yorumlayıp **3 adımlı sade çözüm planı** çıkarması için şu **4 seçenekten** birini bağlayabilirsin:<br>• **Kendi bilgisayarında (ücretsiz & internetsiz):** **Ollama** veya **LM Studio** — verilerin bilgisayarından hiç çıkmaz.<br>• **Bulut yapay zeka (kendi API anahtarınla):** **Google Gemini** veya **OpenRouter** *(ücretsiz modeller dahil)* — seçtiğinde bilgisayar ve kullanıcı adın otomatik gizlenir. |
-| **🔒 Gizlilik, "Ne Değişti?" Kıyaslaması & Paylaşılabilir Raporlar** | **Reklam, üyelik veya telemetri yok** — varsayılan olarak her şey kendi PC'nde kalır. İki taramayı **Karşılaştır** diyerek sonradan nelerin değiştiğini görebilir, arka planda **sistem tepsisinde (`--tray`) nöbetçi** çalıştırıp yeni çökmede anında bildirim alabilir ve forum/teknik destek için kişisel bilgilerin gizlendiği **logolu HTML, Markdown, PDF ve `.zip`** raporu oluşturabilirsin. |
+| **🔒 Gizlilik, Manuel Güncelleme Kontrolü & Raporlar** | **Reklam, üyelik, telemetri veya arka planda gizli bağlantı yok** — istersen sol alttaki **`Güncelleme Kontrol Et`** butonuyla yalnızca tıkladığında GitHub Releases'ten yeni sürüm kontrol edebilirsin. İki taramayı **Karşılaştır** diyerek farkları görebilir, **sistem tepsisinde (`--tray`) nöbetçi** çalıştırabilir ve kişisel bilgilerin gizlendiği **HTML, Markdown, PDF ve `.zip`** raporu oluşturabilirsin. |
 
 > [!NOTE]
 > **Sürücü ve Döküm Tarihleri Neden Bazen `2006-06-21`, `1970-01-01` veya Gelecek Bir Tarih Görünebilir?**
@@ -54,12 +55,13 @@ Your PC suddenly restarted, a game froze, a blue screen flashed by, or your SSD 
 | Feature | How It Helps You Every Day |
 | :--- | :--- |
 | **🔵 BSOD, Silent Crashes & Photo Reading** | Instantly see why Windows crashed and which driver or file caused it. Also catches silent **GPU/USB/WHEA resets (`LiveKernelReports`)** and **app crashes (WER)**. Drop in a **phone photo of a blue screen** to read it offline, drag-and-drop someone else's `.dmp` / `.evtx` files, or run optional one-click WinDbg `!analyze -v`. |
-| **📋 Plain-English Event Logs & Update Check** | Translates cryptic Windows error codes using **65 built-in troubleshooting rules**, filters out harmless noise, groups related failures into **Root-Cause Cards**, and checks whether issues started within **72 hours of a Windows Update**. |
-| **📈 Live System Monitor, Hardware & SSD Health (NVMe SMART)** | Track live CPU, RAM & NVIDIA GPU graphs **without installing risky kernel drivers** (safe for anti-cheat & antivirus!). Check if RAM **XMP/EXPO** is enabled, view **TPM 2.0 / Secure Boot / VBS / HAGS** flags, BIOS age warnings, and real NVMe **temperature, wear (`%`), total written (`TBW`), spare (`%`), and uptime**. |
+| **📋 Plain-English Event Logs, Deep XML & Update Check** | Translates cryptic Windows error codes using **95 built-in troubleshooting rules** (including anti-cheat, modern GPU/game, and NVMe/storage errors) and filters out harmless noise. Unpacks raw **`Kernel-Power 41`** and **`WHEA-Logger`** XML evidence to tell *genuine power loss vs. hidden BSOD vs. forced power button vs. sleep crash* and pinpoint `PCIe BDF` / `APIC ID` / `MCA Bank`. Checks whether errors started within **72 hours of a Windows Update**. |
+| **📈 Live Monitor (NVML / PDH), Boot Time, Battery & SSD Health** | Track live CPU, RAM & GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) graphs **without installing risky kernel drivers**. Check RAM **XMP/EXPO**, **TPM 2.0 / Secure Boot / VBS / HAGS**, BIOS age, **boot time & top 5 slowdowns (`Event 100/101`)**, laptop **battery health (`%`, mWh, cycles)**, wake sources, and real NVMe **temperature, wear (`%`), total written (`TBW`), spare (`%`), and uptime**. |
 | **💾 Fast "What's Filling My Drive?" Analyzer** | Indexes hundreds of thousands of files in seconds (`NTFS $MFT`) with a **category chart, folder tree, interactive space map, and Top 100 largest files**. Includes live USB hot-plug drive cards and a searchable **Installed Apps** list. |
-| **🛠️ Drivers, Startup Conflicts & Safe Repair** | Spot outdated/problematic GPU & PnP drivers and conflicting background tools (**overlapping overlays, anti-cheat conflicts, duplicate antivirus**). Run Windows' built-in diagnostic and repair tools (`DISM`, `sfc`, `chkdsk`, memory check, battery & sleep reports) from one confirmed live console — no memorizing commands. |
+| **🛡️ Kernel-Level (Ring 0) Driver Inspector** | Dedicated **Kernel (Ring 0)** view lists active kernel-mode **`.sys` drivers** read-only without admin (**Anti-Cheat, Security/AV, OC/RGB/Sensor, VPN/Network, Hardware**). Hide Microsoft inbox drivers, spot **unusual paths (`Temp`/`AppData`/`Users`), missing-on-disk files, or publisher-less external drivers** flagged at the top with `⚠`, open their folder on double-click, or search Events in one click. |
+| **🛠️ Official Driver Center, Conflicts & Safe Repair** | Spot missing/errored devices (`Code 28` / `Code 1`), install Microsoft-signed WHQL updates safely (BIOS check-only), create essential/full backups, install `.cab`/`.zip` packages with `SUBSYS` mismatch guards, catch real background conflicts (**overlapping overlays, anti-cheat, duplicate antivirus**), and run safe Windows tools (`DISM`, `sfc`, `chkdsk`, memory check, battery & sleep reports). |
 | **🤖 Optional AI Support — 4 Choices, Your Rules** | **Works 100% offline with zero AI required!** Whenever you want a friendly **3-step plain-language action plan**, connect any of these **4 options**:<br>• **On your own PC (free & offline):** **Ollama** or **LM Studio** — your data never leaves your computer.<br>• **Cloud AI (bring your own API key):** **Google Gemini** or **OpenRouter** *(including free models)* — PC name and username are automatically hidden when selected. |
-| **🔒 Privacy, "What Changed?" Diff & Shareable Reports** | **No ads, no accounts, no telemetry.** Compare baseline snapshots to see what changed over time, run the quiet **System Tray Sentinel (`--tray`)** for instant crash alerts, and export anonymized, branded **HTML, Markdown, PDF & `.zip`** reports ready for forums or tech support. |
+| **🔒 Privacy, Manual Update Check & Shareable Reports** | **No ads, no accounts, no telemetry, no background update pings** — click **Check for Updates** only when you want to check GitHub Releases. Compare baseline snapshots, run the quiet **System Tray Sentinel (`--tray`)**, and export anonymized **HTML, Markdown, PDF & `.zip`** reports. |
 
 > [!NOTE]
 > **Why do some driver or dump dates show `2006-06-21`, `1970-01-01`, or an unusual date?**
@@ -79,12 +81,13 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 | Función | ¿En qué te ayuda en el día a día? |
 | :--- | :--- |
 | **🔵 Pantalla Azul (BSOD), Fallos Silenciosos y Fotos** | Descubre al instante por qué se cerró Windows y qué controlador o archivo lo provocó. También detecta **reinicios silenciosos de GPU/USB/WHEA (`LiveKernelReports`)** y **cierres de apps (WER)**. Puedes arrastrar una **foto hecha con el móvil** para leerla sin conexión, abrir archivos `.dmp` / `.evtx` de otro PC o ejecutar WinDbg `!analyze -v` opcional. |
-| **📋 Registros Fáciles de Entender y Control de Actualizaciones** | Traduce códigos confusos de Windows con **65 reglas integradas**, oculta el ruido sin importancia, agrupa fallos relacionados en **Tarjetas de Causa Raíz** y te muestra si los errores comenzaron tras una **actualización de Windows (±72 h)**. |
-| **📈 Monitor en Vivo, Hardware y Vida del SSD (NVMe SMART)** | Observa gráficas en vivo de CPU, RAM y GPU NVIDIA **sin instalar drivers de kernel riesgosos** (seguro con anti-cheats y antivirus). Revisa si tu RAM usa **XMP/EXPO**, el estado de **TPM 2.0 / Arranque Seguro / VBS / HAGS**, la edad del BIOS y los datos reales NVMe: **temperatura, desgaste (`%`), total escrito (`TBW`), reserva (`%`) y tiempo de uso**. |
+| **📋 Registros Claros, XML Profundo y Control de Actualizaciones** | Traduce códigos confusos de Windows con **95 reglas integradas** (incluyendo anti-cheat, juegos/GPU modernos y almacenamiento), oculta ruido irrelevante y analiza el XML de **`Kernel-Power 41`** y **`WHEA-Logger`** para distinguir *corte eléctrico real, BSOD oculto, botón de apagado o fallo de suspensión* e identificar `PCIe BDF` / `APIC ID` / `MCA Bank`. Además revisa si los errores empezaron tras una **actualización de Windows (±72 h)**. |
+| **📈 Monitor en Vivo (NVML / PDH), Arranque, Batería y SSD** | Observa gráficas en vivo de CPU, RAM y GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) **sin instalar drivers de kernel riesgosos**. Revisa **XMP/EXPO**, **TPM 2.0 / Arranque Seguro / VBS / HAGS**, edad del BIOS, **tiempo de arranque y los 5 mayores retrasos (`Evento 100/101`)**, **salud de batería (`%`, mWh, ciclos)**, orígenes de activación y datos reales NVMe (**temperatura, desgaste `%`, `TBW`, reserva y horas**). |
 | **💾 Analizador Rápido "¿Qué ocupa mi disco?"** | Escanea cientos de miles de archivos en segundos (`NTFS $MFT`) con **gráfico circular, árbol de carpetas, mapa visual de espacio y los 100 archivos más grandes**. Incluye tarjetas en vivo con detección USB y lista buscable de **Aplicaciones Instaladas**. |
-| **🛠️ Controladores, Conflictos y Reparación Segura** | Detecta controladores GPU/PnP antiguos o problemáticos y programas que chocan en segundo plano (**overlays, anti-cheat, antivirus duplicados**). Ejecuta herramientas seguras de Windows (`DISM`, `sfc`, `chkdsk`, prueba de memoria, informes de batería y suspensión) desde una consola en vivo y con confirmación previa. |
+| **🛡️ Inspector de Controladores Kernel (Ring 0)** | La vista dedicada **Kernel (Ring 0)** muestra los **drivers `.sys` activos** en modo solo lectura y sin requerir administrador (**Anti-Cheat, Seguridad/AV, OC/RGB/Sensor, VPN/Red, Hardware**). Oculta drivers de Microsoft, resalta con `⚠` **rutas inusuales (`Temp`/`AppData`/`Users`), archivos ausentes o sin fabricante fuera de System32**, abre su ubicación con doble clic y busca en Eventos en un clic. |
+| **🛠️ Centro Oficial de Drivers, Conflictos y Reparación** | Detecta dispositivos sin controlador (`Code 28` / `Code 1`), instala actualizaciones WHQL oficiales (BIOS solo lectura), crea respaldos esenciales/completos, instala paquetes `.cab`/`.zip` con escudo `SUBSYS`, detecta conflictos reales (**overlays, anti-cheat, antivirus duplicados**) y ejecuta herramientas seguras (`DISM`, `sfc`, `chkdsk`, memoria, batería y suspensión). |
 | **🤖 IA Opcional — 4 Proveedores, Tú Eliges** | **Funciona al 100% sin IA ni internet.** Si deseas un **plan de acción claro en 3 pasos**, puedes conectar cualquiera de estas **4 opciones**:<br>• **En tu propio PC (gratis y sin internet):** **Ollama** o **LM Studio** — tus datos nunca salen de tu equipo.<br>• **IA en la nube (con tu propia clave API):** **Google Gemini** u **OpenRouter** *(incluye modelos gratuitos)* — oculta automáticamente tu nombre de PC y usuario. |
-| **🔒 Privacidad, Comparación e Informes Compartibles** | **Sin anuncios, sin cuentas, sin telemetría.** Compara escaneos anteriores (*¿Qué cambió?*), activa el **centinela en la bandeja (`--tray`)** para avisos inmediatos y exporta informes anónimos con logotipo en **HTML, Markdown, PDF y `.zip`**. |
+| **🔒 Privacidad, Comprobación Manual e Informes** | **Sin anuncios, sin cuentas, sin telemetría ni conexiones en segundo plano** — pulsa **Buscar actualizaciones** solo cuando quieras consultar GitHub Releases. Compara escaneos anteriores, usa el **centinela en bandeja (`--tray`)** y exporta informes anónimos en **HTML, Markdown, PDF y `.zip`**. |
 
 > [!NOTE]
 > **¿Por qué algunas fechas de controladores o volcados muestran `2006-06-21`, `1970-01-01` o una fecha inusual?**
@@ -117,7 +120,7 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
     <td align="center" width="50%" valign="top">
       <strong>Olaylar &amp; Tanı Paneli · Events &amp; Inspector · Eventos y Diagnóstico</strong><br><br>
       <img src="docs/screenshots/events-dark.png" alt="WhyCrash Events Inspector" width="100%"><br>
-      <sub><b>TR:</b> Gruplanmış olaylar, gürültü filtresi, özel yoksayma, 65 kurallı bilgi bankası, 72 saatlik güncelleme ilişkisi ve akıllı onarım bağlantıları.<br><b>EN:</b> Grouped events, noise filter, custom mute rules, 65-rule KB, 72h update correlation, and smart repair deep-links.<br><b>ES:</b> Eventos agrupados, filtro de ruido, reglas de silenciado, base de 65 reglas, correlación de 72 h y enlaces de reparación.</sub>
+      <sub><b>TR:</b> Gruplanmış olaylar, gürültü filtresi, özel yoksayma, 95 kurallı bilgi bankası, derin XML teşhis, 72 saatlik güncelleme ilişkisi ve akıllı onarım bağlantıları.<br><b>EN:</b> Grouped events, noise filter, custom mute rules, 95-rule KB, deep XML diagnostics, 72h update correlation, and smart repair deep-links.<br><b>ES:</b> Eventos agrupados, filtro de ruido, reglas de silenciado, base de 95 reglas, diagnóstico XML, correlación de 72 h y enlaces de reparación.</sub>
     </td>
     <td align="center" width="50%" valign="top">
       <strong>BSOD, LiveKernel &amp; Minidump · BSOD &amp; Minidump Parser · Volcados BSOD y LiveKernel</strong><br><br>
@@ -189,6 +192,19 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.7.1'da Neler Yeni? — Derin XML Teşhis, Çekirdek (Ring 0) İzleyici & 95 Kurallı Bilgi Bankası
+
+> **Neyi neden yaptım?** Gerçek sistemlerde yapılan denemelerde *"Kernel-Power 41 çıktı ama elektrik mi kesildi yoksa gizli mavi ekran mı verdi?"*, *"AMD/Intel GPU'da canlı grafik neden boş?"* ve *"Çekirdek (Ring 0) tarafında hangi 3. parti sürücüler çalışıyor?"* soruları hep öne çıkıyordu. Bu sürümde hem **teşhis doğruluğunu** hem de **görünürlüğü** bir üst seviyeye taşıdım — tamamen sürücüsüz ve sıfır arka plan telemetrisiyle.
+
+- **Derin XML Teşhis (`Kernel-Power 41` & `WHEA-Logger`):** Olaylar sekmesindeki **Kesin XML Kanıtı** kutusu ham `<EventData>` alanlarını okuyup `Kernel-Power 41` için 4 durumu (**gizli mavi ekran**, **güç tuşuna basılı tutma**, **uyku çökmesi**, **gerçek elektrik kesintisi**), `WHEA-Logger` için de `APIC ID`, `MCA Bank` ve `PCIe BDF` hattını ` · ` ayırıcılı okunabilir chiplerle gösterir.
+- **Yeni 8. Kategori — `Çekirdek (Ring 0)` İzleyici:** Sol menüde bağımsız, salt-okunur ve yönetici izni gerektirmeyen aktif `.sys` çekirdek sürücü sayfası (`advapi32` + `winreg` + `version.dll`). Üstte **4 KPI kartı**, kategori filtresi, **`Microsoft Windows sürücülerini gizle`** *(boş `ImagePath` için otomatik `System32\drivers\<servis>.sys` çözümlemesi ve 23 çekirdek Windows servis filtresiyle)*, 30+ donanım üreticisi için otomatik **`Donanım Sürücüsü`** sınıflandırması, **çift tık / sağ tık** (`Konumu Aç`, `Yolu Kopyala`, `Olaylarda Ara`) ve tam yol görünümü (`wordWrap(False)`) eklendi.
+- **Şüpheli Ring 0 Konum / Anomali Vurguları:** Sahte *"virüs!"* alarmı üretmeden olgusal 3 kontrol eklendi — **`Temp` / `AppData` / `Users` / `Downloads` / `$Recycle.Bin`** altından çalışan, **diskten silinmiş** veya **`System32`/`DriverStore` dışında yayıncısız** sürücüler `⚠` ile en üstte vurgulanır.
+- **Açılış Süresi (`Olay 100/101`), Pil Sağlığı & Uyandıranlar:** Donanım & Araçlar sekmesine eşik renkli son açılış süresi (`≥ 90 sn` kırmızı, `≥ 45 sn` sarı, altı yeşil), en çok yavaşlatan **ilk 5** uygulama, laptop **pil sağlığı (`%`, mWh, döngü)** ve ham NT yolları temizlenmiş **`powercfg /waketimers` / `/lastwake`** özeti eklendi.
+- **AMD / Intel Canlı GPU Telemetrisi (`PDH` Fallback):** NVIDIA `nvml.dll` olmayan sistemlerde Windows **`pdh.dll`** sayaçlarıyla sıfır sürücü ve sıfır PowerShell kullanarak canlı GPU kullanımı ve VRAM takibi eklendi (sıcaklık dürüstçe `Yok (Windows PDH)` gösterilir).
+- **95 Kurallı Bilgi Bankası (`65 → 95`) & Akıllı Eşleşme:** Riot Vanguard (`vgk.sys`), Easy Anti-Cheat, BattlEye, FACEIT AC, Ricochet, DXGI `0x887A0005`, Intel Arc/UHD, `GameInput`, `dwm.exe`, `stornvme 129`, `disk 157`, `ntfs 98`, `USBXHCI`, `WHEA 17/18/46`, Modern Standby `506/507`, `TPM-WMI 1796/1801` vb. eklendi; eşleştirici artık genel catch-all yerine en özgül kuralı seçer.
+- **Gizlilik Öncelikli Manuel Güncelleme Kontrolü:** Sol alt menüdeki **`Güncelleme Kontrol Et`** butonu yalnızca tıkladığında GitHub Releases'e bağlanır (arka planda asla ağ çağrısı yapmaz), yerel dilde sürüm notlarını **`Segoe UI`** fontuyla ve `GitHub'daki son sürüm` başlığıyla gösterir.
+- **Gerçek Sistem Düzeltmeleri:** Kapalı olmasına rağmen yanlış alarm veren `nvcontainer.exe` / salt `discord.exe` / salt `msiafterburner.exe` overlay eşleşmeleri düzeltildi; `sn` ve Türkçe uptime (`g`/`sa`/`dk`) birimleri tutarlı hale getirildi.
 
 ### 🎉 v1.7.0'da Neler Yeni? — Hibrit Resmi Sürücü Komuta Merkezi
 
@@ -371,15 +387,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.7.0 paket içeriği (`releases/v1.7.0/`):** `WhyCrash.exe`, `WhyCrash-v1.7.0-win64.zip`, `WhyCrash-v1.7.0-win64.rar`, `SHA256SUMS.txt`
+- **v1.7.1 paket içeriği (`releases/v1.7.1/`):** `WhyCrash.exe`, `WhyCrash-v1.7.1-win64.zip`, `WhyCrash-v1.7.1-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.7.0 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.7.1 (`WhyCrash.exe`) SHA-256:**
 ```text
-0fc74ad804e4807d017212d6d041ac9287a3a3a017be3fb89ec857b3121d3a30
+22028f1153896ea7f7b723f71bc0529bbfb173deb469d2eaef56ef647f7fe9ee
 ```
 
 ```powershell
@@ -406,6 +422,19 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🎉 What's New in v1.7.1 — Precision XML Diagnostics, Kernel (Ring 0) Inspector & 95-Rule KB
+
+> **Why I built this:** Testing across real Windows PCs made three gaps obvious: separating hidden BSODs from real power loss in `Kernel-Power 41`, showing live GPU usage on AMD/Intel-only rigs without risky kernel drivers, and letting users clearly see which 3rd-party `.sys` drivers actually run in Ring 0. **v1.7.1** closes all three while keeping WhyCrash completely driverless and privacy-first.
+
+- **Deep XML Precision Diagnostics (`Kernel-Power 41` & `WHEA-Logger`):** Extracts `<EventData>` XML to distinguish all four `Kernel-Power 41` causes (hidden BSOD / forced power button / sleep crash / genuine power loss) and surfaces `APIC ID`, `MCA Bank`, and `PCIe BDF` chips cleanly separated with ` · `.
+- **New 8th View — `Kernel (Ring 0)` Driver Inspector:** Standalone read-only view listing active kernel-mode `.sys` drivers without admin (`advapi32` + `winreg` + `version.dll`). Includes 4 KPI cards, category filter, **`Hide Microsoft Windows drivers`** (with automatic `System32\drivers\<svc>.sys` path resolution and 23 core Windows inbox filters), 30+ hardware vendor auto-classification, full non-wrapping file paths, and double-click / context menu (`Open Location`, `Copy Path`, `Search Events`).
+- **Factual Ring 0 Anomaly Flags:** Without screaming false "virus!" alerts, flags drivers running from **`Temp` / `AppData` / `Users` / `Downloads` / `$Recycle.Bin`**, **missing on disk**, or **lacking publisher metadata outside `System32`/`DriverStore`** at the top with `⚠`.
+- **Boot Performance (`Event 100/101`), Battery Health & Wake Sources:** Adds threshold-colored boot time (`≥ 90s` critical, `≥ 45s` warning), top 5 slowdowns with explanation tooltip, laptop battery health (`%`, mWh, cycles), and cleaned `powercfg /waketimers` & `/lastwake` summaries.
+- **AMD / Intel Live GPU Telemetry (`PDH` Fallback):** Falls back to driverless Windows `pdh.dll` GPU counters whenever NVIDIA `nvml.dll` is unavailable (temperature honestly shown as `N/A (Windows PDH)`).
+- **95-Rule Audited Knowledge Base (`65 → 95`):** Adds Riot Vanguard (`vgk.sys`), EAC, BattlEye, FACEIT AC, Ricochet, DXGI `0x887A0005`, Intel Arc/UHD, `GameInput`, `dwm.exe`, `stornvme 129`, `disk 157`, `ntfs 98`, `USBXHCI`, `WHEA 17/18/46`, Modern Standby `506/507`, `TPM-WMI 1796/1801`, and smarter specificity matching.
+- **Privacy-First Manual Update Checker:** Sidebar **`Check for Updates`** button connects to GitHub Releases *only when clicked* (never in the background), displaying localized release notes in crisp `Segoe UI` with the latest GitHub tag header.
+- **Real-PC Bugfixes:** Removed false-positive overlay alerts triggered by `nvcontainer.exe`, plain `discord.exe`, and `msiafterburner.exe`; cleaned NT device paths in wake timers; fixed `DriverStore` path clipping; unified seconds & localized uptime units.
 
 ### 🎉 What's New in v1.7.0 — Hybrid Official Driver Command Center
 
@@ -577,9 +606,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.7.0):**
+- **SHA-256 (`WhyCrash.exe` v1.7.1):**
 ```text
-0fc74ad804e4807d017212d6d041ac9287a3a3a017be3fb89ec857b3121d3a30
+22028f1153896ea7f7b723f71bc0529bbfb173deb469d2eaef56ef647f7fe9ee
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -591,6 +620,19 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Novedades en v1.7.1 — Diagnóstico XML Preciso, Inspector Kernel (Ring 0) y Base de 95 Reglas
+
+> **¿Por qué hice esta actualización?** Al probar en equipos reales aparecieron tres necesidades claras: distinguir un BSOD oculto de un corte eléctrico real en `Kernel-Power 41`, mostrar actividad de GPU en vivo en PCs AMD/Intel sin drivers de kernel y ver con claridad qué controladores `.sys` de terceros corren en Ring 0. **v1.7.1** resuelve las tres manteniendo WhyCrash 100% libre de drivers y centrado en la privacidad.
+
+- **Diagnóstico XML Profundo (`Kernel-Power 41` y `WHEA-Logger`):** Lee `<EventData>` XML para distinguir las 4 causas de `Kernel-Power 41` (BSOD oculto / botón de apagado / fallo en suspensión / corte eléctrico real) y muestra chips `APIC ID`, `MCA Bank` y `PCIe BDF` separados con ` · `.
+- **Nueva 8.ª Vista — Inspector `Kernel (Ring 0)`:** Página independiente de solo lectura con controladores `.sys` activos sin necesidad de administrador (`advapi32` + `winreg` + `version.dll`). Incluye 4 tarjetas KPI, filtro por categoría, **`Ocultar drivers de Microsoft Windows`** (con resolución automática de `System32\drivers\<svc>.sys` y 23 servicios core), clasificación automática de 30+ fabricantes de hardware, rutas completas sin recortar y menú contextual/doble clic (`Abrir ubicación`, `Copiar ruta`, `Buscar en Eventos`).
+- **Indicadores Objetivos de Anomalías Ring 0:** Sin falsas alarmas de "virus", resalta con `⚠` arriba del todo controladores en **`Temp` / `AppData` / `Users` / `Downloads` / `$Recycle.Bin`**, **ausentes en disco** o **sin fabricante fuera de `System32`/`DriverStore`**.
+- **Rendimiento de Arranque (`Evento 100/101`), Batería y Activación:** Añade tiempo de arranque con color por umbral (`≥ 90s` crítico, `≥ 45s` aviso), top 5 retrasos con tooltip, salud de batería en portátiles (`%`, mWh, ciclos) y resúmenes limpios de `powercfg /waketimers` y `/lastwake`.
+- **Telemetría GPU AMD / Intel (`PDH` Fallback):** Usa contadores nativos `pdh.dll` sin drivers ni PowerShell cuando no existe `nvml.dll` (temperatura mostrada honestamente como `N/D (Windows PDH)`).
+- **Base de Conocimientos de 95 Reglas (`65 → 95`):** Suma Riot Vanguard (`vgk.sys`), EAC, BattlEye, FACEIT AC, Ricochet, DXGI `0x887A0005`, Intel Arc/UHD, `GameInput`, `dwm.exe`, `stornvme 129`, `disk 157`, `ntfs 98`, `USBXHCI`, `WHEA 17/18/46`, Modern Standby `506/507`, `TPM-WMI 1796/1801` y mejor selección por especificidad.
+- **Comprobador Manual de Actualizaciones (Privacidad Primero):** Botón **`Buscar actualizaciones`** que consulta GitHub Releases *solo al pulsar*, mostrando notas traducidas en `Segoe UI` con la última versión en GitHub.
+- **Correcciones Reales:** Se eliminaron falsos positivos de overlay por `nvcontainer.exe`, `discord.exe` normal y `msiafterburner.exe`; se limpiaron rutas NT en temporizadores; se corrigió el recorte en `DriverStore` y se unificaron unidades de tiempo.
 
 ### 🎉 Novedades en v1.7.0 — Centro Oficial Híbrido de Controladores
 
@@ -762,9 +804,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.7.0):**
+- **SHA-256 (`WhyCrash.exe` v1.7.1):**
 ```text
-0fc74ad804e4807d017212d6d041ac9287a3a3a017be3fb89ec857b3121d3a30
+22028f1153896ea7f7b723f71bc0529bbfb173deb469d2eaef56ef647f7fe9ee
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -778,13 +820,17 @@ WhyCrash/
 ├── core/
 │   ├── utils.py                # PyInstaller paths, UAC, startup registry, anonymizer
 │   ├── i18n.py                 # Live EN / TR / ES translator
-│   ├── event_reader.py         # Get-WinEvent / .evtx / Get-HotFix + Live Watch & dump sentinel
+│   ├── event_reader.py         # Get-WinEvent / .evtx / Get-HotFix + XML EventData & Live Watch
+│   ├── precision_diagnostics.py# Deep XML Kernel-Power 41 & WHEA-Logger diagnostics
 │   ├── event_translator.py     # Offline TR <-> EN <-> ES raw event translator
 │   ├── dump_scanner.py         # MDMP/PAGEDU64 & LiveKernelReports parser + WinDbg installer
 │   ├── bsod_photo.py           # Native Windows.Media.Ocr BSOD photo parser
 │   ├── hardware_scanner.py     # CPU/RAM XMP/EXPO, TPM/Security flags & NVMe SMART (Log 0x02 / TBW)
-│   ├── live_telemetry.py       # Driverless live CPU/RAM/NVIDIA GPU (nvml.dll) telemetry
-│   ├── startup_scanner.py      # Startup items & overlay/anti-cheat/AV conflict detector
+│   ├── boot_battery_scanner.py # Boot perf (Events 100/101), battery health & wake sources
+│   ├── live_telemetry.py       # Driverless live CPU/RAM/GPU (nvml.dll + Windows pdh.dll)
+│   ├── startup_scanner.py      # Startup items & tightened overlay/anti-cheat/AV conflict detector
+│   ├── kernel_scanner.py       # Read-only Ring 0 active .sys driver scanner (advapi32 + version.dll)
+│   ├── app_updater.py          # Privacy-first manual GitHub Releases update checker
 │   ├── ntfs_mft.py             # Pure-Python read-only NTFS $MFT scanner
 │   ├── storage_scanner.py      # Live drives, hybrid disk analyzer & installed apps reader
 │   ├── wer_scanner.py          # Win32_ReliabilityRecords app crash summary collector
@@ -801,14 +847,15 @@ WhyCrash/
 │   ├── reporter.py             # Anonymized HTML, Markdown, PDF & .zip support bundle exporter
 │   └── demo_data.py            # Synthetic demo dataset (BSOD, LKR, SMART/TBW, WER, baseline)
 ├── ui/
-│   ├── main_window.py          # 7-view shell with Tray Sentinel (--tray), USB WM_DEVICECHANGE & DnD
+│   ├── main_window.py          # 8-view shell with Tray Sentinel (--tray), USB WM_DEVICECHANGE & DnD
 │   ├── overview_tab.py         # KPIs, Health v2, Incidents, AI Advisor, Chart & WER summary
-│   ├── events_tab.py           # Events filter/inspector, Mute, .evtx import & smart repair links
+│   ├── events_tab.py           # Events filter/inspector, XML evidence box, Mute & repair links
 │   ├── bsod_tab.py             # BSOD, LiveKernelReports, App Dumps, WinDbg & smart repair links
 │   ├── updates_tab.py          # Windows Updates tab with category filters & 72h impact
 │   ├── drivers_tab.py          # Featured GPU cards & searchable PnP driver inventory
-│   ├── hardware_tools_tab.py   # Live System Monitor, SMART/TBW, Startup Conflicts & repair toolbox
+│   ├── hardware_tools_tab.py   # Live Monitor (NVML/PDH), Boot/Battery, SMART/TBW & repair toolbox
 │   ├── storage_tab.py          # Storage & Apps: drives, folder tree, treemap, large files & apps
+│   ├── kernel_tab.py           # Read-only Ring 0 active .sys driver inspector with anomaly flags
 │   ├── incident_dialog.py      # Correlated incident timeline, repair links & AI root-cause
 │   ├── diff_dialog.py          # Baseline Snapshot & Diff comparison modal
 │   ├── ignore_rules_dialog.py  # Custom muted rules manager modal
@@ -816,12 +863,13 @@ WhyCrash/
 │   ├── ai_dialog.py            # Local & BYOK Cloud AI settings dialog
 │   ├── bsod_photo_dialog.py    # BSOD Photo Analyzer modal
 │   ├── driver_update_dialog.py # WUA driver updater, backup/restore & .cab/.zip installer modals
+│   ├── app_update_dialog.py    # Privacy-first manual GitHub Releases update checker modal
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 119-test unittest suite (15 files: core, UI, drivers, MFT, telemetry, i18n)
-├── data/error_kb.json          # 65 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (779 keys x 3 languages)
+├── tests/                      # 133-test unittest suite (16 files: core, UI, Ring 0, XML, MFT, i18n)
+├── data/error_kb.json          # 95 audited trilingual (EN/TR/ES) diagnostic rules
+├── locales/{en,tr,es}.json     # UI catalogs (875 keys x 3 languages)
 ├── assets/
 │   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
 │   └── icon.ico                # Multi-resolution Windows app icon

@@ -17,6 +17,154 @@ from typing import Any
 
 _NVML_SUCCESS = 0
 _NVML_TEMPERATURE_GPU = 0
+_PDH_FMT_DOUBLE = 0x00000200
+_PDH_MORE_DATA = 0x800007D2
+_PDH_ERROR_SUCCESS = 0
+
+
+class _PdhCounterValueUnion(ctypes.Union):
+    _fields_ = [
+        ("longValue", ctypes.c_long),
+        ("doubleValue", ctypes.c_double),
+        ("largeValue", ctypes.c_longlong),
+        ("ansiStringValue", ctypes.c_char_p),
+        ("wideStringValue", ctypes.c_wchar_p),
+    ]
+
+
+class _PdhFmtCounterValue(ctypes.Structure):
+    _fields_ = [
+        ("CStatus", wintypes.DWORD),
+        ("value", _PdhCounterValueUnion),
+    ]
+
+
+class _PdhFmtCounterValueItemW(ctypes.Structure):
+    _fields_ = [
+        ("szName", wintypes.LPWSTR),
+        ("FmtValue", _PdhFmtCounterValue),
+    ]
+
+
+class _PdhGpuReader:
+    """Driverless Windows PDH GPU reader for AMD Radeon / Intel Arc / UHD GPUs."""
+
+    def __init__(self) -> None:
+        self._pdh: Any | None = None
+        self._query = ctypes.c_void_p()
+        self._util_counter = ctypes.c_void_p()
+        self._mem_counter = ctypes.c_void_p()
+        self._active = False
+        if sys.platform != "win32":
+            return
+        try:
+            pdh = ctypes.windll.pdh
+            _configure_fn(pdh.PdhOpenQueryW, [wintypes.LPCWSTR, ctypes.c_size_t, ctypes.POINTER(ctypes.c_void_p)], ctypes.c_long)
+            _configure_fn(
+                pdh.PdhAddEnglishCounterW,
+                [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_size_t, ctypes.POINTER(ctypes.c_void_p)],
+                ctypes.c_long,
+            )
+            _configure_fn(pdh.PdhCollectQueryData, [ctypes.c_void_p], ctypes.c_long)
+            _configure_fn(
+                pdh.PdhGetFormattedCounterArrayW,
+                [
+                    ctypes.c_void_p,
+                    wintypes.DWORD,
+                    ctypes.POINTER(wintypes.DWORD),
+                    ctypes.POINTER(wintypes.DWORD),
+                    ctypes.c_void_p,
+                ],
+                ctypes.c_long,
+            )
+            _configure_fn(pdh.PdhCloseQuery, [ctypes.c_void_p], ctypes.c_long)
+
+            if pdh.PdhOpenQueryW(None, 0, ctypes.byref(self._query)) != _PDH_ERROR_SUCCESS:
+                return
+            rc_u = pdh.PdhAddEnglishCounterW(
+                self._query,
+                r"\GPU Engine(*engtype_3D)\Utilization Percentage",
+                0,
+                ctypes.byref(self._util_counter),
+            )
+            rc_m = pdh.PdhAddEnglishCounterW(
+                self._query,
+                r"\GPU Adapter Memory(*)\Dedicated Usage",
+                0,
+                ctypes.byref(self._mem_counter),
+            )
+            if rc_u != _PDH_ERROR_SUCCESS and rc_m != _PDH_ERROR_SUCCESS:
+                pdh.PdhCloseQuery(self._query)
+                self._query = ctypes.c_void_p()
+                return
+            if rc_u != _PDH_ERROR_SUCCESS:
+                self._util_counter = ctypes.c_void_p()
+            if rc_m != _PDH_ERROR_SUCCESS:
+                self._mem_counter = ctypes.c_void_p()
+
+            self._pdh = pdh
+            pdh.PdhCollectQueryData(self._query)
+            self._active = True
+        except Exception:
+            self.close()
+
+    @property
+    def active(self) -> bool:
+        return self._active
+
+    def _sum_counter_array(self, counter: ctypes.c_void_p) -> float | None:
+        if not self._active or self._pdh is None or not counter.value:
+            return None
+        buf_size = wintypes.DWORD(0)
+        item_count = wintypes.DWORD(0)
+        rc = self._pdh.PdhGetFormattedCounterArrayW(
+            counter, _PDH_FMT_DOUBLE, ctypes.byref(buf_size), ctypes.byref(item_count), None
+        )
+        if rc != _PDH_MORE_DATA and rc != _PDH_ERROR_SUCCESS:
+            return None
+        if buf_size.value == 0:
+            return None
+        raw = ctypes.create_string_buffer(buf_size.value)
+        rc = self._pdh.PdhGetFormattedCounterArrayW(
+            counter, _PDH_FMT_DOUBLE, ctypes.byref(buf_size), ctypes.byref(item_count), raw
+        )
+        if rc != _PDH_ERROR_SUCCESS or item_count.value == 0:
+            return None
+        items = ctypes.cast(raw, ctypes.POINTER(_PdhFmtCounterValueItemW))
+        total = 0.0
+        for i in range(int(item_count.value)):
+            fv = items[i].FmtValue
+            if fv.CStatus in (0, 1):
+                val = float(fv.value.doubleValue)
+                if math.isfinite(val) and val > 0:
+                    total += val
+        return total
+
+    def sample(self) -> tuple[int | None, int | None]:
+        if not self._active or self._pdh is None:
+            return None, None
+        try:
+            if self._pdh.PdhCollectQueryData(self._query) != _PDH_ERROR_SUCCESS:
+                return None, None
+            util_sum = self._sum_counter_array(self._util_counter)
+            mem_sum = self._sum_counter_array(self._mem_counter)
+            util_pct = max(0, min(100, int(round(util_sum)))) if util_sum is not None else None
+            vram_mb = max(0, int(round(mem_sum / (1024.0 * 1024.0)))) if mem_sum is not None else None
+            return util_pct, vram_mb
+        except Exception:
+            return None, None
+
+    def close(self) -> None:
+        if self._pdh is not None and self._query.value:
+            try:
+                self._pdh.PdhCloseQuery(self._query)
+            except Exception:
+                pass
+        self._query = ctypes.c_void_p()
+        self._util_counter = ctypes.c_void_p()
+        self._mem_counter = ctypes.c_void_p()
+        self._pdh = None
+        self._active = False
 
 
 @dataclass(slots=True)
@@ -33,6 +181,7 @@ class LiveTelemetrySample:
     gpu_vram_used_mb: int | None = None
     gpu_vram_total_mb: int | None = None
     cpu_temp_c: int | None = None
+    gpu_source: str = ""  # "NVML" | "PDH" | ""
 
 
 class _FILETIME(ctypes.Structure):
@@ -111,7 +260,7 @@ def _configure_fn(fn: Any, argtypes: list[Any] | None, restype: Any) -> None:
 class LiveTelemetryReader:
     """Driverless live telemetry reader using Win32 ctypes and optional NVML."""
 
-    def __init__(self, load_nvml: bool = True) -> None:
+    def __init__(self, load_nvml: bool = True, load_pdh: bool | None = None) -> None:
         self._kernel32: Any | None = None
         if sys.platform == "win32":
             try:
@@ -123,6 +272,7 @@ class LiveTelemetryReader:
         self._nvml: Any | None = None
         self._nvml_initialized = False
         self._nvml_handle: ctypes.c_void_p | None = None
+        self._pdh_gpu: Any | None = None
         self._gpu_name = ""
         self._demo_step = 0
         self._closed = False
@@ -132,11 +282,24 @@ class LiveTelemetryReader:
 
         if load_nvml:
             self._init_nvml()
+        use_pdh = load_nvml if load_pdh is None else bool(load_pdh)
+        if not (self._nvml is not None and self._nvml_handle is not None) and use_pdh:
+            self._init_pdh()
+
+    def _init_pdh(self) -> None:
+        try:
+            reader = _PdhGpuReader()
+            if reader.active:
+                self._pdh_gpu = reader
+        except Exception:
+            self._pdh_gpu = None
 
     @property
     def has_gpu_telemetry(self) -> bool:
-        """True when an NVIDIA GPU handle was successfully acquired via NVML."""
-        return self._nvml is not None and self._nvml_handle is not None
+        """True when NVIDIA NVML or Windows PDH GPU telemetry is active."""
+        nvml_ok = self._nvml is not None and self._nvml_handle is not None
+        pdh_ok = self._pdh_gpu is not None and bool(getattr(self._pdh_gpu, "active", False))
+        return nvml_ok or pdh_ok
 
     def _prime_cpu_times(self) -> None:
         times = self._get_system_times()
@@ -247,52 +410,57 @@ class LiveTelemetryReader:
         except Exception:
             self._shutdown_nvml()
 
-    def _read_gpu(self) -> tuple[str, int | None, int | None, int | None, int | None]:
-        if not self.has_gpu_telemetry:
-            return "", None, None, None, None
-        dll = self._nvml
-        handle = self._nvml_handle
-        temp_c: int | None = None
-        util_pct: int | None = None
-        vram_used_mb: int | None = None
-        vram_total_mb: int | None = None
+    def _read_gpu(self) -> tuple[str, int | None, int | None, int | None, int | None, str]:
+        if self._nvml is not None and self._nvml_handle is not None:
+            dll = self._nvml
+            handle = self._nvml_handle
+            temp_c: int | None = None
+            util_pct: int | None = None
+            vram_used_mb: int | None = None
+            vram_total_mb: int | None = None
 
-        try:
-            get_temp = getattr(dll, "nvmlDeviceGetTemperature", None)
-            if get_temp is not None:
-                val = ctypes.c_uint()
-                if get_temp(handle, _NVML_TEMPERATURE_GPU, ctypes.byref(val)) == _NVML_SUCCESS:
-                    temp_c = int(val.value)
-        except Exception:
-            pass
+            try:
+                get_temp = getattr(dll, "nvmlDeviceGetTemperature", None)
+                if get_temp is not None:
+                    val = ctypes.c_uint()
+                    if get_temp(handle, _NVML_TEMPERATURE_GPU, ctypes.byref(val)) == _NVML_SUCCESS:
+                        temp_c = int(val.value)
+            except Exception:
+                pass
 
-        try:
-            get_util = getattr(dll, "nvmlDeviceGetUtilizationRates", None)
-            if get_util is not None:
-                util = _NvmlUtilization()
-                if get_util(handle, ctypes.byref(util)) == _NVML_SUCCESS:
-                    util_pct = max(0, min(100, int(util.gpu)))
-        except Exception:
-            pass
+            try:
+                get_util = getattr(dll, "nvmlDeviceGetUtilizationRates", None)
+                if get_util is not None:
+                    util = _NvmlUtilization()
+                    if get_util(handle, ctypes.byref(util)) == _NVML_SUCCESS:
+                        util_pct = max(0, min(100, int(util.gpu)))
+            except Exception:
+                pass
 
-        try:
-            get_mem = getattr(dll, "nvmlDeviceGetMemoryInfo", None)
-            if get_mem is not None:
-                mem = _NvmlMemory()
-                if get_mem(handle, ctypes.byref(mem)) == _NVML_SUCCESS:
-                    mib = 1024 * 1024
-                    vram_used_mb = int(mem.used // mib)
-                    vram_total_mb = int(mem.total // mib)
-        except Exception:
-            pass
+            try:
+                get_mem = getattr(dll, "nvmlDeviceGetMemoryInfo", None)
+                if get_mem is not None:
+                    mem = _NvmlMemory()
+                    if get_mem(handle, ctypes.byref(mem)) == _NVML_SUCCESS:
+                        mib = 1024 * 1024
+                        vram_used_mb = int(mem.used // mib)
+                        vram_total_mb = int(mem.total // mib)
+            except Exception:
+                pass
 
-        return self._gpu_name, temp_c, util_pct, vram_used_mb, vram_total_mb
+            return self._gpu_name, temp_c, util_pct, vram_used_mb, vram_total_mb, "NVML"
+
+        if self._pdh_gpu is not None and bool(getattr(self._pdh_gpu, "active", False)):
+            util_pct, vram_used_mb = self._pdh_gpu.sample()
+            return (self._gpu_name or "GPU (Windows PDH)"), None, util_pct, vram_used_mb, None, "PDH"
+
+        return "", None, None, None, None, ""
 
     def sample(self) -> LiveTelemetrySample:
         """Read current live metrics. Never fabricates CPU temperature."""
         cpu_pct = self._read_cpu_pct()
         ram_pct, ram_used, ram_total = self._read_ram()
-        gpu_name, gpu_temp, gpu_util, vram_used, vram_total = self._read_gpu()
+        gpu_name, gpu_temp, gpu_util, vram_used, vram_total, gpu_src = self._read_gpu()
         return LiveTelemetrySample(
             cpu_pct=cpu_pct,
             ram_pct=ram_pct,
@@ -304,6 +472,7 @@ class LiveTelemetryReader:
             gpu_vram_used_mb=vram_used,
             gpu_vram_total_mb=vram_total,
             cpu_temp_c=None,
+            gpu_source=gpu_src,
         )
 
     def demo_sample(self, step: int | None = None) -> LiveTelemetrySample:
@@ -340,6 +509,7 @@ class LiveTelemetryReader:
             gpu_vram_used_mb=vram_used,
             gpu_vram_total_mb=vram_total,
             cpu_temp_c=None,
+            gpu_source="NVML",
         )
 
     def _shutdown_nvml(self) -> None:
@@ -356,11 +526,17 @@ class LiveTelemetryReader:
         self._nvml = None
 
     def close(self) -> None:
-        """Gracefully release NVML resources."""
+        """Gracefully release NVML and PDH resources."""
         if self._closed:
             return
         self._closed = True
         self._shutdown_nvml()
+        if self._pdh_gpu is not None:
+            try:
+                self._pdh_gpu.close()
+            except Exception:
+                pass
+            self._pdh_gpu = None
 
     def __enter__(self) -> LiveTelemetryReader:
         return self

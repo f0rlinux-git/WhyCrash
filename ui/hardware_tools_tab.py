@@ -37,6 +37,11 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from core.boot_battery_scanner import (
+    BootBatteryScanWorker,
+    SystemDiagnosticsExtras,
+    generate_demo_boot_and_battery,
+)
 from core.demo_data import generate_demo_hardware
 from core.hardware_scanner import DiskHealthInfo, HardwareScanResult, format_disk_tbw, scan_disks_only
 from core.i18n import Translator
@@ -201,6 +206,8 @@ class HardwareToolsTabWidget(QWidget):
         self._is_demo = False
         self._worker: RepairCommandWorker | None = None
         self._disk_refresh_worker: _DiskRefreshWorker | None = None
+        self._extras_worker: BootBatteryScanWorker | None = None
+        self._extras: SystemDiagnosticsExtras | None = None
         self._last_report_path: str = ""
         self._mono_font = QFont("Consolas", 10)
         self._bold_font = QFont()
@@ -330,6 +337,50 @@ class HardwareToolsTabWidget(QWidget):
         self.bios_hint_lbl.setVisible(False)
         sl.addWidget(self.bios_hint_lbl)
         lay.addWidget(sys_card)
+
+        # 1b. Boot Performance, Battery Health & Wake Sources Card
+        self.extras_card = QFrame()
+        self.extras_card.setProperty("card", True)
+        ex_l = QVBoxLayout(self.extras_card)
+        ex_l.setContentsMargins(16, 12, 16, 12)
+        ex_l.setSpacing(8)
+        ex_hdr = QHBoxLayout()
+        ex_hdr.setSpacing(7)
+        self.extras_icon_lbl = QLabel()
+        self.extras_icon_lbl.setFixedSize(16, 16)
+        self.extras_title_lbl = QLabel()
+        self.extras_title_lbl.setObjectName("sectionTitle")
+        ex_hdr.addWidget(self.extras_icon_lbl)
+        ex_hdr.addWidget(self.extras_title_lbl, 1)
+        ex_l.addLayout(ex_hdr)
+
+        ex_cols = QHBoxLayout()
+        ex_cols.setSpacing(18)
+
+        boot_col = QVBoxLayout()
+        boot_col.setSpacing(4)
+        self.boot_val_lbl = QLabel("—")
+        self.boot_val_lbl.setStyleSheet("font-size: 13px; font-weight: 700;")
+        self.boot_culprits_lbl = QLabel("—")
+        self.boot_culprits_lbl.setWordWrap(True)
+        self.boot_culprits_lbl.setStyleSheet("font-size: 11px;")
+        boot_col.addWidget(self.boot_val_lbl)
+        boot_col.addWidget(self.boot_culprits_lbl)
+        ex_cols.addLayout(boot_col, 1)
+
+        bat_col = QVBoxLayout()
+        bat_col.setSpacing(4)
+        self.bat_val_lbl = QLabel("—")
+        self.bat_val_lbl.setStyleSheet("font-size: 13px; font-weight: 700;")
+        self.wake_val_lbl = QLabel("—")
+        self.wake_val_lbl.setWordWrap(True)
+        self.wake_val_lbl.setStyleSheet("font-size: 11px;")
+        bat_col.addWidget(self.bat_val_lbl)
+        bat_col.addWidget(self.wake_val_lbl)
+        ex_cols.addLayout(bat_col, 1)
+
+        ex_l.addLayout(ex_cols)
+        lay.addWidget(self.extras_card)
 
         # 2. Disk & SMART Health Card
         disk_card = QFrame()
@@ -662,8 +713,8 @@ class HardwareToolsTabWidget(QWidget):
         self.startup_table.verticalHeader().setVisible(False)
         self.startup_table.verticalHeader().setDefaultSectionSize(28)
         self.startup_table.setShowGrid(False)
-        self.startup_table.setMinimumHeight(98)
-        self.startup_table.setMaximumHeight(185)
+        self.startup_table.setMinimumHeight(130)
+        self.startup_table.setMaximumHeight(240)
         lay.addWidget(self.startup_table)
 
         return card
@@ -794,10 +845,14 @@ class HardwareToolsTabWidget(QWidget):
             sub_parts: list[str] = []
             if sample.gpu_name:
                 sub_parts.append(sample.gpu_name)
+            if sample.gpu_source == "PDH" and sample.gpu_temp_c is None:
+                sub_parts.append(self._tx("hw.gpu_pdh_temp_na", "Temp: N/A (Windows PDH)"))
             if sample.gpu_vram_used_mb is not None and sample.gpu_vram_total_mb:
                 sub_parts.append(
                     f"{self._tx('hw.live_vram', 'VRAM')}: {sample.gpu_vram_used_mb}/{sample.gpu_vram_total_mb} MB"
                 )
+            elif sample.gpu_vram_used_mb is not None:
+                sub_parts.append(f"{self._tx('hw.live_vram', 'VRAM')}: {sample.gpu_vram_used_mb} MB")
             self.live_gpu_sub.setText(" · ".join(sub_parts) if sub_parts else "—")
         else:
             self.live_gpu_v.setText("N/A")
@@ -814,8 +869,118 @@ class HardwareToolsTabWidget(QWidget):
         self.tools_demo_lbl.setVisible(is_demo)
         self._render_hardware()
         self.refresh_startup_scan()
+        self.refresh_boot_battery(is_demo=is_demo)
         if self.isVisible():
             self._tick_telemetry()
+
+    def set_boot_battery_data(self, extras: SystemDiagnosticsExtras | None) -> None:
+        self._extras = extras
+        self._render_boot_battery()
+
+    def refresh_boot_battery(self, is_demo: bool = False) -> None:
+        if is_demo:
+            self.set_boot_battery_data(generate_demo_boot_and_battery())
+            return
+        if self._extras_worker is not None and self._extras_worker.isRunning():
+            return
+        self._extras_worker = BootBatteryScanWorker(demo_mode=False, parent=self)
+        self._extras_worker.finished_ok.connect(self._on_extras_finished)
+        self._extras_worker.start()
+
+    def _on_extras_finished(self, extras: object) -> None:
+        self._extras_worker = None
+        if isinstance(extras, SystemDiagnosticsExtras):
+            self.set_boot_battery_data(extras)
+
+    def _render_boot_battery(self) -> None:
+        p = get_palette(self._theme)
+        tr = self._tr
+        ex = self._extras
+        if ex is None:
+            self.boot_val_lbl.setText(f"{self._tx('hw.boot_label', 'Last Boot Time')}: —")
+            self.boot_culprits_lbl.setText("")
+            self.bat_val_lbl.setText(f"{self._tx('hw.bat_title', 'Battery Health')}: —")
+            self.wake_val_lbl.setText("")
+            return
+
+        # Boot performance
+        boot = ex.boot
+        sec = self._tx("hw.sec_short", "s")
+        if boot.available and boot.boot_time_ms > 0:
+            tot_s = boot.boot_time_ms / 1000.0
+            main_s = boot.main_path_ms / 1000.0
+            post_s = boot.post_boot_ms / 1000.0
+            deg_tag = f" ({self._tx('hw.boot_degraded', 'Slower than usual')})" if boot.is_degraded else ""
+            if tot_s >= 90.0:
+                b_col = p["critical"]
+            elif tot_s >= 45.0 or boot.is_degraded:
+                b_col = p["warning"]
+            else:
+                b_col = p["healthy"]
+            self.boot_val_lbl.setText(f"{self._tx('hw.boot_label', 'Last Boot Time')}: {tot_s:.1f} {sec}{deg_tag}")
+            self.boot_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {b_col};")
+            lines = [tr.t("hw.boot_split", main=f"{main_s:.1f}", post=f"{post_s:.1f}")]
+            if boot.culprits:
+                top_c = ", ".join(
+                    f"{c.friendly_name} (+{c.degradation_ms / 1000.0:.1f} {sec})"
+                    if c.degradation_ms > 0
+                    else f"{c.friendly_name} ({c.total_ms / 1000.0:.1f} {sec})"
+                    for c in boot.culprits[:5]
+                )
+                lines.append(f"{self._tx('hw.boot_culprits', 'Top Startup Slowdowns')}: {top_c}")
+            self.boot_culprits_lbl.setText("\n".join(lines))
+            self.boot_culprits_lbl.setToolTip(
+                self._tx(
+                    "hw.boot_culprits_tip",
+                    "Windows Event 101 logs only apps/services that measurably slowed down boot over the last 30 days (top 5 shown).",
+                )
+            )
+            self.boot_culprits_lbl.setStyleSheet(f"font-size: 11px; color: {p['text_muted']};")
+        else:
+            self.boot_val_lbl.setText(f"{self._tx('hw.boot_label', 'Last Boot Time')}: —")
+            self.boot_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {p['text_muted']};")
+            self.boot_culprits_lbl.setText(self._tx("hw.boot_unavailable", "No boot record available."))
+            self.boot_culprits_lbl.setToolTip("")
+            self.boot_culprits_lbl.setStyleSheet(f"font-size: 11px; color: {p['text_muted']};")
+
+        # Battery & Wake Sources
+        bat = ex.battery
+        if bat.present:
+            parts: list[str] = []
+            if bat.health_pct is not None:
+                parts.append(tr.t("hw.bat_health", pct=bat.health_pct))
+                bat_col = p["healthy"] if bat.health_pct >= 80 else (p["warning"] if bat.health_pct >= 60 else p["critical"])
+            else:
+                bat_col = p["text"]
+            if bat.full_charge_capacity_mwh and bat.design_capacity_mwh:
+                parts.append(tr.t("hw.bat_caps", full=bat.full_charge_capacity_mwh, design=bat.design_capacity_mwh))
+            if bat.cycle_count is not None:
+                parts.append(tr.t("hw.bat_cycles", cycles=bat.cycle_count))
+            if bat.charge_pct is not None:
+                chg = f" ({self._tx('hw.bat_charging', 'Charging')})" if bat.is_charging else ""
+                parts.append(tr.t("hw.bat_charge", pct=bat.charge_pct) + chg)
+            self.bat_val_lbl.setText(" · ".join(parts) if parts else self._tx("hw.bat_title", "Battery Health"))
+            self.bat_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {bat_col};")
+        else:
+            self.bat_val_lbl.setText(self._tx("hw.bat_desktop", "Desktop PC (No battery)"))
+            self.bat_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {p['text_muted']};")
+
+        wake_none = self._tx("hw.wake_none", "None recorded")
+        last_w = bat.last_wake_summary or wake_none
+        if bat.wake_timers:
+            first_t = bat.wake_timers[0].strip()
+            if len(first_t) > 85:
+                first_t = first_t[:84].rstrip() + "…"
+            timers_txt = f"{len(bat.wake_timers)} — {first_t}"
+            self.wake_val_lbl.setToolTip("\n".join(bat.wake_timers))
+        else:
+            timers_txt = wake_none
+            self.wake_val_lbl.setToolTip("")
+        self.wake_val_lbl.setText(
+            f"{self._tx('hw.wake_last', 'Last Wake')}: {last_w}\n"
+            f"{self._tx('hw.wake_timers', 'Wake Timers')}: {timers_txt}"
+        )
+        self.wake_val_lbl.setStyleSheet(f"font-size: 11px; color: {p['text_muted']};")
 
     def set_startup_data(self, items: list[StartupItem], conflicts: list[ConflictFinding]) -> None:
         """Explicitly set startup entries and conflicts (used by tests or custom scans)."""
@@ -839,6 +1004,7 @@ class HardwareToolsTabWidget(QWidget):
 
         self.live_icon_lbl.setPixmap(make_pixmap("live", p["accent"], 16))
         self.sys_icon_lbl.setPixmap(make_pixmap("hardware", p["primary"], 16))
+        self.extras_icon_lbl.setPixmap(make_pixmap("clock", p["accent"], 16))
         self.disk_icon_lbl.setPixmap(make_pixmap("disk", p["accent"], 16))
         self.disk_refresh_btn.setIcon(make_icon("scan", p["text"], 13))
         self.disk_detail_bar.setStyleSheet(
@@ -920,6 +1086,7 @@ class HardwareToolsTabWidget(QWidget):
 
         self._render_live_sample(self._last_sample)
         self._render_hardware()
+        self._render_boot_battery()
         self._render_startup()
 
     def retranslate_ui(self) -> None:
@@ -935,9 +1102,10 @@ class HardwareToolsTabWidget(QWidget):
             )
         )
         self.live_ram_k.setText(self._tx("hw.live_ram", "RAM Usage"))
-        self.live_gpu_k.setText(self._tx("hw.live_gpu", "NVIDIA GPU"))
+        self.live_gpu_k.setText(self._tx("hw.live_gpu_any", "GPU (NVML / PDH)"))
 
         self.sys_title_lbl.setText(tr.t("hw.section_system"))
+        self.extras_title_lbl.setText(self._tx("hw.boot_bat_title", "Boot Performance, Battery & Wake Sources"))
         self.disk_title_lbl.setText(tr.t("hw.section_disks"))
         self.disk_refresh_btn.setText(
             tr.t("hw.disk_refreshing") if self._disk_refresh_worker is not None else tr.t("hw.disk_refresh")
@@ -994,6 +1162,7 @@ class HardwareToolsTabWidget(QWidget):
 
         self._render_live_sample(self._last_sample)
         self._render_hardware()
+        self._render_boot_battery()
         self._render_startup()
 
     def _style_pill(self, lbl: QLabel, level: str) -> None:
@@ -1589,6 +1758,9 @@ class HardwareToolsTabWidget(QWidget):
         if self._disk_refresh_worker is not None:
             self._disk_refresh_worker.wait(1500)
             self._disk_refresh_worker = None
+        if self._extras_worker is not None:
+            self._extras_worker.wait(1500)
+            self._extras_worker = None
         if self._worker is not None:
             self._worker.cancel()
             self._worker.wait(1500)

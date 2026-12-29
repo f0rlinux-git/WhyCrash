@@ -30,10 +30,22 @@ class EventRecord:
     event_id: int
     level: int
     message: str
+    event_data: dict[str, str] = field(default_factory=dict)
 
     @property
     def level_name(self) -> str:
         return LEVEL_NAMES.get(self.level, "Information")
+
+
+def _parse_event_data(raw: object) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, str] = {}
+    for k, v in raw.items():
+        ks = str(k or "").strip()
+        if ks and v is not None:
+            out[ks] = str(v).strip()
+    return out
 
 
 @dataclass(slots=True)
@@ -157,6 +169,13 @@ def fetch_events(
         "        if ($parts.Count -gt 0) { $msg = ($parts -join ' | ') } "
         "      }; "
         "      if ($msg.Length -gt 2500) { $msg = $msg.Substring(0, 2500) }; "
+        "      $ed = @{}; "
+        "      if ($e.Id -eq 41 -or $e.ProviderName -like '*WHEA-Logger*') { "
+        "        try { "
+        "          $xml = [xml]$e.ToXml(); "
+        "          foreach ($n in $xml.Event.EventData.Data) { if ($n.Name) { $ed[[string]$n.Name] = [string]$n.'#text' } } "
+        "        } catch {} "
+        "      }; "
         "      $out.Add([PSCustomObject]@{ "
         "        RecordId = [int64]$e.RecordId; "
         "        TimeCreated = $e.TimeCreated.ToString('o'); "
@@ -164,7 +183,8 @@ def fetch_events(
         "        ProviderName = $e.ProviderName; "
         "        Id = [int]$e.Id; "
         "        Level = [int]$e.Level; "
-        "        Message = $msg "
+        "        Message = $msg; "
+        "        EventData = $ed "
         "      }) "
         "    } "
         "  } "
@@ -200,6 +220,7 @@ def fetch_events(
                 event_id=event_id,
                 level=level,
                 message=str(row.get("Message") or ""),
+                event_data=_parse_event_data(row.get("EventData")),
             )
         )
     records.sort(key=lambda r: r.time_created, reverse=True)
@@ -298,6 +319,13 @@ def fetch_events_from_evtx(
         "      if ($parts.Count -gt 0) { $msg = ($parts -join ' | ') } "
         "    }; "
         "    if ($msg.Length -gt 2500) { $msg = $msg.Substring(0, 2500) }; "
+        "    $ed = @{}; "
+        "    if ($e.Id -eq 41 -or $e.ProviderName -like '*WHEA-Logger*') { "
+        "      try { "
+        "        $xml = [xml]$e.ToXml(); "
+        "        foreach ($n in $xml.Event.EventData.Data) { if ($n.Name) { $ed[[string]$n.Name] = [string]$n.'#text' } } "
+        "      } catch {} "
+        "    }; "
         "    $out.Add([PSCustomObject]@{ "
         "      RecordId = [int64]$e.RecordId; "
         "      TimeCreated = $e.TimeCreated.ToString('o'); "
@@ -305,7 +333,8 @@ def fetch_events_from_evtx(
         "      ProviderName = [string]$e.ProviderName; "
         "      Id = [int]$e.Id; "
         "      Level = [int]$e.Level; "
-        "      Message = $msg "
+        "      Message = $msg; "
+        "      EventData = $ed "
         "    }) "
         "  } "
         "}; "
@@ -339,6 +368,7 @@ def fetch_events_from_evtx(
                 event_id=event_id,
                 level=level,
                 message=str(row.get("Message") or ""),
+                event_data=_parse_event_data(row.get("EventData")),
             )
         )
     records.sort(key=lambda r: r.time_created, reverse=True)

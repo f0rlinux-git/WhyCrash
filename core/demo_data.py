@@ -29,6 +29,7 @@ def generate_demo_dataset(days: int = 7) -> tuple[list[EventRecord], list[Hotfix
         event_id: int,
         level: int,
         message: str,
+        event_data: dict[str, str] | None = None,
     ) -> None:
         nonlocal rec_id
         rec_id += 1
@@ -41,6 +42,7 @@ def generate_demo_dataset(days: int = 7) -> tuple[list[EventRecord], list[Hotfix
                 event_id=event_id,
                 level=level,
                 message=message,
+                event_data=dict(event_data) if event_data else {},
             )
         )
 
@@ -81,6 +83,7 @@ def generate_demo_dataset(days: int = 7) -> tuple[list[EventRecord], list[Hotfix
         1,
         "The system has rebooted without cleanly shutting down first. BugcheckCode 278 (0x00000116). "
         "PowerButtonTimestamp 0.",
+        event_data={"BugcheckCode": "278", "PowerButtonTimestamp": "0", "SleepInProgress": "0"},
     )
     _add(
         18.1,
@@ -143,6 +146,7 @@ def generate_demo_dataset(days: int = 7) -> tuple[list[EventRecord], list[Hotfix
                 3,
                 "A corrected hardware error has occurred. Component: PCI Express Root Port. "
                 "Error Source: Advanced Error Reporting (PCI Express). Device: NVIDIA GeForce RTX.",
+                event_data={"Component": "PCI Express Root Port", "ErrorSource": "4", "Bus": "0x0", "Device": "0x1", "Function": "0x0"},
             )
 
     # Storage I/O retry events

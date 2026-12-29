@@ -101,6 +101,7 @@ from core.utils import (
 )
 
 from .ai_dialog import AISettingsDialog
+from .app_update_dialog import AppUpdateDialog
 from .bsod_photo_dialog import BSODPhotoDialog
 from .bsod_tab import BsodTabWidget
 from .clear_logs_dialog import ClearEventLogsDialog
@@ -111,6 +112,7 @@ from .hardware_tools_tab import HardwareToolsTabWidget
 from .icons import make_brand_pixmap, make_icon, make_pixmap
 from .ignore_rules_dialog import IgnoreRulesDialog
 from .incident_dialog import IncidentDetailDialog
+from .kernel_tab import KernelDriversTabWidget
 from .overview_tab import OverviewTabWidget
 from .storage_tab import StorageAppsTabWidget
 from .styles import get_palette, get_stylesheet
@@ -297,6 +299,8 @@ class MainWindow(QMainWindow):
         self.drivers_tab.drivers_changed.connect(self.start_scan)
         self.hardware_tools_tab = HardwareToolsTabWidget(self._tr, self._theme, self)
         self.storage_tab = StorageAppsTabWidget(self._tr, self._theme, self)
+        self.kernel_tab = KernelDriversTabWidget(self._tr, self._theme, self)
+        self.kernel_tab.search_events_requested.connect(self._jump_to_events_search)
 
         self.stack.addWidget(self.overview_tab)
         self.stack.addWidget(self.events_tab)
@@ -305,6 +309,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.drivers_tab)
         self.stack.addWidget(self.hardware_tools_tab)
         self.stack.addWidget(self.storage_tab)
+        self.stack.addWidget(self.kernel_tab)
         self.stack.currentChanged.connect(self._on_stack_changed)
         body_layout.addWidget(self.stack, 1)
 
@@ -398,6 +403,7 @@ class MainWindow(QMainWindow):
         self.nav_drivers_btn = self._make_nav_button(4)
         self.nav_hardware_btn = self._make_nav_button(5)
         self.nav_storage_btn = self._make_nav_button(6)
+        self.nav_kernel_btn = self._make_nav_button(7)
         self._nav_buttons = [
             self.nav_overview_btn,
             self.nav_events_btn,
@@ -406,6 +412,7 @@ class MainWindow(QMainWindow):
             self.nav_drivers_btn,
             self.nav_hardware_btn,
             self.nav_storage_btn,
+            self.nav_kernel_btn,
         ]
         for btn in self._nav_buttons:
             lay.addWidget(btn)
@@ -481,6 +488,13 @@ class MainWindow(QMainWindow):
         self.lang_btn.setMenu(self.lang_menu)
         seg_lay.addWidget(self.lang_btn, 0)
         lay.addWidget(seg)
+
+        self.check_update_btn = QPushButton()
+        self.check_update_btn.setProperty("variant", "ghost")
+        self.check_update_btn.setIconSize(QSize(14, 14))
+        self.check_update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.check_update_btn.clicked.connect(self._open_app_update_dialog)
+        lay.addWidget(self.check_update_btn)
 
         self.dev_credit_lbl = QPushButton()
         self.dev_credit_lbl.setObjectName("devBadge")
@@ -603,6 +617,7 @@ class MainWindow(QMainWindow):
             4: ("tab.drivers", "view.drivers_sub"),
             5: ("tab.hardware_tools", "view.hardware_tools_sub"),
             6: ("page.storage_title", "page.storage_sub"),
+            7: ("nav.kernel", "view.kernel_sub"),
         }
         title_key, sub_key = mapping.get(self._current_view, ("tab.overview", "view.overview_sub"))
         self.view_title_lbl.setText(tr.t(title_key))
@@ -632,6 +647,7 @@ class MainWindow(QMainWindow):
         self.nav_drivers_btn.setText(dr_txt)
         self.nav_hardware_btn.setText(hw_txt)
         self.nav_storage_btn.setText(st_txt)
+        self.nav_kernel_btn.setText(tr.t("nav.kernel").replace("&", "&&"))
 
     # ------------------------------------------------------------------
     # Theme, Icons & Live Localization
@@ -647,6 +663,7 @@ class MainWindow(QMainWindow):
         self.drivers_tab.apply_theme(self._theme)
         self.hardware_tools_tab.apply_theme(self._theme)
         self.storage_tab.apply_theme(self._theme)
+        self.kernel_tab.apply_theme(self._theme)
         self._update_theme_button()
         self._refresh_badges()
         self._refresh_icons()
@@ -666,7 +683,7 @@ class MainWindow(QMainWindow):
         muted = p["text_muted"]
         text = p["text"]
 
-        nav_specs = ("overview", "events", "dumps", "update", "driver", "hardware", "disk")
+        nav_specs = ("overview", "events", "dumps", "update", "driver", "hardware", "disk", "shield")
         for i, (btn, icon_name) in enumerate(zip(self._nav_buttons, nav_specs)):
             col = primary if i == self._current_view else muted
             btn.setIcon(make_icon(icon_name, col, 17))
@@ -711,6 +728,8 @@ class MainWindow(QMainWindow):
 
         self.dev_credit_lbl.setText(f"{tr.t('app.developer', author=APP_AUTHOR)}  •  v{APP_VERSION}")
         self.status_dev_lbl.setText(f"{APP_NAME} v{APP_VERSION} • {APP_AUTHOR}")
+        self.check_update_btn.setText(tr.t("upd_app.btn_sidebar"))
+        self.check_update_btn.setIcon(make_icon("update", get_palette(self._theme)["accent"], 14))
 
         cur_days_idx = self.days_combo.currentIndex()
         self.days_combo.blockSignals(True)
@@ -752,6 +771,7 @@ class MainWindow(QMainWindow):
         self.drivers_tab.retranslate_ui()
         self.hardware_tools_tab.retranslate_ui()
         self.storage_tab.retranslate_ui()
+        self.kernel_tab.retranslate_ui()
         self._retranslate_tray()
 
         self._refresh_badges()
@@ -782,6 +802,16 @@ class MainWindow(QMainWindow):
 
     def _open_author_github(self) -> None:
         QDesktopServices.openUrl(QUrl(APP_AUTHOR_URL))
+
+    def _open_app_update_dialog(self) -> None:
+        dlg = AppUpdateDialog(
+            translator=self._tr,
+            theme=self._theme,
+            is_demo=self._demo_mode,
+            auto_check=True,
+            parent=self,
+        )
+        dlg.exec()
 
     def _refresh_badges(self) -> None:
         p = get_palette(self._theme)
@@ -1222,6 +1252,10 @@ class MainWindow(QMainWindow):
         self.switch_view(5)
         self.hardware_tools_tab.focus_action(action_id)
 
+    def _jump_to_events_search(self, query: str) -> None:
+        self.switch_view(1)
+        self.events_tab.search_edit.setText(str(query or "").strip())
+
     def _toggle_mute_rule(self, provider: str, event_id: int) -> None:
         key = make_ignore_key(provider, event_id)
         existing_idx = next(
@@ -1427,6 +1461,7 @@ class MainWindow(QMainWindow):
         self.drivers_tab.set_scan_result(rep.driver_scan)
         self.hardware_tools_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
         self.storage_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
+        self.kernel_tab.set_demo_mode(self._demo_mode)
 
     def _on_noise_filter_changed(self, hide_noise: bool) -> None:
         if self._report is not None:
@@ -2173,6 +2208,7 @@ class MainWindow(QMainWindow):
         self._device_change_timer.stop()
         self.hardware_tools_tab.shutdown()
         self.storage_tab.shutdown()
+        self.kernel_tab.shutdown()
         if self._clear_logs_worker and self._clear_logs_worker.isRunning():
             self._clear_logs_worker.wait(1500)
         if self._windbg_install_worker and self._windbg_install_worker.isRunning():

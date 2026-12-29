@@ -115,7 +115,7 @@ class TestLiveTelemetry(unittest.TestCase):
 
     def test_missing_nvml_gracefully_returns_none_gpu(self) -> None:
         with patch("core.live_telemetry._load_nvml_dll", return_value=None):
-            with LiveTelemetryReader(load_nvml=True) as reader:
+            with LiveTelemetryReader(load_nvml=True, load_pdh=False) as reader:
                 self.assertFalse(reader.has_gpu_telemetry)
                 s = reader.sample()
                 self.assertIsNone(s.gpu_temp_c)
@@ -146,7 +146,7 @@ class TestStartupScannerAndConflicts(unittest.TestCase):
     def test_detect_multiple_overlays(self) -> None:
         findings = detect_conflicts(
             startup_items=[],
-            running_procs=["explorer.exe", "discord.exe", "rtss.exe", "overwolf.exe"],
+            running_procs=["explorer.exe", "nvidia overlay.exe", "rtss.exe", "overwolf.exe"],
         )
         ids = {f.conflict_id for f in findings}
         self.assertIn("multiple_overlays", ids)
@@ -155,6 +155,17 @@ class TestStartupScannerAndConflicts(unittest.TestCase):
         for lang in ("en", "tr", "es"):
             self.assertTrue(ov.title.get(lang))
             self.assertTrue(ov.detail.get(lang))
+
+    def test_nvcontainer_and_plain_discord_do_not_trigger_overlay_false_positive(self) -> None:
+        findings = detect_conflicts(
+            startup_items=[
+                StartupItem(name="Discord", command=r'"C:\Users\u\AppData\Local\Discord\Update.exe" --processStart Discord.exe', location=r"HKCU\...\Run", scope="User"),
+                StartupItem(name="NVIDIA", command=r'"C:\Program Files\NVIDIA Corporation\NvContainer\nvcontainer.exe"', location=r"HKLM\...\Run", scope="Machine"),
+            ],
+            running_procs=["explorer.exe", "discord.exe", "nvcontainer.exe", "msiafterburner.exe"],
+        )
+        ids = {f.conflict_id for f in findings}
+        self.assertNotIn("multiple_overlays", ids)
 
     def test_detect_anticheat_plus_tuning_warning(self) -> None:
         startup = [

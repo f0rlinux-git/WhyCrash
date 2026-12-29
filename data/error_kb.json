@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "1.8",
   "entries": [
     {
       "id": "kernel-power-41",
@@ -3977,6 +3977,1816 @@
         "es": [
           "Revisa cualquier evento Kernel-Power 41 o Evento 6008 cercano en el tiempo.",
           "Ejecuta `sfc /scannow` y comprueba el estado SMART del disco si se repite."
+        ]
+      }
+    },
+    {
+      "id": "anticheat-vanguard",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": [],
+        "keywords": [
+          "vgk.sys",
+          "riot vanguard",
+          "van9001",
+          "van9003"
+        ]
+      },
+      "severity": "high",
+      "category": "driver",
+      "noise": false,
+      "title": {
+        "en": "Riot Vanguard Anti-Cheat Kernel Error (vgk.sys)",
+        "tr": "Riot Vanguard Anti-Cheat Çekirdek Hatası (vgk.sys)",
+        "es": "Error de kernel de Riot Vanguard Anti-Cheat (vgk.sys)"
+      },
+      "summary": {
+        "en": "Riot's kernel-mode anti-cheat driver (vgk.sys) crashed, failed to start, or detected a Secure Boot / TPM 2.0 requirement mismatch.",
+        "tr": "Riot'un çekirdek modu anti-cheat sürücüsü (vgk.sys) çöktü, başlatılamadı veya Secure Boot / TPM 2.0 gereksinimi karşılanamadı.",
+        "es": "El controlador antitrampas de kernel de Riot (vgk.sys) falló, no pudo iniciarse o detectó un requisito pendiente de Arranque Seguro / TPM 2.0."
+      },
+      "causes": {
+        "en": [
+          "Secure Boot or TPM 2.0 disabled in BIOS (VAN9001/VAN9003).",
+          "Conflict with RGB, fan, or overclocking kernel drivers.",
+          "Corrupted Vanguard service (vgc) installation."
+        ],
+        "tr": [
+          "BIOS'ta Secure Boot veya TPM 2.0 kapalı olması (VAN9001/VAN9003).",
+          "RGB, fan kontrol veya hız aşırtma sürücüleriyle çakışma.",
+          "Bozulmuş Vanguard (vgc) hizmeti kurulumu."
+        ],
+        "es": [
+          "Arranque Seguro o TPM 2.0 desactivado en BIOS (VAN9001/VAN9003).",
+          "Conflicto con controladores RGB, ventiladores u overclock.",
+          "Instalación dañada del servicio Vanguard (vgc)."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Enable TPM 2.0 and Secure Boot in UEFI BIOS for Windows 11.",
+          "Uninstall Riot Vanguard from Apps & Features, reboot, and let the Riot Client reinstall it cleanly.",
+          "Check WhyCrash Startup & Conflict Detector for conflicting tuning utilities."
+        ],
+        "tr": [
+          "Windows 11 kullanıyorsanız UEFI BIOS'ta TPM 2.0 ve Secure Boot'u etkinleştirin.",
+          "Riot Vanguard'ı kaldırıp yeniden başlatın ve Riot Client üzerinden temiz kurulum yaptırın.",
+          "WhyCrash Başlangıç ve Çakışma Algılayıcı ile çakışan tuning/RGB araçlarını kontrol edin."
+        ],
+        "es": [
+          "Activa TPM 2.0 y Arranque Seguro en UEFI BIOS para Windows 11.",
+          "Desinstala Riot Vanguard, reinicia y deja que Riot Client lo reinstale.",
+          "Revisa el Detector de Conflictos de WhyCrash para utilidades incompatibles."
+        ]
+      }
+    },
+    {
+      "id": "anticheat-eac",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": [],
+        "keywords": [
+          "easyanticheat.sys",
+          "easyanticheat_eos"
+        ]
+      },
+      "severity": "high",
+      "category": "driver",
+      "noise": false,
+      "title": {
+        "en": "Easy Anti-Cheat Kernel Driver Failure (EAC)",
+        "tr": "Easy Anti-Cheat Çekirdek Sürücü Hatası (EAC)",
+        "es": "Fallo del controlador de kernel Easy Anti-Cheat (EAC)"
+      },
+      "summary": {
+        "en": "Easy Anti-Cheat (easyanticheat.sys / EOS) encountered a kernel exception, blocked a vulnerable driver, or failed service verification.",
+        "tr": "Easy Anti-Cheat (easyanticheat.sys / EOS) çekirdek hatası verdi, çakışan bir sürücüyü engelledi veya doğrulamadan geçemedi.",
+        "es": "Easy Anti-Cheat (easyanticheat.sys / EOS) sufrió una excepción de kernel, bloqueó un controlador o falló la verificación del servicio."
+      },
+      "causes": {
+        "en": [
+          "Conflicting third-party overlay, RGB, or low-level hardware monitor driver.",
+          "Corrupted EasyAntiCheat_EOS setup files or Windows Core Isolation conflict.",
+          "Outdated GPU or chipset drivers."
+        ],
+        "tr": [
+          "Çakışan 3. parti overlay, RGB veya donanım izleme sürücüsü.",
+          "Bozulmuş EasyAntiCheat_EOS dosyaları veya Çekirdek Yalıtımı çakışması.",
+          "Eski GPU veya yonga seti sürücüleri."
+        ],
+        "es": [
+          "Conflicto con overlay, RGB o monitor de hardware de terceros.",
+          "Archivos dañados de EasyAntiCheat_EOS o conflicto con Aislamiento del núcleo.",
+          "Controladores de GPU o chipset desactualizados."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Run EasyAntiCheat_EOS_Setup.exe repair or verify game files in Steam/Epic.",
+          "Close competing tuning/RGB utilities before launching the game.",
+          "Update chipset and GPU drivers and run sfc /scannow if system files are suspect."
+        ],
+        "tr": [
+          "Oyun dosyalarını Steam/Epic üzerinden doğrulayın veya EasyAntiCheat onarımını çalıştırın.",
+          "Oyunu açmadan önce çakışan tuning/RGB yazılımlarını kapatın.",
+          "GPU ve chipset sürücülerini güncelleyip gerekirse sfc /scannow çalıştırın."
+        ],
+        "es": [
+          "Repara EasyAntiCheat o verifica los archivos del juego en Steam/Epic.",
+          "Cierra utilidades RGB o de tuning antes de abrir el juego.",
+          "Actualiza controladores de GPU/chipset y ejecuta sfc /scannow si persiste."
+        ]
+      }
+    },
+    {
+      "id": "anticheat-battleye",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": [],
+        "keywords": [
+          "bedaisy.sys",
+          "beservice",
+          "battleye"
+        ]
+      },
+      "severity": "high",
+      "category": "driver",
+      "noise": false,
+      "title": {
+        "en": "BattlEye Anti-Cheat Driver Error (BEDaisy.sys)",
+        "tr": "BattlEye Anti-Cheat Sürücü Hatası (BEDaisy.sys)",
+        "es": "Error del controlador BattlEye Anti-Cheat (BEDaisy.sys)"
+      },
+      "summary": {
+        "en": "BattlEye's kernel driver (BEDaisy.sys) or service (BEService) triggered a crash, load failure, or driver conflict.",
+        "tr": "BattlEye'ın çekirdek sürücüsü (BEDaisy.sys) veya hizmeti (BEService) çökme, yükleme hatası ya da çakışma yaşadı.",
+        "es": "El controlador de BattlEye (BEDaisy.sys) o el servicio BEService provocó un fallo o conflicto."
+      },
+      "causes": {
+        "en": [
+          "Antivirus/firewall blocking BEService or BEDaisy.sys.",
+          "Unsigned or conflicting kernel driver loaded at the same time.",
+          "Corrupted BattlEye folder or unstable RAM/CPU overclock."
+        ],
+        "tr": [
+          "Antivirüs veya güvenlik duvarının BEService / BEDaisy.sys'i engellemesi.",
+          "Aynı anda yüklü uyumsuz veya imzasız çekirdek sürücüsü.",
+          "Bozulmuş BattlEye klasörü veya kararsız RAM/CPU hız aşırtma."
+        ],
+        "es": [
+          "Antivirus/cortafuegos bloqueando BEService o BEDaisy.sys.",
+          "Controlador de kernel incompatible o sin firmar.",
+          "Carpeta BattlEye dañada u overclock inestable."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Delete the BattlEye subfolder inside the game directory and verify game files.",
+          "Ensure Windows Core Integrity/Defender isn't quarantining BEDaisy.sys.",
+          "Update your motherboard chipset driver and disable conflicting overlay/tuning tools."
+        ],
+        "tr": [
+          "Oyun klasöründeki BattlEye alt klasörünü silip dosyaları doğrulayın.",
+          "Windows Defender/antivirüs karantinasında BattlEye dosyası olmadığını kontrol edin.",
+          "Anakart yonga seti sürücüsünü güncelleyip çakışan overlay/tuning yazılımlarını kapatın."
+        ],
+        "es": [
+          "Elimina la subcarpeta BattlEye del juego y verifica la integridad de archivos.",
+          "Comprueba que el antivirus no esté bloqueando BEDaisy.sys.",
+          "Actualiza el controlador de chipset y desactiva utilidades en conflicto."
+        ]
+      }
+    },
+    {
+      "id": "anticheat-faceit",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": [],
+        "keywords": [
+          "faceit.sys",
+          "faceitservice",
+          "faceit anti-cheat"
+        ]
+      },
+      "severity": "high",
+      "category": "driver",
+      "noise": false,
+      "title": {
+        "en": "FACEIT Anti-Cheat Kernel Conflict (faceit.sys)",
+        "tr": "FACEIT Anti-Cheat Çekirdek Çakışması (faceit.sys)",
+        "es": "Conflicto de kernel FACEIT Anti-Cheat (faceit.sys)"
+      },
+      "summary": {
+        "en": "FACEIT Anti-Cheat failed or crashed while enforcing Windows kernel security checks (IOMMU, Secure Boot, TPM 2.0, or driver blocks).",
+        "tr": "FACEIT Anti-Cheat, Windows çekirdek güvenlik kontrolleri (IOMMU, Secure Boot, TPM 2.0 veya sürücü engeli) sırasında hata verdi veya çöktü.",
+        "es": "FACEIT Anti-Cheat falló al comprobar la seguridad del kernel (IOMMU, Arranque Seguro, TPM 2.0 o bloqueo de controladores)."
+      },
+      "causes": {
+        "en": [
+          "Blocked legacy tuning/RGB driver (e.g. WinRing0, ene.sys, msio64.sys).",
+          "Secure Boot or TPM 2.0 not enabled properly.",
+          "Pending Windows Update or outdated anti-cheat client."
+        ],
+        "tr": [
+          "Engellenen eski tuning/RGB sürücüsü (ör. WinRing0, ene.sys, msio64.sys).",
+          "Secure Boot veya TPM 2.0'ın etkin olmaması.",
+          "Bekleyen Windows güncellemesi veya eski anti-cheat istemcisi."
+        ],
+        "es": [
+          "Controlador antiguo bloqueado (p. ej. WinRing0, ene.sys).",
+          "Arranque Seguro o TPM 2.0 desactivados.",
+          "Actualización de Windows o cliente anti-cheat pendiente."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Update or uninstall any flagged legacy RGB/hardware monitoring drivers.",
+          "Confirm Secure Boot and TPM 2.0 are enabled in BIOS.",
+          "Reinstall FACEIT AC and install pending Windows security updates."
+        ],
+        "tr": [
+          "Uyarı veren eski RGB/donanım izleme sürücülerini güncelleyin veya kaldırın.",
+          "BIOS'ta Secure Boot ve TPM 2.0'ın açık olduğundan emin olun.",
+          "FACEIT AC'yi yeniden kurun ve bekleyen Windows güvenlik güncellemelerini tamamlayın."
+        ],
+        "es": [
+          "Actualiza o desinstala controladores RGB/monitoreo antiguos.",
+          "Verifica Arranque Seguro y TPM 2.0 en la BIOS.",
+          "Reinstala FACEIT AC e instala las actualizaciones de Windows pendientes."
+        ]
+      }
+    },
+    {
+      "id": "anticheat-ricochet",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": [],
+        "keywords": [
+          "randgrid.sys",
+          "atvi-randgrid",
+          "ricochet"
+        ]
+      },
+      "severity": "high",
+      "category": "driver",
+      "noise": false,
+      "title": {
+        "en": "Call of Duty Ricochet Anti-Cheat Driver Error (randgrid.sys)",
+        "tr": "Call of Duty Ricochet Anti-Cheat Sürücü Hatası (randgrid.sys)",
+        "es": "Error del controlador Ricochet Anti-Cheat (randgrid.sys)"
+      },
+      "summary": {
+        "en": "Activision's Ricochet kernel driver (atvi-randgrid / randgrid.sys) caused a stop error or failed to unload cleanly after gaming.",
+        "tr": "Activision'ın Ricochet çekirdek sürücüsü (atvi-randgrid / randgrid.sys) çökme yaptı veya oyun kapandıktan sonra düzgün boşaltılamadı.",
+        "es": "El controlador de kernel Ricochet de Activision (atvi-randgrid / randgrid.sys) causó un fallo o no se descargó correctamente."
+      },
+      "causes": {
+        "en": [
+          "Kernel driver left running after a crash or rapid game relaunch.",
+          "Unstable CPU/RAM overclock exposed by anti-cheat load.",
+          "Conflict with overlays or antivirus real-time scanning."
+        ],
+        "tr": [
+          "Çökme sonrası arka planda takılı kalan çekirdek sürücüsü.",
+          "Anti-cheat yükünün tetiklediği kararsız CPU/RAM overclock.",
+          "Oyun içi overlay veya antivirüs gerçek zamanlı tarama çakışması."
+        ],
+        "es": [
+          "Controlador residual tras un cierre inesperado.",
+          "Overclock de CPU/RAM inestable.",
+          "Conflicto con overlays o antivirus."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Restart Windows completely before relaunching the game after a crash.",
+          "Verify game files via Battle.net/Steam/Xbox app.",
+          "Temporarily disable overlays and test at default BIOS memory/CPU settings."
+        ],
+        "tr": [
+          "Çökmeden sonra oyunu tekrar açmadan önce bilgisayarı tamamen yeniden başlatın.",
+          "Battle.net/Steam/Xbox üzerinden oyun dosyalarını doğrulayın.",
+          "Overlay'leri kapatıp varsayılan BIOS/XMP ayarlarıyla kararlılığı test edin."
+        ],
+        "es": [
+          "Reinicia Windows por completo tras un fallo.",
+          "Verifica los archivos del juego en Battle.net/Steam/Xbox.",
+          "Desactiva overlays y prueba con valores de BIOS predeterminados."
+        ]
+      }
+    },
+    {
+      "id": "dxgi-device-removed",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": [],
+        "keywords": [
+          "0x887a0005",
+          "0x887a0006",
+          "dxgi_error_device_removed",
+          "dxgi_error_device_hung"
+        ]
+      },
+      "severity": "high",
+      "category": "gpu",
+      "noise": false,
+      "title": {
+        "en": "DirectX GPU Device Removed / Hung (0x887A0005 / 0x887A0006)",
+        "tr": "DirectX GPU Aygıtı Kaldırıldı / Yanıt Vermedi (0x887A0005)",
+        "es": "Dispositivo GPU DirectX desconectado o bloqueado (0x887A0005)"
+      },
+      "summary": {
+        "en": "The game lost connection to your graphics card while rendering, usually from a GPU driver TDR reset, aggressive GPU overclock, or VRAM instability.",
+        "tr": "Oyun görüntü işlerken ekran kartıyla bağlantısını kaybetti; genelde GPU sürücü TDR sıfırlaması, aşırı overclock veya VRAM kararsızlığından kaynaklanır.",
+        "es": "El juego perdió conexión con la tarjeta gráfica, habitualmente por un reinicio TDR del controlador, overclock excesivo o inestabilidad de VRAM."
+      },
+      "causes": {
+        "en": [
+          "Factory or manual GPU overclock / undervolt too aggressive.",
+          "Corrupted or outdated GPU driver (DirectX 12 shader mismatch).",
+          "Unstable PSU power delivery or PCIe riser cable."
+        ],
+        "tr": [
+          "Aşırı GPU hız aşırtma (overclock) veya undervolt.",
+          "Bozuk veya eski ekran kartı sürücüsü / DX12 shader uyuşmazlığı.",
+          "Kararsız PSU güç beslemesi veya gevşek PCIe kablo/riser."
+        ],
+        "es": [
+          "Overclock o undervolt excesivo en la GPU.",
+          "Controlador de vídeo desactualizado o caché DX12 corrupta.",
+          "Alimentación PSU inestable o cable PCIe defectuoso."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Reset GPU clocks/undervolt to stock and test stability.",
+          "Perform a clean GPU driver install (NVIDIA/AMD/Intel) and clear shader cache.",
+          "Check matching Display 4101 / nvlddmkm / amdwddmg events in WhyCrash."
+        ],
+        "tr": [
+          "GPU saat/voltaj ayarlarını stok değerlere çekip test edin.",
+          "Temiz ekran kartı sürücüsü kurun ve shader önbelleğini temizleyin.",
+          "WhyCrash'te aynı saatteki Display 4101 / nvlddmkm / amdwddmg kayıtlarını inceleyin."
+        ],
+        "es": [
+          "Restablece las frecuencias/voltaje de la GPU a fábrica.",
+          "Realiza una instalación limpia del controlador gráfico y borra la caché de shaders.",
+          "Revisa eventos Display 4101 / nvlddmkm / amdwddmg en WhyCrash."
+        ]
+      }
+    },
+    {
+      "id": "intel-gpu-tdr",
+      "match": {
+        "event_ids": [],
+        "providers": [
+          "igfx"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "igdkmd64.sys",
+          "igdkmdn64.sys",
+          "igfx"
+        ]
+      },
+      "severity": "high",
+      "category": "gpu",
+      "noise": false,
+      "title": {
+        "en": "Intel Arc / UHD Graphics Driver Reset (igdkmd64.sys)",
+        "tr": "Intel Arc / UHD Ekran Kartı Sürücü Sıfırlaması (igdkmd64.sys)",
+        "es": "Reinicio del controlador gráfico Intel Arc / UHD (igdkmd64.sys)"
+      },
+      "summary": {
+        "en": "The Intel integrated or Arc graphics driver stopped responding and was reset by Windows TDR.",
+        "tr": "Intel dahili (UHD/Iris) veya Arc ekran kartı sürücüsü yanıt vermeyi durdurdu ve Windows tarafından sıfırlandı.",
+        "es": "El controlador gráfico Intel integrado o Arc dejó de responder y fue reiniciado por Windows."
+      },
+      "causes": {
+        "en": [
+          "Outdated OEM/Intel graphics driver on Windows 11 24H2 or hybrid laptops.",
+          "Hardware acceleration conflict in browsers, Discord, or Electron apps.",
+          "Panel Self-Refresh (PSR) or sleep/wake transition bug."
+        ],
+        "tr": [
+          "Eski Intel/OEM ekran kartı sürücüsü (özellikle hibrit laptoplarda).",
+          "Tarayıcı, Discord veya Electron uygulamalarında donanım hızlandırma çakışması.",
+          "Uyku/uyanma veya Panel Self-Refresh (PSR) hatası."
+        ],
+        "es": [
+          "Controlador Intel/OEM antiguo en portátiles híbridos.",
+          "Conflicto de aceleración por hardware en navegadores o Discord.",
+          "Error al reanudar de suspensión o Panel Self-Refresh."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Install the latest Intel Arc/Iris/UHD driver using Intel DSA or your laptop vendor page.",
+          "Temporarily disable Hardware Acceleration in apps that freeze.",
+          "Keep Windows Graphics Drivers and chipset packages updated together."
+        ],
+        "tr": [
+          "Intel DSA veya laptop üreticinizin sayfasından en güncel Intel grafik sürücüsünü kurun.",
+          "Donan uygulamalarda Donanım Hızlandırma'yı geçici olarak kapatın.",
+          "Windows grafik ve chipset sürücülerini birlikte güncel tutun."
+        ],
+        "es": [
+          "Instala el controlador Intel más reciente mediante Intel DSA o el fabricante del portátil.",
+          "Desactiva la aceleración por hardware en las apps afectadas.",
+          "Actualiza junto con el controlador de chipset."
+        ]
+      }
+    },
+    {
+      "id": "gameinput-service-crash",
+      "match": {
+        "event_ids": [
+          7031,
+          7034
+        ],
+        "providers": [
+          "Service Control Manager"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "gameinput service",
+          "gameinputsvc",
+          "gameinputredistservice"
+        ]
+      },
+      "severity": "medium",
+      "category": "apps",
+      "noise": false,
+      "title": {
+        "en": "Duplicate / Crashing Microsoft GameInput Service",
+        "tr": "Çakışan / Çöken Microsoft GameInput Hizmeti",
+        "es": "Servicio Microsoft GameInput duplicado o con fallos"
+      },
+      "summary": {
+        "en": "Microsoft GameInput Service terminated unexpectedly — very commonly caused by two conflicting copies (old Windows vs newer GameInput Redist) installed side-by-side.",
+        "tr": "Microsoft GameInput hizmeti beklenmedik şekilde sonlandı; çok sık olarak eski ve yeni iki GameInput sürümünün aynı anda kurulu olmasından kaynaklanır.",
+        "es": "Microsoft GameInput se cerró inesperadamente, a menudo por dos versiones en conflicto instaladas simultáneamente."
+      },
+      "causes": {
+        "en": [
+          "Old Microsoft GameInput in C:\\Program Files (x86) conflicting with System32 version.",
+          "Controller disconnection or USB power-saving glitch."
+        ],
+        "tr": [
+          "Program Files (x86) altındaki eski GameInput'un System32 sürümüyle çakışması.",
+          "Oyun kolu bağlantısı veya USB güç tasarrufu kesintisi."
+        ],
+        "es": [
+          "Versión antigua en Program Files (x86) en conflicto con System32.",
+          "Desconexión del mando o ahorro de energía USB."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Open Installed Apps and remove the older 'Microsoft GameInput' entry if duplicated, then reboot.",
+          "Check Windows Update and Xbox Gaming Services updates."
+        ],
+        "tr": [
+          "Yüklü Uygulamalar'da çift 'Microsoft GameInput' kaydı varsa eskisini kaldırıp yeniden başlatın.",
+          "Windows Update ve Xbox Gaming Services güncellemelerini kontrol edin."
+        ],
+        "es": [
+          "Elimina la entrada antigua duplicada de 'Microsoft GameInput' en Aplicaciones instaladas y reinicia.",
+          "Comprueba actualizaciones de Windows y Servicios de juegos Xbox."
+        ]
+      }
+    },
+    {
+      "id": "dwm-crash",
+      "match": {
+        "event_ids": [
+          1000,
+          1002
+        ],
+        "providers": [
+          "Application Error",
+          "Application Hang"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "dwm.exe",
+          "desktop window manager",
+          "0xc00001ad"
+        ]
+      },
+      "severity": "high",
+      "category": "gpu",
+      "noise": false,
+      "title": {
+        "en": "Desktop Window Manager Crash (dwm.exe)",
+        "tr": "Masaüstü Pencere Yöneticisi Çökmesi (dwm.exe)",
+        "es": "Fallo del Administrador de ventanas del escritorio (dwm.exe)"
+      },
+      "summary": {
+        "en": "dwm.exe renders your Windows desktop; crashes cause black screens, flickering, or forced logouts and usually point to GPU drivers, HAGS, or overlay conflicts.",
+        "tr": "dwm.exe Windows masaüstünü çizer; çöktüğünde siyah ekran, titreme veya oturum kapanması görülür ve genelde GPU sürücüsü, HAGS ya da overlay kaynaklıdır.",
+        "es": "dwm.exe dibuja el escritorio; sus fallos provocan pantallas negras o parpadeos por controladores de GPU, HAGS o overlays."
+      },
+      "causes": {
+        "en": [
+          "Corrupted or incompatible GPU driver / WDDM issue.",
+          "Hardware-Accelerated GPU Scheduling (HAGS) or multi-monitor refresh mismatch.",
+          "Heavy desktop overlays, wallpaper engines, or VRAM exhaustion."
+        ],
+        "tr": [
+          "Bozuk veya uyumsuz ekran kartı sürücüsü / WDDM sorunu.",
+          "HAGS veya çoklu monitör yenileme hızı uyumsuzluğu.",
+          "Yoğun overlay/canlı duvar kağıdı yazılımları veya VRAM dolması."
+        ],
+        "es": [
+          "Controlador gráfico incompatible o dañado.",
+          "HAGS o frecuencias distintas entre varios monitores.",
+          "Overlays pesados o saturación de VRAM."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Clean-install the latest GPU driver.",
+          "Test toggling HAGS (Graphics Settings) and disable unnecessary overlays.",
+          "Run sfc /scannow from WhyCrash Repair Toolbox."
+        ],
+        "tr": [
+          "En güncel ekran kartı sürücüsünü temiz kurun.",
+          "Grafik Ayarları'ndan HAGS'ı geçici olarak kapatıp gereksiz overlay'leri devre dışı bırakın.",
+          "WhyCrash Onarım Araç Kutusu'ndan sfc /scannow çalıştırın."
+        ],
+        "es": [
+          "Reinstala el controlador gráfico de forma limpia.",
+          "Prueba desactivando HAGS y los overlays innecesarios.",
+          "Ejecuta sfc /scannow desde la caja de herramientas."
+        ]
+      }
+    },
+    {
+      "id": "nvlddmkm-event-0",
+      "match": {
+        "event_ids": [
+          0,
+          13
+        ],
+        "providers": [
+          "nvlddmkm"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "nvlddmkm"
+        ]
+      },
+      "severity": "high",
+      "category": "gpu",
+      "noise": false,
+      "title": {
+        "en": "NVIDIA Graphics Engine Exception (nvlddmkm 0 / 13)",
+        "tr": "NVIDIA Grafik Motoru İstisnası (nvlddmkm 0 / 13)",
+        "es": "Excepción del motor gráfico NVIDIA (nvlddmkm 0 / 13)"
+      },
+      "summary": {
+        "en": "The NVIDIA kernel driver reported an internal GPU command or graphics exception.",
+        "tr": "NVIDIA çekirdek sürücüsü dahili bir GPU komut veya grafik istisnası bildirdi.",
+        "es": "El controlador de kernel NVIDIA registró una excepción interna en el motor gráfico."
+      },
+      "causes": {
+        "en": [
+          "Unstable GPU overclock or RAM XMP/EXPO errors corrupting GPU commands.",
+          "Corrupted driver install or outdated Game Ready driver.",
+          "Insufficient power or loose PCIe power connector."
+        ],
+        "tr": [
+          "Kararsız GPU overclock veya GPU komutlarını bozan RAM XMP/EXPO hatası.",
+          "Bozulmuş sürücü kurulumu veya eski Game Ready sürücüsü.",
+          "Yetersiz güç beslemesi veya gevşek PCIe güç kablosu."
+        ],
+        "es": [
+          "Overclock inestable en GPU o RAM XMP/EXPO.",
+          "Instalación de controlador dañada o antigua.",
+          "Cable PCIe suelto o fuente insuficiente."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Remove GPU overclock/undervolt and verify PCIe power cables are firmly seated.",
+          "Reinstall NVIDIA drivers cleanly (custom clean install or DDU in Safe Mode).",
+          "Test RAM stability if errors persist across multiple driver versions."
+        ],
+        "tr": [
+          "GPU overclock/undervolt'u kapatın ve PCIe güç kablolarının tam oturduğunu kontrol edin.",
+          "NVIDIA sürücüsünü temiz kurun (özel temiz kurulum veya Güvenli Mod'da DDU).",
+          "Farklı sürücülerde sürerse RAM kararlılığını test edin."
+        ],
+        "es": [
+          "Elimina el overclock/undervolt y revisa los cables PCIe.",
+          "Haz una instalación limpia del controlador NVIDIA.",
+          "Comprueba la estabilidad de la RAM si persiste."
+        ]
+      }
+    },
+    {
+      "id": "vulkan-shader-crash",
+      "match": {
+        "event_ids": [
+          1000
+        ],
+        "providers": [
+          "Application Error"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "vulkan-1.dll",
+          "nvwgf2umx.dll",
+          "amdxc64.dll",
+          "d3d12.dll"
+        ]
+      },
+      "severity": "medium",
+      "category": "gpu",
+      "noise": false,
+      "title": {
+        "en": "Game Graphics API / Shader Driver Crash (DX12 / Vulkan)",
+        "tr": "Oyun Grafik API / Shader Sürücü Çökmesi (DX12 / Vulkan)",
+        "es": "Fallo en API gráfica / Shaders de juego (DX12 / Vulkan)"
+      },
+      "summary": {
+        "en": "An application crashed inside a user-mode GPU graphics library (DirectX 12, Vulkan, nvwgf2umx.dll, or amdxc64.dll).",
+        "tr": "Bir uygulama kullanıcı modu ekran kartı kütüphanesi içinde (DirectX 12, Vulkan, nvwgf2umx.dll veya amdxc64.dll) çöktü.",
+        "es": "Una aplicación falló dentro de la librería gráfica de usuario (DX12, Vulkan, nvwgf2umx.dll o amdxc64.dll)."
+      },
+      "causes": {
+        "en": [
+          "Corrupted shader cache after a GPU driver or game update.",
+          "Unstable CPU (13th/14th gen boost) or RAM XMP during shader compilation.",
+          "Outdated graphics driver or conflicting overlay hook."
+        ],
+        "tr": [
+          "GPU sürücüsü veya oyun güncellemesi sonrası bozulan shader önbelleği.",
+          "Shader derleme sırasında kararsız CPU veya RAM XMP.",
+          "Eski GPU sürücüsü veya çakışan overlay enjeksiyonu."
+        ],
+        "es": [
+          "Caché de shaders corrupta tras actualizar juego o driver.",
+          "Inestabilidad de CPU o RAM XMP al compilar shaders.",
+          "Driver gráfico antiguo u overlay en conflicto."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Clear GPU shader cache and let the game recompile shaders cleanly.",
+          "Disable overlays (RTSS, Discord, Steam) temporarily to test.",
+          "Update your GPU driver and verify game files."
+        ],
+        "tr": [
+          "GPU shader önbelleğini temizleyip oyunun yeniden derlemesine izin verin.",
+          "Overlay'leri (RTSS, Discord, Steam) geçici olarak kapatıp test edin.",
+          "Ekran kartı sürücüsünü güncelleyin ve oyun dosyalarını doğrulayın."
+        ],
+        "es": [
+          "Borra la caché de shaders de la GPU y deja recompilar.",
+          "Desactiva temporalmente los overlays.",
+          "Actualiza el controlador gráfico y verifica los archivos del juego."
+        ]
+      }
+    },
+    {
+      "id": "stornvme-129-reset",
+      "match": {
+        "event_ids": [
+          129
+        ],
+        "providers": [
+          "stornvme",
+          "iaStorAC",
+          "iaStorVD"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "reset to device"
+        ]
+      },
+      "severity": "high",
+      "category": "storage",
+      "noise": false,
+      "title": {
+        "en": "NVMe / Storage Controller Timeout Reset (Event 129)",
+        "tr": "NVMe / Depolama Kontrolcüsü Zaman Aşımı Sıfırlaması (Olay 129)",
+        "es": "Reinicio por tiempo de espera en controladora NVMe (Evento 129)"
+      },
+      "summary": {
+        "en": "Windows reset the storage controller because an SSD stopped responding briefly, often causing multi-second freezes or subsequent BSODs.",
+        "tr": "Bir SSD kısa süreliğine yanıt vermediği için Windows depolama kontrolcüsünü sıfırladı; genelde anlık donmalara veya mavi ekrana yol açar.",
+        "es": "Windows reinició la controladora de almacenamiento porque un SSD dejó de responder temporalmente."
+      },
+      "causes": {
+        "en": [
+          "PCIe Link State Power Management (ASPM) or aggressive SSD sleep.",
+          "Outdated NVMe SSD firmware or loose M.2 heatsink/slot contact.",
+          "Overheating NVMe controller or failing SSD flash."
+        ],
+        "tr": [
+          "PCIe Bağlantı Durumu Güç Yönetimi (ASPM) veya agresif SSD uyku modu.",
+          "Eski NVMe firmware veya gevşek M.2 bağlantısı.",
+          "Aşırı ısınan NVMe kontrolcü veya yıpranan SSD."
+        ],
+        "es": [
+          "Ahorro de energía PCIe (ASPM) demasiado agresivo.",
+          "Firmware NVMe desactualizado o mal contacto M.2.",
+          "Sobrecalentamiento o fallo físico del SSD."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Check SSD temperature, wear %, and errors in WhyCrash Hardware & Tools tab.",
+          "Update SSD firmware via the manufacturer's tool (Samsung/WD/Crucial/Kingston).",
+          "Disable PCIe Link State Power Management in Power Options and test."
+        ],
+        "tr": [
+          "WhyCrash Donanım & Araçlar sekmesinden SSD sıcaklığını, yıpranmasını ve hatalarını kontrol edin.",
+          "Üreticinin resmi aracıyla (Samsung/WD/Crucial/Kingston) SSD firmware güncelleyin.",
+          "Güç Seçenekleri'nde PCIe Bağlantı Durumu Güç Yönetimi'ni kapatıp test edin."
+        ],
+        "es": [
+          "Revisa temperatura y desgaste del SSD en Hardware y Herramientas.",
+          "Actualiza el firmware del SSD con la utilidad oficial.",
+          "Desactiva la administración de energía PCIe en Opciones de energía."
+        ]
+      }
+    },
+    {
+      "id": "disk-surprise-removal-157",
+      "match": {
+        "event_ids": [
+          157
+        ],
+        "providers": [
+          "Disk",
+          "disk"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "surprise removed"
+        ]
+      },
+      "severity": "high",
+      "category": "storage",
+      "noise": false,
+      "title": {
+        "en": "Disk Surprise Removal / Sudden Disconnect (Event 157)",
+        "tr": "Disk Ani Bağlantı Kopması (Olay 157)",
+        "es": "Desconexión repentina de disco (Evento 157)"
+      },
+      "summary": {
+        "en": "A storage drive unexpectedly disappeared from the system while mounted, risking file corruption or freezes.",
+        "tr": "Bir disk bağlıyken aniden sistemden koptu; dosya bozulması veya sistem donması riski oluşturur.",
+        "es": "Una unidad desapareció inesperadamente del sistema mientras estaba en uso."
+      },
+      "causes": {
+        "en": [
+          "Loose SATA data/power cable, failing USB enclosure, or bad M.2 contact.",
+          "Faulty USB port power delivery on external drives.",
+          "Failing drive controller."
+        ],
+        "tr": [
+          "Gevşek SATA veri/güç kablosu, arızalı USB kutusu veya M.2 temassızlığı.",
+          "Harici disklerde yetersiz USB port gücü.",
+          "Arızalı disk kontrolcüsü."
+        ],
+        "es": [
+          "Cable SATA suelto, carcasa USB defectuosa o mal contacto M.2.",
+          "Alimentación insuficiente en puerto USB.",
+          "Controladora del disco defectuosa."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Back up important data from the affected drive immediately.",
+          "Reseat SATA/M.2 cables or switch external drives to a direct rear motherboard USB port.",
+          "Check disk SMART health in WhyCrash."
+        ],
+        "tr": [
+          "Etkilenen diskteki önemli verilerinizi hemen yedekleyin.",
+          "SATA/M.2 bağlantılarını kontrol edin veya harici diski doğrudan anakart arka USB portuna takın.",
+          "WhyCrash'ten disk SMART sağlığını kontrol edin."
+        ],
+        "es": [
+          "Haz una copia de seguridad inmediata de los datos importantes.",
+          "Reajusta cables SATA/M.2 o conecta el disco externo a un puerto USB trasero.",
+          "Comprueba la salud SMART en WhyCrash."
+        ]
+      }
+    },
+    {
+      "id": "ntfs-volume-dirty-98",
+      "match": {
+        "event_ids": [
+          98
+        ],
+        "providers": [
+          "Ntfs",
+          "Microsoft-Windows-Ntfs"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "chkdsk",
+          "volume"
+        ]
+      },
+      "severity": "medium",
+      "category": "storage",
+      "noise": false,
+      "title": {
+        "en": "NTFS Volume Needs Consistency Check (Event 98)",
+        "tr": "NTFS Disk Birimi Tutarlılık Kontrolü Gerektiriyor (Olay 98)",
+        "es": "El volumen NTFS requiere verificación de integridad (Evento 98)"
+      },
+      "summary": {
+        "en": "Windows flagged an NTFS drive as dirty or needing online/offline chkdsk repair after an unclean shutdown or I/O error.",
+        "tr": "Düzgün olmayan kapanma veya G/Ç hatası sonrası Windows bir NTFS birimini kontrol/onarım bekliyor olarak işaretledi.",
+        "es": "Windows marcó un volumen NTFS para verificación chkdsk tras un apagado brusco o error de E/S."
+      },
+      "causes": {
+        "en": [
+          "Sudden power cut or crash leaving filesystem metadata uncommitted.",
+          "Intermittent disk/cable errors."
+        ],
+        "tr": [
+          "Ani güç kesintisi veya çökme sonrası dosya sistemi metaverisinin yarım kalması.",
+          "Aralıklı disk/kablo hataları."
+        ],
+        "es": [
+          "Corte de energía o bloqueo que dejó metadatos pendientes.",
+          "Errores intermitentes de disco o cable."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Run chkdsk C: /scan from the WhyCrash Repair Toolbox.",
+          "Inspect disk SMART health for read/write errors or pending sectors."
+        ],
+        "tr": [
+          "WhyCrash Onarım Araç Kutusu'ndan chkdsk C: /scan çalıştırın.",
+          "Disk SMART sağlığında okuma/yazma hatası olup olmadığını kontrol edin."
+        ],
+        "es": [
+          "Ejecuta chkdsk C: /scan desde la caja de herramientas de WhyCrash.",
+          "Revisa la salud SMART del disco en busca de errores."
+        ]
+      }
+    },
+    {
+      "id": "usb-xhci-reset",
+      "match": {
+        "event_ids": [],
+        "providers": [
+          "USBXHCI",
+          "USBHUB3"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "usbxhci",
+          "usbhub3",
+          "usbccgp"
+        ]
+      },
+      "severity": "medium",
+      "category": "driver",
+      "noise": false,
+      "title": {
+        "en": "USB 3.x Host Controller Reset or Device Drop (USBXHCI)",
+        "tr": "USB 3.x Ana Denetleyici Sıfırlaması veya Cihaz Kopması (USBXHCI)",
+        "es": "Reinicio del controlador USB 3.x (USBXHCI)"
+      },
+      "summary": {
+        "en": "The USB 3.x controller reset or failed to communicate with a connected USB device, causing mouse/headset/keyboard dropouts.",
+        "tr": "USB 3.x denetleyicisi sıfırlandı veya bağlı bir cihazla iletişim kesildi; fare/kulaklık/klavye kopmalarına yol açar.",
+        "es": "El controlador USB 3.x se reinició o perdió comunicación con un periférico."
+      },
+      "causes": {
+        "en": [
+          "USB selective suspend or unpowered USB hub overload.",
+          "Outdated motherboard chipset or BIOS AGESA/ME firmware.",
+          "Faulty USB cable or high-polling peripheral conflict."
+        ],
+        "tr": [
+          "USB seçmeli askıya alma veya güçsüz USB çoğaltıcı aşırı yükü.",
+          "Eski anakart chipset sürücüsü veya BIOS sürümü.",
+          "Arızalı USB kablosu veya yüksek polling rate çakışması."
+        ],
+        "es": [
+          "Suspensión selectiva USB o concentrador sobrecargado.",
+          "Controlador de chipset o BIOS antiguos.",
+          "Cable defectuoso o conflicto de alta tasa de sondeo."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Test connecting critical peripherals directly to rear motherboard USB ports.",
+          "Update motherboard chipset drivers via WhyCrash Driver Command Center.",
+          "Disable USB Selective Suspend in Windows Power Options."
+        ],
+        "tr": [
+          "Kritik çevre birimlerini doğrudan anakart arka USB portlarına takıp deneyin.",
+          "WhyCrash Sürücü Komuta Merkezi üzerinden anakart chipset sürücüsünü güncelleyin.",
+          "Güç Seçenekleri'nde USB Seçmeli Askıya Alma ayarını kapatın."
+        ],
+        "es": [
+          "Conecta periféricos críticos directamente a los puertos USB traseros.",
+          "Actualiza los controladores de chipset desde WhyCrash.",
+          "Desactiva la suspensión selectiva USB en Opciones de energía."
+        ]
+      }
+    },
+    {
+      "id": "whea-pcie-17",
+      "match": {
+        "event_ids": [
+          17
+        ],
+        "providers": [
+          "Microsoft-Windows-WHEA-Logger"
+        ],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "medium",
+      "category": "hardware",
+      "noise": false,
+      "title": {
+        "en": "WHEA Corrected PCI Express Hardware Error (Event 17)",
+        "tr": "WHEA Düzeltilmiş PCI Express Donanım Hatası (Olay 17)",
+        "es": "Error corregido de PCI Express WHEA (Evento 17)"
+      },
+      "summary": {
+        "en": "Windows recorded a corrected PCIe error (often from a GPU, NVMe SSD, Wi-Fi card, or riser cable). Occasional single events are minor, but frequent bursts signal instability.",
+        "tr": "Windows düzeltilmiş bir PCIe hatası kaydetti (genelde GPU, NVMe SSD, Wi-Fi kartı veya riser kablosu). Tek tük kayıt normal olabilir ancak sıklaşırsa kararsızlık belirtisidir.",
+        "es": "Windows registró un error PCIe corregido (GPU, NVMe, Wi-Fi o cable riser). Ráfagas frecuentes indican inestabilidad."
+      },
+      "causes": {
+        "en": [
+          "Aggressive PCIe ASPM power saving.",
+          "PCIe Gen4/Gen5 signal issue with riser cable or BIOS link speed.",
+          "Outdated chipset driver or slightly loose M.2/GPU card."
+        ],
+        "tr": [
+          "Agresif PCIe ASPM güç tasarrufu.",
+          "Riser kablo veya BIOS PCIe Gen4/Gen5 sinyal sorunu.",
+          "Eski chipset sürücüsü veya tam oturmamış GPU/M.2 kart."
+        ],
+        "es": [
+          "Ahorro de energía PCIe ASPM.",
+          "Problemas de señal Gen4/Gen5 con cable riser.",
+          "Chipset desactualizado o tarjeta mal asentada."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Disable PCIe Link State Power Management in Power Options.",
+          "Reseat your GPU / NVMe drive (or test forcing PCIe Gen3 if using a riser).",
+          "Update motherboard chipset driver and check BIOS version."
+        ],
+        "tr": [
+          "Güç Seçenekleri'nde PCIe Bağlantı Durumu Güç Yönetimi'ni kapatın.",
+          "GPU/M.2 kartını yerine oturtun (riser kullanıyorsanız BIOS'ta Gen3 test edin).",
+          "Chipset sürücüsünü güncelleyin ve BIOS sürümünü kontrol edin."
+        ],
+        "es": [
+          "Desactiva la administración de energía PCIe.",
+          "Reasienta la GPU/NVMe o prueba PCIe Gen3 si usas riser.",
+          "Actualiza el controlador de chipset y revisa la BIOS."
+        ]
+      }
+    },
+    {
+      "id": "whea-cpu-fatal-18",
+      "match": {
+        "event_ids": [
+          18
+        ],
+        "providers": [
+          "Microsoft-Windows-WHEA-Logger"
+        ],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "critical",
+      "category": "hardware",
+      "noise": false,
+      "title": {
+        "en": "WHEA Fatal CPU / Cache Hierarchy Error (Event 18)",
+        "tr": "WHEA Kritik CPU / Önbellek Hiyerarşisi Hatası (Olay 18)",
+        "es": "Error fatal de CPU / Caché WHEA (Evento 18)"
+      },
+      "summary": {
+        "en": "A fatal processor hardware error occurred — strongly linked to CPU undervolting (Curve Optimizer), overclocking, power limits, or a failing CPU core.",
+        "tr": "Kritik bir işlemci donanım hatası oluştu; çok yüksek ihtimalle CPU undervolt (Curve Optimizer), overclock, güç limiti veya arızalı bir çekirdekten kaynaklanır.",
+        "es": "Ocurrió un error fatal de procesador, comúnmente vinculado a undervolt (Curve Optimizer), overclock o un núcleo inestable."
+      },
+      "causes": {
+        "en": [
+          "Aggressive Ryzen Curve Optimizer / Intel undervolt / PBO settings.",
+          "Unstable RAM XMP/EXPO or Infinity Fabric / SoC voltage.",
+          "Outdated BIOS microcode or overheating VRM/CPU."
+        ],
+        "tr": [
+          "Agresif Ryzen Curve Optimizer / Intel undervolt / PBO ayarları.",
+          "Kararsız RAM XMP/EXPO veya SoC/Infinity Fabric voltajı.",
+          "Eski BIOS mikrokodu veya aşırı ısınan VRM/CPU."
+        ],
+        "es": [
+          "Ajustes agresivos de Curve Optimizer / undervolt / PBO.",
+          "RAM XMP/EXPO o voltaje SoC inestable.",
+          "Microcódigo BIOS antiguo o sobrecalentamiento."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Note the APIC ID shown in WhyCrash Precision Diagnostics to identify the affected core.",
+          "Reset CPU overclock / Curve Optimizer / undervolt to stock defaults.",
+          "Check BIOS updates from your motherboard/laptop vendor and monitor load temps."
+        ],
+        "tr": [
+          "WhyCrash Kesin Teşhis kutusundaki APIC ID değerine bakarak sorunlu çekirdeği belirleyin.",
+          "CPU overclock / Curve Optimizer / undervolt ayarlarını sıfırlayıp stok değerde test edin.",
+          "Üretici sayfasından güncel BIOS'u kontrol edin ve yük sıcaklıklarını izleyin."
+        ],
+        "es": [
+          "Revisa el APIC ID en Diagnóstico de Precisión para ubicar el núcleo afectado.",
+          "Restablece overclock / Curve Optimizer / undervolt a valores de fábrica.",
+          "Verifica actualizaciones de BIOS y temperaturas bajo carga."
+        ]
+      }
+    },
+    {
+      "id": "whea-memory-46",
+      "match": {
+        "event_ids": [
+          46,
+          47
+        ],
+        "providers": [
+          "Microsoft-Windows-WHEA-Logger"
+        ],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "critical",
+      "category": "hardware",
+      "noise": false,
+      "title": {
+        "en": "WHEA Corrected / Fatal Memory Hardware Error (Event 46/47)",
+        "tr": "WHEA Bellek (RAM) Donanım Hatası (Olay 46/47)",
+        "es": "Error de hardware de memoria WHEA (Evento 46/47)"
+      },
+      "summary": {
+        "en": "The hardware reported a memory controller or DIMM error that may cause sudden crashes or data corruption.",
+        "tr": "Donanım, ani çökmelere veya veri bozulmasına yol açabilecek bir bellek kontrolcüsü ya da RAM modülü hatası bildirdi.",
+        "es": "El hardware notificó un error en el controlador de memoria o en un módulo DIMM."
+      },
+      "causes": {
+        "en": [
+          "Unstable XMP/EXPO memory profile or tight manual timings.",
+          "Faulty RAM stick or dusty/loose DIMM slot.",
+          "Outdated BIOS memory training firmware."
+        ],
+        "tr": [
+          "Kararsız XMP/EXPO RAM profili veya aşırı sıkı zamanlamalar.",
+          "Arızalı RAM modülü veya tozlu/gevşek DIMM yuvası.",
+          "Eski BIOS bellek uyumluluk güncellemesi."
+        ],
+        "es": [
+          "Perfil XMP/EXPO inestable o latencias forzadas.",
+          "Módulo RAM defectuoso o ranura sucia.",
+          "Firmware BIOS antiguo."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Temporarily disable XMP/EXPO in BIOS and test stability at JEDEC speeds.",
+          "Run Windows Memory Diagnostic (mdsched.exe) from WhyCrash Repair Toolbox.",
+          "If errors continue, test one RAM stick at a time."
+        ],
+        "tr": [
+          "BIOS'ta XMP/EXPO'yu geçici olarak kapatıp standart JEDEC hızında test edin.",
+          "WhyCrash Onarım Araç Kutusu'ndan Bellek Tanılama (mdsched.exe) çalıştırın.",
+          "Hatalar sürerse RAM modüllerini tek tek deneyin."
+        ],
+        "es": [
+          "Desactiva XMP/EXPO temporalmente en BIOS.",
+          "Ejecuta el Diagnóstico de memoria (mdsched.exe) desde WhyCrash.",
+          "Prueba los módulos de RAM de uno en uno si continúa."
+        ]
+      }
+    },
+    {
+      "id": "modern-standby-drain-506-507",
+      "match": {
+        "event_ids": [
+          506,
+          507,
+          566
+        ],
+        "providers": [
+          "Microsoft-Windows-Kernel-Power"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "modern standby",
+          "connected standby"
+        ]
+      },
+      "severity": "low",
+      "category": "power",
+      "noise": false,
+      "title": {
+        "en": "Modern Standby Transition / Sleep Drain (Kernel-Power 506/507)",
+        "tr": "Modern Standby Geçişi / Uyku Pil Tüketimi (Kernel-Power 506/507)",
+        "es": "Transición Modern Standby / Consumo en suspensión (506/507)"
+      },
+      "summary": {
+        "en": "Windows recorded Modern Standby (S0ix) sleep entry/exit transitions. Frequent cycles indicate background apps or devices waking a laptop and draining battery.",
+        "tr": "Windows, Modern Standby (S0ix) uykuya giriş/çıkış geçişleri kaydetti. Sık tekrar ediyorsa bir uygulama veya donanım laptopu sürekli uyandırıp pili tüketiyor demektir.",
+        "es": "Windows registró transiciones de suspensión Modern Standby (S0ix); ciclos frecuentes indican apps o dispositivos despertando el equipo."
+      },
+      "causes": {
+        "en": [
+          "Network/USB devices allowed to wake the PC during standby.",
+          "Unfinished Windows Update or background app holding a sleep lock."
+        ],
+        "tr": [
+          "Ağ veya USB cihazlarının uyku sırasında bilgisayarı uyandırmaya yetkili olması.",
+          "Arka planda çalışan bir uygulamanın veya güncellemenin uykuyu bölmesi."
+        ],
+        "es": [
+          "Dispositivos de red/USB con permiso para despertar el equipo.",
+          "Aplicaciones en segundo plano bloqueando la suspensión."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Run powercfg /sleepstudy from WhyCrash Repair Toolbox to spot drain culprits.",
+          "Check Last Wake Source and Wake Timers in WhyCrash Hardware & Tools tab."
+        ],
+        "tr": [
+          "WhyCrash Onarım Araç Kutusu'ndan powercfg /sleepstudy raporu alıp pil tüketenleri görün.",
+          "Donanım & Araçlar sekmesinde Son Uyandıran ve Uyandırma Zamanlayıcılarını kontrol edin."
+        ],
+        "es": [
+          "Ejecuta powercfg /sleepstudy desde WhyCrash para hallar el consumo.",
+          "Revisa la última fuente de activación en Hardware y Herramientas."
+        ]
+      }
+    },
+    {
+      "id": "thermal-zone-shutdown-86",
+      "match": {
+        "event_ids": [
+          86
+        ],
+        "providers": [
+          "Microsoft-Windows-Kernel-Power"
+        ],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "critical",
+      "category": "power",
+      "noise": false,
+      "title": {
+        "en": "Thermal Trip Emergency Shutdown (Kernel-Power 86)",
+        "tr": "Aşırı Isınma Acil Kapanması (Kernel-Power 86)",
+        "es": "Apagado de emergencia por temperatura (Kernel-Power 86)"
+      },
+      "summary": {
+        "en": "Windows shut the computer down because a thermal zone exceeded its safe critical temperature limit.",
+        "tr": "Bir sıcaklık bölgesi kritik güvenli limiti aştığı için Windows donanımı korumak amacıyla bilgisayarı kapattı.",
+        "es": "Windows apagó el equipo porque una zona térmica superó el límite crítico de seguridad."
+      },
+      "causes": {
+        "en": [
+          "Dust-clogged cooling fins/fans or dried thermal paste.",
+          "Failed fan or pump, or blocked laptop intake vents.",
+          "Faulty ACPI thermal sensor reporting erroneous spike."
+        ],
+        "tr": [
+          "Tozla tıkanmış fan/soğutucu bloklar veya kurumuş termal macun.",
+          "Arızalı fan/pompa ya da kapalı laptop hava girişleri.",
+          "Hatalı tepe sıcaklık okuyan ACPI sensörü."
+        ],
+        "es": [
+          "Polvo en ventiladores/disipadores o pasta térmica seca.",
+          "Ventilador/bomba averiada o rejillas obstruidas.",
+          "Sensor térmico ACPI defectuoso."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Clean fans/vents and inspect CPU/GPU cooler mounting and fan RPM.",
+          "Ensure laptops sit on a hard flat surface with unobstructed airflow.",
+          "Check BIOS/EC firmware updates from your manufacturer."
+        ],
+        "tr": [
+          "Fanları ve hava kanallarını temizleyin; soğutucu montajını ve fan dönüşünü kontrol edin.",
+          "Laptoplarda sert ve düz zemin kullanarak hava akışını açık tutun.",
+          "Üretici sayfasından BIOS/EC güncellemelerini kontrol edin."
+        ],
+        "es": [
+          "Limpia ventiladores y verifica el montaje del disipador.",
+          "Usa los portátiles sobre superficies planas y ventiladas.",
+          "Comprueba actualizaciones de BIOS/EC del fabricante."
+        ]
+      }
+    },
+    {
+      "id": "fast-startup-hiber-16",
+      "match": {
+        "event_ids": [
+          16
+        ],
+        "providers": [
+          "Microsoft-Windows-Kernel-Boot"
+        ],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "medium",
+      "category": "power",
+      "noise": false,
+      "title": {
+        "en": "Windows Fast Startup / Hibernate Resume Failure (Kernel-Boot 16)",
+        "tr": "Hızlı Başlatma / Hazırda Bekletmeden Dönüş Hatası (Kernel-Boot 16)",
+        "es": "Fallo al reanudar Inicio rápido / Hibernación (Kernel-Boot 16)"
+      },
+      "summary": {
+        "en": "Windows failed to resume from the Fast Startup / hibernation image (hiberfil.sys) and fell back to a cold boot.",
+        "tr": "Windows, Hızlı Başlatma / hazırda bekletme dosyasından (hiberfil.sys) dönemedi ve normal soğuk açılışa geçti.",
+        "es": "Windows no pudo reanudar desde hiberfil.sys y realizó un arranque en frío."
+      },
+      "causes": {
+        "en": [
+          "Corrupted hiberfil.sys image after a driver update or BIOS change.",
+          "Incompatible GPU, storage, or chipset driver with Fast Startup."
+        ],
+        "tr": [
+          "Sürücü güncellemesi veya BIOS değişikliği sonrası bozulan hiberfil.sys.",
+          "Hızlı Başlatma ile uyumsuz ekran kartı/depolama/chipset sürücüsü."
+        ],
+        "es": [
+          "Archivo hiberfil.sys corrupto tras cambio de BIOS o controlador.",
+          "Controlador incompatible con Inicio rápido."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Disable Windows Fast Startup in Control Panel > Power Options.",
+          "Update chipset and GPU drivers."
+        ],
+        "tr": [
+          "Denetim Masası > Güç Seçenekleri'nden Hızlı Başlatma'yı kapatın.",
+          "Yonga seti ve ekran kartı sürücülerini güncelleyin."
+        ],
+        "es": [
+          "Desactiva Inicio rápido en Opciones de energía.",
+          "Actualiza controladores de chipset y GPU."
+        ]
+      }
+    },
+    {
+      "id": "power-troubleshooter-wake",
+      "match": {
+        "event_ids": [
+          1
+        ],
+        "providers": [
+          "Microsoft-Windows-Power-Troubleshooter"
+        ],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "low",
+      "category": "power",
+      "noise": false,
+      "title": {
+        "en": "Unexpected System Wake From Sleep (Power-Troubleshooter 1)",
+        "tr": "Uykudan Uyanma Kaydı (Power-Troubleshooter 1)",
+        "es": "Activación del sistema desde suspensión (Power-Troubleshooter 1)"
+      },
+      "summary": {
+        "en": "Records what woke Windows from sleep — helpful when tracking unwanted wakeups or laptop battery drain.",
+        "tr": "Windows'u uykudan hangi donanım veya zamanlayıcının uyandırdığını kaydeder; istenmeyen uyanma ve pil tüketimini bulmada yararlıdır.",
+        "es": "Registra qué despertó a Windows de suspensión; útil para diagnosticar activaciones no deseadas."
+      },
+      "causes": {
+        "en": [
+          "Mouse/keyboard movement, USB controller, Wake-on-LAN, or scheduled update timer."
+        ],
+        "tr": [
+          "Fare/klavye hareketi, USB denetleyici, Wake-on-LAN veya zamanlanmış güncelleme görevi."
+        ],
+        "es": [
+          "Ratón/teclado, USB, Wake-on-LAN o temporizadores de actualización."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Inspect Last Wake Source & Wake Timers in WhyCrash Hardware & Tools tab.",
+          "In Device Manager, uncheck 'Allow this device to wake the computer' for noisy devices."
+        ],
+        "tr": [
+          "WhyCrash Donanım & Araçlar sekmesindeki Son Uyandıran ve Zamanlayıcılar bölümüne bakın.",
+          "Aygıt Yöneticisi'nde istenmeyen cihazların 'Bu aygıt bilgisayarı başlatsın' seçeneğini kapatın."
+        ],
+        "es": [
+          "Revisa la última fuente de activación en Hardware y Herramientas.",
+          "En el Administrador de dispositivos, desactiva el permiso de reactivación para dispositivos innecesarios."
+        ]
+      }
+    },
+    {
+      "id": "wlan-autoconfig-disconnect",
+      "match": {
+        "event_ids": [
+          4003,
+          10002,
+          11006
+        ],
+        "providers": [
+          "Microsoft-Windows-WLAN-AutoConfig"
+        ],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "medium",
+      "category": "network",
+      "noise": false,
+      "title": {
+        "en": "Wi-Fi AutoConfig Disconnect / Extensibility Failure (WLAN)",
+        "tr": "Wi-Fi Kopma / Bağdaştırıcı Sıfırlama Hatası (WLAN-AutoConfig)",
+        "es": "Desconexión o reinicio de Wi-Fi (WLAN-AutoConfig)"
+      },
+      "summary": {
+        "en": "Windows reset or disconnected your wireless adapter due to driver instability, handshake failure, or power-saving transitions.",
+        "tr": "Sürücü kararsızlığı, bağlantı el sıkışma hatası veya güç tasarrufu nedeniyle Wi-Fi bağdaştırıcısı sıfırlandı veya koptu.",
+        "es": "Windows desconectó o reinició el adaptador Wi-Fi por inestabilidad del controlador o ahorro energético."
+      },
+      "causes": {
+        "en": [
+          "Outdated Intel/Realtek/MediaTek Wi-Fi driver.",
+          "Adapter allowed to sleep via Power Management.",
+          "Router 5/6 GHz band steering or WPA3 compatibility glitch."
+        ],
+        "tr": [
+          "Eski Intel/Realtek/MediaTek Wi-Fi sürücüsü.",
+          "Güç yönetimiyle Wi-Fi kartının uykuya alınması.",
+          "Modem 5/6 GHz kanal/bant geçişi veya WPA3 uyumsuzluğu."
+        ],
+        "es": [
+          "Controlador Wi-Fi desactualizado.",
+          "Suspensión energética del adaptador inalámbrico.",
+          "Incompatibilidad de banda o WPA3 con el router."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Update Wi-Fi drivers via WhyCrash Driver Command Center (WUA).",
+          "Uncheck 'Allow the computer to turn off this device to save power' in Device Manager.",
+          "Flush DNS and renew IP if drops happen across networks."
+        ],
+        "tr": [
+          "WhyCrash Sürücü Komuta Merkezi (WUA) üzerinden Wi-Fi sürücüsünü güncelleyin.",
+          "Aygıt Yöneticisi'nde Wi-Fi kartının güç tasarrufu kapatma tikini kaldırın.",
+          "Farklı ağlarda da kopuyorsa DNS temizliği / IP yenileme yapın."
+        ],
+        "es": [
+          "Actualiza el controlador Wi-Fi desde el Centro de Controladores de WhyCrash.",
+          "Desactiva el ahorro de energía del adaptador en el Administrador de dispositivos.",
+          "Limpia la caché DNS si el problema persiste."
+        ]
+      }
+    },
+    {
+      "id": "ndis-network-reset-10400",
+      "match": {
+        "event_ids": [
+          10400
+        ],
+        "providers": [
+          "Microsoft-Windows-NDIS"
+        ],
+        "bugchecks": [],
+        "keywords": []
+      },
+      "severity": "medium",
+      "category": "network",
+      "noise": false,
+      "title": {
+        "en": "Network Interface Driver Reset (NDIS 10400)",
+        "tr": "Ağ Bağdaştırıcısı Sürücü Sıfırlaması (NDIS 10400)",
+        "es": "Reinicio del controlador de red (NDIS 10400)"
+      },
+      "summary": {
+        "en": "The Windows network stack (NDIS) detected a hung Ethernet or Wi-Fi adapter and initiated a hardware reset, causing brief lag spikes or disconnects.",
+        "tr": "Windows ağ katmanı (NDIS), yanıt vermeyen bir Ethernet veya Wi-Fi kartını sıfırladı; oyunlarda anlık kopma veya ping sıçramasına neden olur.",
+        "es": "La pila de red NDIS detectó un adaptador bloqueado y lo reinició, causando microcortes o latencia."
+      },
+      "causes": {
+        "en": [
+          "Faulty/outdated NIC driver (e.g. Realtek 2.5GbE or Intel I225-V).",
+          "Energy Efficient Ethernet (EEE) power saving bugs.",
+          "Damaged Ethernet cable or router port."
+        ],
+        "tr": [
+          "Eski veya hatalı ağ sürücüsü (ör. Realtek 2.5GbE / Intel I225-V).",
+          "Energy Efficient Ethernet (EEE) güç tasarrufu hataları.",
+          "Hasarlı Ethernet kablosu veya modem portu."
+        ],
+        "es": [
+          "Controlador de red antiguo o defectuoso.",
+          "Errores de ahorro Energy Efficient Ethernet (EEE).",
+          "Cable Ethernet o puerto del router dañado."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Update your LAN/Wi-Fi driver via WhyCrash Driver Command Center.",
+          "Disable Energy Efficient Ethernet and Green Ethernet in adapter Advanced settings."
+        ],
+        "tr": [
+          "WhyCrash Sürücü Komuta Merkezi'nden LAN/Wi-Fi sürücünüzü güncelleyin.",
+          "Bağdaştırıcı Gelişmiş ayarlarında Energy Efficient Ethernet / Green Ethernet kapatın."
+        ],
+        "es": [
+          "Actualiza tu controlador LAN/Wi-Fi desde WhyCrash.",
+          "Desactiva Energy Efficient Ethernet en propiedades avanzadas."
+        ]
+      }
+    },
+    {
+      "id": "audio-service-hang",
+      "match": {
+        "event_ids": [
+          1000,
+          1002,
+          7031,
+          7034
+        ],
+        "providers": [
+          "Application Error",
+          "Application Hang",
+          "Service Control Manager"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "audiosrv",
+          "audioendpointbuilder",
+          "rtkauduservice"
+        ]
+      },
+      "severity": "medium",
+      "category": "apps",
+      "noise": false,
+      "title": {
+        "en": "Windows Audio Service / Realtek Companion Crash",
+        "tr": "Windows Ses Hizmeti / Realtek Servisi Çökmesi",
+        "es": "Fallo del Servicio de Audio de Windows / Realtek"
+      },
+      "summary": {
+        "en": "Windows Audio (audiosrv), AudioEndpointBuilder, or the Realtek Audio Universal Service crashed or stopped responding.",
+        "tr": "Windows Ses hizmeti (audiosrv), AudioEndpointBuilder veya Realtek yardımcı servisi çöktü ya da yanıt vermeyi kesti.",
+        "es": "El servicio de audio de Windows o el servicio auxiliar de Realtek se detuvo o dejó de responder."
+      },
+      "causes": {
+        "en": [
+          "Conflicting virtual audio drivers or Spatial Sound / Nahimic / Dolby extensions.",
+          "Outdated Realtek UAD/HDA audio driver."
+        ],
+        "tr": [
+          "Çakışan sanal ses sürücüleri veya Nahimic / Dolby ses uzantıları.",
+          "Eski Realtek UAD/HDA ses sürücüsü."
+        ],
+        "es": [
+          "Controladores de audio virtuales o extensiones Nahimic/Dolby en conflicto.",
+          "Controlador Realtek desactualizado."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Disable audio enhancements temporarily in Sound Settings.",
+          "Reinstall the official audio driver from Windows Update or your motherboard/laptop vendor."
+        ],
+        "tr": [
+          "Ses Ayarları'nda ses iyileştirmelerini geçici olarak kapatıp test edin.",
+          "Resmi ses sürücüsünü Windows Update veya üretici destek sayfasından yeniden kurun."
+        ],
+        "es": [
+          "Desactiva las mejoras de audio en Configuración de sonido.",
+          "Reinstala el controlador de audio oficial."
+        ]
+      }
+    },
+    {
+      "id": "windows-defender-service",
+      "match": {
+        "event_ids": [
+          5001,
+          5007,
+          5010
+        ],
+        "providers": [
+          "Microsoft-Windows-Windows Defender"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "windefend",
+          "msmpeng.exe"
+        ]
+      },
+      "severity": "medium",
+      "category": "apps",
+      "noise": false,
+      "title": {
+        "en": "Microsoft Defender Real-Time Protection Change / Alert",
+        "tr": "Microsoft Defender Gerçek Zamanlı Koruma Değişikliği / Uyarısı",
+        "es": "Cambio o alerta de Protección en tiempo real de Defender"
+      },
+      "summary": {
+        "en": "Windows Defender recorded real-time scanning being disabled, modified, or conflicting with another security product.",
+        "tr": "Windows Defender gerçek zamanlı korumanın kapatıldığını, değiştirildiğini veya başka bir antivirüsle çakıştığını bildirdi.",
+        "es": "Windows Defender registró que la protección en tiempo real se desactivó o chocó con otro antivirus."
+      },
+      "causes": {
+        "en": [
+          "Two third-party antivirus suites running simultaneously.",
+          "User/policy disabling Defender, or potentially unwanted software tampering."
+        ],
+        "tr": [
+          "Aynı anda iki farklı antivirüs programının çalışması.",
+          "Kullanıcı/ilke değişikliği veya şüpheli yazılım müdahalesi."
+        ],
+        "es": [
+          "Dos antivirus activos simultáneamente.",
+          "Desactivación manual o software no deseado."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Check WhyCrash Startup & Conflict Detector to avoid duplicate antivirus suites.",
+          "Verify Real-time protection is ON in Windows Security if no other AV is installed."
+        ],
+        "tr": [
+          "WhyCrash Başlangıç & Çakışma Algılayıcı'dan çift antivirüs olup olmadığını kontrol edin.",
+          "Başka bir antivirüs kullanmıyorsanız Windows Güvenliği'nde Gerçek Zamanlı Koruma'yı açın."
+        ],
+        "es": [
+          "Revisa el Detector de Conflictos de WhyCrash por antivirus duplicados.",
+          "Activa la protección en tiempo real si no usas otro antivirus."
+        ]
+      }
+    },
+    {
+      "id": "print-spooler-crash",
+      "match": {
+        "event_ids": [
+          1000,
+          7031,
+          7034
+        ],
+        "providers": [
+          "Application Error",
+          "Service Control Manager"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "spooler",
+          "spoolsv.exe",
+          "printservice"
+        ]
+      },
+      "severity": "low",
+      "category": "apps",
+      "noise": false,
+      "title": {
+        "en": "Print Spooler Service Crash (spoolsv.exe)",
+        "tr": "Yazdırma Biriktiricisi Hizmeti Çökmesi (spoolsv.exe)",
+        "es": "Fallo del servicio Cola de impresión (spoolsv.exe)"
+      },
+      "summary": {
+        "en": "The Windows Print Spooler crashed, usually due to a corrupt queued print job or an outdated printer driver.",
+        "tr": "Windows Yazdırma Biriktiricisi (Print Spooler) bozuk bir yazdırma kuyruğu veya eski yazıcı sürücüsü nedeniyle çöktü.",
+        "es": "La cola de impresión falló por un trabajo dañado o un controlador de impresora antiguo."
+      },
+      "causes": {
+        "en": [
+          "Stuck print job file inside C:\\Windows\\System32\\spool\\PRINTERS.",
+          "Legacy third-party Type 3 printer driver."
+        ],
+        "tr": [
+          "C:\\Windows\\System32\\spool\\PRINTERS içinde takılı kalmış iş dosyası.",
+          "Eski 3. parti yazıcı sürücüsü."
+        ],
+        "es": [
+          "Trabajo atascado en spool\\PRINTERS.",
+          "Controlador de impresora heredado."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Clear pending print jobs and restart the Print Spooler service.",
+          "Update or reinstall the printer driver from Windows Update or the vendor site."
+        ],
+        "tr": [
+          "Bekleyen yazdırma işlerini temizleyip Print Spooler hizmetini yeniden başlatın.",
+          "Yazıcı sürücüsünü güncelleyin veya yeniden kurun."
+        ],
+        "es": [
+          "Limpia los trabajos pendientes y reinicia la cola de impresión.",
+          "Actualiza el controlador de la impresora."
+        ]
+      }
+    },
+    {
+      "id": "w32time-clock-drift",
+      "match": {
+        "event_ids": [
+          129,
+          134,
+          36,
+          47
+        ],
+        "providers": [
+          "Microsoft-Windows-Time-Service"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "w32time",
+          "time-service"
+        ]
+      },
+      "severity": "low",
+      "category": "system",
+      "noise": false,
+      "title": {
+        "en": "Windows Time Sync / CMOS Clock Drift (W32Time)",
+        "tr": "Windows Saat Eşitleme / CMOS Pili Kayması (W32Time)",
+        "es": "Error de sincronización de hora / Pila CMOS (W32Time)"
+      },
+      "summary": {
+        "en": "Windows could not sync the system clock with NTP servers — severe clock drift can cause TLS/certificate errors, weird log timestamps, and game login failures.",
+        "tr": "Windows sistem saatini eşitleyemedi; saat kayması HTTPS/sertifika hatalarına, anormal olay tarihlerine ve oyun/uygulama giriş sorunlarına neden olur.",
+        "es": "Windows no pudo sincronizar el reloj; la deriva horaria puede provocar fallos HTTPS y fechas anormales."
+      },
+      "causes": {
+        "en": [
+          "Weak CR2032 motherboard CMOS battery.",
+          "W32Time service stopped or blocked by firewall/NTP timeout."
+        ],
+        "tr": [
+          "Zayıflamış CR2032 anakart BIOS/CMOS pili.",
+          "W32Time hizmetinin kapalı olması veya güvenlik duvarı/ağ zaman aşımı."
+        ],
+        "es": [
+          "Pila CMOS CR2032 agotada.",
+          "Servicio W32Time detenido o bloqueado."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Open Settings > Time & language > Date & time > Sync now.",
+          "Replace the CR2032 CMOS battery if the clock resets whenever power is unplugged."
+        ],
+        "tr": [
+          "Ayarlar > Zaman ve dil > Tarih ve saat > Şimdi eşitle seçeneğini kullanın.",
+          "Fiş çekildiğinde saat sıfırlanıyorsa CR2032 BIOS pilini değiştirin."
+        ],
+        "es": [
+          "Usa Configuración > Hora e idioma > Sincronizar ahora.",
+          "Cambia la pila CMOS CR2032 si el reloj se reinicia al desconectar la corriente."
+        ]
+      }
+    },
+    {
+      "id": "tpm-secureboot-dbx-1796",
+      "match": {
+        "event_ids": [
+          1796,
+          1801
+        ],
+        "providers": [
+          "Microsoft-Windows-TPM-WMI"
+        ],
+        "bugchecks": [],
+        "keywords": [
+          "dbx",
+          "secure boot"
+        ]
+      },
+      "severity": "medium",
+      "category": "security",
+      "noise": false,
+      "title": {
+        "en": "Secure Boot DBX / UEFI Certificate Update Warning (TPM-WMI 1796/1801)",
+        "tr": "Secure Boot DBX / UEFI Sertifika Güncelleme Uyarısı (TPM-WMI 1796/1801)",
+        "es": "Aviso de actualización de certificados Secure Boot DBX (1796/1801)"
+      },
+      "summary": {
+        "en": "Windows could not apply a Secure Boot DBX revocation or updated UEFI CA certificate — usually resolved by a BIOS update from your motherboard/laptop vendor.",
+        "tr": "Windows bir Secure Boot DBX veya UEFI CA sertifika güncellemesini uygulayamadı; genelde üreticinin BIOS güncellemesiyle çözülür.",
+        "es": "Windows no pudo aplicar una actualización de Secure Boot DBX o certificado UEFI CA; suele solucionarse actualizando la BIOS."
+      },
+      "causes": {
+        "en": [
+          "Outdated UEFI BIOS lacking updated Secure Boot keys/DBX space.",
+          "Secure Boot temporarily disabled or in Setup Mode."
+        ],
+        "tr": [
+          "Güncel Secure Boot anahtarları/DBX desteği eksik eski UEFI BIOS.",
+          "Secure Boot'un kapalı veya Kurulum Modu'nda olması."
+        ],
+        "es": [
+          "BIOS UEFI antigua sin soporte actualizado de claves DBX.",
+          "Arranque Seguro desactivado."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Check your official motherboard/laptop support page in WhyCrash Drivers tab for BIOS updates.",
+          "Ensure Secure Boot is enabled in standard User Mode when required."
+        ],
+        "tr": [
+          "WhyCrash Sürücüler sekmesindeki resmi üretici destek sayfasından güncel BIOS olup olmadığını kontrol edin.",
+          "Gerekliyse Secure Boot'un standart Kullanıcı Modu'nda açık olduğunu doğrulayın."
+        ],
+        "es": [
+          "Revisa la página oficial del fabricante desde Controladores en WhyCrash para ver si hay BIOS nueva.",
+          "Verifica que Arranque Seguro esté activo en modo usuario."
+        ]
+      }
+    },
+    {
+      "id": "bsod-0x113-video-dxgkrnl",
+      "match": {
+        "event_ids": [],
+        "providers": [],
+        "bugchecks": [
+          "0x00000113",
+          "0x113"
+        ],
+        "keywords": [
+          "video_dxgkrnl_fatal_error"
+        ]
+      },
+      "severity": "critical",
+      "category": "gpu",
+      "noise": false,
+      "title": {
+        "en": "DirectX Graphics Kernel Fatal Error (BSOD 0x00000113)",
+        "tr": "DirectX Grafik Çekirdeği Kritik Hatası (BSOD 0x00000113)",
+        "es": "Error fatal del kernel gráfico DirectX (BSOD 0x00000113)"
+      },
+      "summary": {
+        "en": "VIDEO_DXGKRNL_FATAL_ERROR indicates the DirectX graphics kernel detected a fatal violation in the GPU driver — very common on hybrid GPU laptops during wake/switching.",
+        "tr": "VIDEO_DXGKRNL_FATAL_ERROR, DirectX grafik çekirdeğinin GPU sürücüsünde kritik bir ihlal yakaladığını gösterir; hibrit GPU'lu laptoplarda uyanma/geçiş sırasında sıktır.",
+        "es": "VIDEO_DXGKRNL_FATAL_ERROR indica una violación fatal en el controlador gráfico DirectX, común en portátiles con GPU híbrida."
+      },
+      "causes": {
+        "en": [
+          "Corrupt or mismatched iGPU + dGPU drivers (Intel/AMD + NVIDIA).",
+          "Sleep/resume GPU power-state transition failure.",
+          "Unstable GPU overclock or outdated BIOS."
+        ],
+        "tr": [
+          "Bozuk veya uyumsuz dahili + harici GPU sürücüleri (Intel/AMD + NVIDIA).",
+          "Uyku/uyanma sırasında GPU güç durumu geçiş hatası.",
+          "Kararsız GPU overclock veya eski BIOS."
+        ],
+        "es": [
+          "Controladores iGPU + dGPU incompatibles o corruptos.",
+          "Fallo de transición energética al reanudar de suspensión.",
+          "Overclock inestable o BIOS antigua."
+        ]
+      },
+      "fixes": {
+        "en": [
+          "Update BOTH integrated (Intel/AMD) and dedicated (NVIDIA/AMD) graphics drivers.",
+          "Clean-install drivers if crashes started after a recent update.",
+          "Run sfc /scannow and DISM /RestoreHealth from WhyCrash Repair Toolbox."
+        ],
+        "tr": [
+          "Hem dahili (Intel/AMD) hem harici (NVIDIA/AMD) ekran kartı sürücülerini birlikte güncelleyin.",
+          "Yeni güncelleme sonrası başladıysa temiz kurulum yapın.",
+          "WhyCrash Onarım Araç Kutusu'ndan sfc /scannow ve DISM /RestoreHealth çalıştırın."
+        ],
+        "es": [
+          "Actualiza tanto el controlador integrado como el dedicado.",
+          "Haz una instalación limpia si empezó tras una actualización.",
+          "Ejecuta sfc /scannow y DISM /RestoreHealth desde WhyCrash."
         ]
       }
     }
