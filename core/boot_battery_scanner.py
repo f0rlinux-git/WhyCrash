@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -13,6 +14,11 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from .event_reader import run_powershell_json
 from .utils import parse_iso_datetime, subprocess_flags
+
+if sys.platform == "win32":
+    import winreg
+else:  # pragma: no cover - non-Windows safety
+    winreg = None  # type: ignore[assignment]
 
 
 @dataclass(slots=True)
@@ -28,10 +34,27 @@ class BootPerformanceInfo:
     boot_time_ms: int = 0
     main_path_ms: int = 0
     post_boot_ms: int = 0
+    bios_post_ms: int | None = None
     boot_timestamp: datetime | None = None
     is_degraded: bool = False
     culprits: list[BootCulprit] = field(default_factory=list)
     available: bool = False
+
+
+def read_bios_post_time_ms() -> int | None:
+    """Read UEFI BIOS POST duration (FwPOSTTime, ms) from HKLM via pure winreg without admin."""
+    if winreg is None:
+        return None
+    subkey = r"SYSTEM\CurrentControlSet\Control\Session Manager\Power"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, subkey, 0, winreg.KEY_READ) as key:
+            val, _ = winreg.QueryValueEx(key, "FwPOSTTime")
+            ms = _to_int(val)
+            if ms is not None and 0 < ms < 600_000:
+                return ms
+    except OSError:
+        return None
+    return None
 
 
 @dataclass(slots=True)
@@ -193,8 +216,14 @@ def parse_boot_and_battery_payload(payload: dict[str, Any]) -> SystemDiagnostics
     if not isinstance(payload, dict):
         return extras
 
-    # 1) Boot Performance (Events 100 / 101)
+    # 1) Boot Performance (Events 100 / 101) + optional FwPOSTTime
     boot_raw = payload.get("Boot")
+    bios_post_raw = payload.get("BiosPostMs")
+    if bios_post_raw is None and isinstance(boot_raw, dict):
+        bios_post_raw = boot_raw.get("BiosPostMs")
+    bios_ms = _to_int(bios_post_raw)
+    bios_post_ms = bios_ms if (bios_ms is not None and 0 < bios_ms < 600_000) else None
+
     if isinstance(boot_raw, dict):
         total_ms = max(0, _to_int(boot_raw.get("BootTime")) or 0)
         main_ms = max(0, _to_int(boot_raw.get("MainPathBootTime")) or 0)
@@ -205,10 +234,13 @@ def parse_boot_and_battery_payload(payload: dict[str, Any]) -> SystemDiagnostics
             boot_time_ms=total_ms,
             main_path_ms=main_ms,
             post_boot_ms=post_ms,
+            bios_post_ms=bios_post_ms,
             boot_timestamp=ts,
             is_degraded=is_deg,
             available=(total_ms > 0),
         )
+    else:
+        extras.boot.bios_post_ms = bios_post_ms
 
     culprits_raw = payload.get("Culprits") or []
     if isinstance(culprits_raw, dict):
@@ -354,6 +386,7 @@ def scan_boot_and_battery(timeout: int = 20) -> SystemDiagnosticsExtras:
     wake_timers = _parse_wake_timers_output(_run_powercfg(["/waketimers"]))
     payload["LastWake"] = last_wake
     payload["WakeTimers"] = wake_timers
+    payload["BiosPostMs"] = read_bios_post_time_ms()
     return parse_boot_and_battery_payload(payload)
 
 
@@ -364,6 +397,7 @@ def generate_demo_boot_and_battery() -> SystemDiagnosticsExtras:
             boot_time_ms=34200,
             main_path_ms=14800,
             post_boot_ms=19400,
+            bios_post_ms=8900,
             boot_timestamp=datetime.now() - timedelta(hours=3),
             is_degraded=True,
             available=True,

@@ -178,11 +178,13 @@ class TestBootBatteryAndPdh(unittest.TestCase):
             },
             "LastWake": "USB Root Hub",
             "WakeTimers": ["Timer set by Windows Update"],
+            "BiosPostMs": 8989,
         }
         extras = parse_boot_and_battery_payload(payload)
         self.assertTrue(extras.boot.available)
         self.assertTrue(extras.boot.is_degraded)
         self.assertEqual(extras.boot.boot_time_ms, 34200)
+        self.assertEqual(extras.boot.bios_post_ms, 8989)
         self.assertEqual(len(extras.boot.culprits), 2)
         self.assertEqual(extras.boot.culprits[0].friendly_name, "Slowest App")
         self.assertTrue(extras.battery.present)
@@ -190,6 +192,15 @@ class TestBootBatteryAndPdh(unittest.TestCase):
         self.assertEqual(extras.battery.cycle_count, 140)
         self.assertTrue(extras.battery.is_charging)
         self.assertEqual(extras.battery.last_wake_summary, "USB Root Hub")
+
+        # Sanity bound rejects unrealistic FwPOSTTime
+        bad_bios = parse_boot_and_battery_payload({"BiosPostMs": 999_999})
+        self.assertIsNone(bad_bios.boot.bios_post_ms)
+
+        from core.boot_battery_scanner import read_bios_post_time_ms
+
+        live_bios = read_bios_post_time_ms()
+        self.assertTrue(live_bios is None or (isinstance(live_bios, int) and live_bios > 0))
 
         # Over-design capacity clamps to 100%
         over = parse_boot_and_battery_payload(
@@ -325,6 +336,8 @@ class TestV18UI(unittest.TestCase):
             tab.set_data(generate_demo_hardware(), is_demo=True)
             tab.set_boot_battery_data(generate_demo_boot_and_battery())
             self.assertIn("34.2 sn", tab.boot_val_lbl.text())
+            self.assertIn("BIOS POST: 8.9 sn", tab.boot_culprits_lbl.text())
+            self.assertTrue(bool(tab.boot_val_lbl.toolTip().strip()))
             self.assertIn("87", tab.bat_val_lbl.text())
             self.assertIn("USB Root Hub", tab.wake_val_lbl.text())
             self.assertFalse(hasattr(tab, "startup_subtabs"))

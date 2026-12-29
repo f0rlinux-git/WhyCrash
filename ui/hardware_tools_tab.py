@@ -906,6 +906,15 @@ class HardwareToolsTabWidget(QWidget):
         # Boot performance
         boot = ex.boot
         sec = self._tx("hw.sec_short", "s")
+        boot_tip = self._tx(
+            "hw.boot_time_tip",
+            "BIOS POST (Task Manager's 'Last BIOS time') measures motherboard hardware init only. Last Boot Time (Windows Event 100) measures full Windows startup until desktop and startup apps settle.",
+        )
+        bios_part = (
+            tr.t("hw.boot_bios_post", bios=f"{boot.bios_post_ms / 1000.0:.1f}")
+            if (boot.bios_post_ms is not None and boot.bios_post_ms > 0)
+            else ""
+        )
         if boot.available and boot.boot_time_ms > 0:
             tot_s = boot.boot_time_ms / 1000.0
             main_s = boot.main_path_ms / 1000.0
@@ -918,8 +927,12 @@ class HardwareToolsTabWidget(QWidget):
             else:
                 b_col = p["healthy"]
             self.boot_val_lbl.setText(f"{self._tx('hw.boot_label', 'Last Boot Time')}: {tot_s:.1f} {sec}{deg_tag}")
+            self.boot_val_lbl.setToolTip(boot_tip)
             self.boot_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {b_col};")
-            lines = [tr.t("hw.boot_split", main=f"{main_s:.1f}", post=f"{post_s:.1f}")]
+            split_line = tr.t("hw.boot_split", main=f"{main_s:.1f}", post=f"{post_s:.1f}")
+            if bios_part:
+                split_line = f"{bios_part} · {split_line}"
+            lines = [split_line]
             if boot.culprits:
                 top_c = ", ".join(
                     f"{c.friendly_name} (+{c.degradation_ms / 1000.0:.1f} {sec})"
@@ -938,8 +951,10 @@ class HardwareToolsTabWidget(QWidget):
             self.boot_culprits_lbl.setStyleSheet(f"font-size: 11px; color: {p['text_muted']};")
         else:
             self.boot_val_lbl.setText(f"{self._tx('hw.boot_label', 'Last Boot Time')}: —")
+            self.boot_val_lbl.setToolTip(boot_tip if bios_part else "")
             self.boot_val_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {p['text_muted']};")
-            self.boot_culprits_lbl.setText(self._tx("hw.boot_unavailable", "No boot record available."))
+            unavail = self._tx("hw.boot_unavailable", "No boot record available.")
+            self.boot_culprits_lbl.setText(f"{bios_part} · {unavail}" if bios_part else unavail)
             self.boot_culprits_lbl.setToolTip("")
             self.boot_culprits_lbl.setStyleSheet(f"font-size: 11px; color: {p['text_muted']};")
 

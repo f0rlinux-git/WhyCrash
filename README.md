@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.7.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.7.1)
+[![Version](https://img.shields.io/badge/Version-v1.7.2-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.7.2)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -32,7 +32,7 @@ Bilgisayarın aniden kapandı, oyun oynarken ekran dondu, mavi ekran verdi ya da
 | :--- | :--- |
 | **🔵 Mavi Ekran (BSOD), Gizli Çökmeler & Fotoğraftan Okuma** | Bilgisayarın neden kapandığını ve hangi sürücü/dosyanın suçlu olduğunu tek tıkla görürsün. Mavi ekran vermeden gerçekleşen **sessiz ekran kartı/USB çökmelerini (`LiveKernelReports`)** ve **uygulama çökmelerini (WER)** de yakalar. Telefonla çektiğin mavi ekran fotoğrafını sürükleyip bırakarak bile okutup ne anlama geldiğini öğrenebilirsin. Arkadaşının `.dmp` veya `.evtx` dosyasını da inceleyebilir, istersen tek tıkla WinDbg `!analyze -v` çalıştırabilirsin. |
 | **📋 Sade Olay Günlüğü, Derin XML Teşhis & Güncelleme Kontrolü** | Windows'un anlaşılmaz hata kodlarını **95 hazır çözüm kuralıyla** (anti-cheat, modern oyun/GPU ve depolama hataları dahil) günlük dile çevirir ve önemsiz sistem gürültüsünü gizler. **`Kernel-Power 41`** ve **`WHEA-Logger`** kayıtlarının XML kanıtını açıp *gerçek elektrik kesintisi mi, gizli mavi ekran mı, güç tuşuna basılı tutma mı, hangi PCIe/CPU hattı?* net olarak gösterir. *"Hatalar son Windows güncellemesinden sonra mı başladı?"* sorusunu 72 saatlik karşılaştırmayla cevaplar. |
-| **📈 Canlı İzleyici (NVML / PDH), Açılış Süresi, Pil & SSD Ömrü** | **Oyunların anti-cheat sistemini veya antivirüsünü bozan riskli sürücüleri kurmadan** işlemci, RAM ve ekran kartını (**NVIDIA NVML** + **AMD / Intel Windows PDH**) canlı grafiklerle takip edersin. RAM **XMP/EXPO** durumuna, **TPM 2.0 / Secure Boot / VBS / HAGS** ayarlarına, BIOS yaşına, **son açılış süresine ve en çok yavaşlatan 5 uygulamaya (`Event 100/101`)**, laptop **pil sağlığına (`%`, mWh, döngü)**, uyandıran kaynaklara ve SSD'nin **sıcaklığına, yıpranma yüzdesine (`%`), TBW değerine ve çalışma süresine** tek ekrandan bakarsın. |
+| **📈 Canlı İzleyici (NVML / PDH), Açılış Süresi, Pil & SSD Ömrü** | **Oyunların anti-cheat sistemini veya antivirüsünü bozan riskli sürücüleri kurmadan** işlemci, RAM ve ekran kartını (**NVIDIA NVML** + **AMD / Intel Windows PDH**) canlı grafiklerle takip edersin. RAM **XMP/EXPO** durumuna, **TPM 2.0 / Secure Boot / VBS / HAGS** ayarlarına, BIOS yaşına, **son açılış süresine (`BIOS POST` dahil) ve en çok yavaşlatan 5 uygulamaya (`Event 100/101`)**, laptop **pil sağlığına (`%`, mWh, döngü)**, uyandıran kaynaklara ve SSD'nin **sıcaklığına, yıpranma yüzdesine (`%`), TBW değerine ve çalışma süresine** tek ekrandan bakarsın. |
 | **💾 Saniyeler İçinde "Diskim Neden Doldu?" Analizi** | `NTFS $MFT` motoruyla yüz binlerce dosyayı saniyeler içinde tarayıp **renkli grafik ve etkileşimli alan haritasıyla** en çok yer kaplayan klasörleri ve en büyük 100 dosyayı gösterir. USB bellek/harici disk takıp çıkardığında canlı kartlar anında güncellenir; **Yüklü Uygulamalar** listesi de elinin altındadır. |
 | **🛡️ Çekirdek Seviyesi (Ring 0) Sürücü İzleyici** | Ayrı **Çekirdek (Ring 0)** sekmesinde Windows çekirdeğinde aktif çalışan **`.sys` sürücülerini** salt-okunur ve yönetici izni gerektirmeden görürsün (**Anti-Cheat, Güvenlik/AV, OC/RGB/Sensör, VPN/Ağ, Donanım**). Microsoft sistem sürücülerini gizleyebilir, **alışılmadık konum (`Temp`/`AppData`/`Users`), diskte olmayan veya yayıncısız dış sürücüleri** `⚠` uyarısıyla en üstte fark edebilir, çift tıkla dosya konumuna gidip tek tıkla Olaylar'da arayabilirsin. |
 | **🛠️ Resmi Sürücü Merkezi, Çakışan Programlar & Güvenli Onarım** | Eksik/hatalı aygıtları (`Code 28` / `Code 1`) ve **Hibrit Resmi Sürücü Komuta Merkezi** ile Microsoft imzalı WHQL güncellemelerini (BIOS salt-kontrol), hafif/tam yedeklemeyi ve `.cab`/`.zip` kurulumunu güvenle yönetirsin; arka planda birbirini bozan programları (**çift antivirüs, gerçek oyun overlay'leri, anti-cheat çakışmaları**) yakalar ve güvenli Windows bakım araçlarını (`DISM`, `sfc`, `chkdsk`, bellek testi, pil & uyku raporu) tek panelden çalıştırırsın. |
@@ -56,7 +56,7 @@ Your PC suddenly restarted, a game froze, a blue screen flashed by, or your SSD 
 | :--- | :--- |
 | **🔵 BSOD, Silent Crashes & Photo Reading** | Instantly see why Windows crashed and which driver or file caused it. Also catches silent **GPU/USB/WHEA resets (`LiveKernelReports`)** and **app crashes (WER)**. Drop in a **phone photo of a blue screen** to read it offline, drag-and-drop someone else's `.dmp` / `.evtx` files, or run optional one-click WinDbg `!analyze -v`. |
 | **📋 Plain-English Event Logs, Deep XML & Update Check** | Translates cryptic Windows error codes using **95 built-in troubleshooting rules** (including anti-cheat, modern GPU/game, and NVMe/storage errors) and filters out harmless noise. Unpacks raw **`Kernel-Power 41`** and **`WHEA-Logger`** XML evidence to tell *genuine power loss vs. hidden BSOD vs. forced power button vs. sleep crash* and pinpoint `PCIe BDF` / `APIC ID` / `MCA Bank`. Checks whether errors started within **72 hours of a Windows Update**. |
-| **📈 Live Monitor (NVML / PDH), Boot Time, Battery & SSD Health** | Track live CPU, RAM & GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) graphs **without installing risky kernel drivers**. Check RAM **XMP/EXPO**, **TPM 2.0 / Secure Boot / VBS / HAGS**, BIOS age, **boot time & top 5 slowdowns (`Event 100/101`)**, laptop **battery health (`%`, mWh, cycles)**, wake sources, and real NVMe **temperature, wear (`%`), total written (`TBW`), spare (`%`), and uptime**. |
+| **📈 Live Monitor (NVML / PDH), Boot Time, Battery & SSD Health** | Track live CPU, RAM & GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) graphs **without installing risky kernel drivers**. Check RAM **XMP/EXPO**, **TPM 2.0 / Secure Boot / VBS / HAGS**, BIOS age, **boot time (incl. `BIOS POST`) & top 5 slowdowns (`Event 100/101`)**, laptop **battery health (`%`, mWh, cycles)**, wake sources, and real NVMe **temperature, wear (`%`), total written (`TBW`), spare (`%`), and uptime**. |
 | **💾 Fast "What's Filling My Drive?" Analyzer** | Indexes hundreds of thousands of files in seconds (`NTFS $MFT`) with a **category chart, folder tree, interactive space map, and Top 100 largest files**. Includes live USB hot-plug drive cards and a searchable **Installed Apps** list. |
 | **🛡️ Kernel-Level (Ring 0) Driver Inspector** | Dedicated **Kernel (Ring 0)** view lists active kernel-mode **`.sys` drivers** read-only without admin (**Anti-Cheat, Security/AV, OC/RGB/Sensor, VPN/Network, Hardware**). Hide Microsoft inbox drivers, spot **unusual paths (`Temp`/`AppData`/`Users`), missing-on-disk files, or publisher-less external drivers** flagged at the top with `⚠`, open their folder on double-click, or search Events in one click. |
 | **🛠️ Official Driver Center, Conflicts & Safe Repair** | Spot missing/errored devices (`Code 28` / `Code 1`), install Microsoft-signed WHQL updates safely (BIOS check-only), create essential/full backups, install `.cab`/`.zip` packages with `SUBSYS` mismatch guards, catch real background conflicts (**overlapping overlays, anti-cheat, duplicate antivirus**), and run safe Windows tools (`DISM`, `sfc`, `chkdsk`, memory check, battery & sleep reports). |
@@ -82,7 +82,7 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 | :--- | :--- |
 | **🔵 Pantalla Azul (BSOD), Fallos Silenciosos y Fotos** | Descubre al instante por qué se cerró Windows y qué controlador o archivo lo provocó. También detecta **reinicios silenciosos de GPU/USB/WHEA (`LiveKernelReports`)** y **cierres de apps (WER)**. Puedes arrastrar una **foto hecha con el móvil** para leerla sin conexión, abrir archivos `.dmp` / `.evtx` de otro PC o ejecutar WinDbg `!analyze -v` opcional. |
 | **📋 Registros Claros, XML Profundo y Control de Actualizaciones** | Traduce códigos confusos de Windows con **95 reglas integradas** (incluyendo anti-cheat, juegos/GPU modernos y almacenamiento), oculta ruido irrelevante y analiza el XML de **`Kernel-Power 41`** y **`WHEA-Logger`** para distinguir *corte eléctrico real, BSOD oculto, botón de apagado o fallo de suspensión* e identificar `PCIe BDF` / `APIC ID` / `MCA Bank`. Además revisa si los errores empezaron tras una **actualización de Windows (±72 h)**. |
-| **📈 Monitor en Vivo (NVML / PDH), Arranque, Batería y SSD** | Observa gráficas en vivo de CPU, RAM y GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) **sin instalar drivers de kernel riesgosos**. Revisa **XMP/EXPO**, **TPM 2.0 / Arranque Seguro / VBS / HAGS**, edad del BIOS, **tiempo de arranque y los 5 mayores retrasos (`Evento 100/101`)**, **salud de batería (`%`, mWh, ciclos)**, orígenes de activación y datos reales NVMe (**temperatura, desgaste `%`, `TBW`, reserva y horas**). |
+| **📈 Monitor en Vivo (NVML / PDH), Arranque, Batería y SSD** | Observa gráficas en vivo de CPU, RAM y GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) **sin instalar drivers de kernel riesgosos**. Revisa **XMP/EXPO**, **TPM 2.0 / Arranque Seguro / VBS / HAGS**, edad del BIOS, **tiempo de arranque (incl. `BIOS POST`) y los 5 mayores retrasos (`Evento 100/101`)**, **salud de batería (`%`, mWh, ciclos)**, orígenes de activación y datos reales NVMe (**temperatura, desgaste `%`, `TBW`, reserva y horas**). |
 | **💾 Analizador Rápido "¿Qué ocupa mi disco?"** | Escanea cientos de miles de archivos en segundos (`NTFS $MFT`) con **gráfico circular, árbol de carpetas, mapa visual de espacio y los 100 archivos más grandes**. Incluye tarjetas en vivo con detección USB y lista buscable de **Aplicaciones Instaladas**. |
 | **🛡️ Inspector de Controladores Kernel (Ring 0)** | La vista dedicada **Kernel (Ring 0)** muestra los **drivers `.sys` activos** en modo solo lectura y sin requerir administrador (**Anti-Cheat, Seguridad/AV, OC/RGB/Sensor, VPN/Red, Hardware**). Oculta drivers de Microsoft, resalta con `⚠` **rutas inusuales (`Temp`/`AppData`/`Users`), archivos ausentes o sin fabricante fuera de System32**, abre su ubicación con doble clic y busca en Eventos en un clic. |
 | **🛠️ Centro Oficial de Drivers, Conflictos y Reparación** | Detecta dispositivos sin controlador (`Code 28` / `Code 1`), instala actualizaciones WHQL oficiales (BIOS solo lectura), crea respaldos esenciales/completos, instala paquetes `.cab`/`.zip` con escudo `SUBSYS`, detecta conflictos reales (**overlays, anti-cheat, antivirus duplicados**) y ejecuta herramientas seguras (`DISM`, `sfc`, `chkdsk`, memoria, batería y suspensión). |
@@ -192,6 +192,14 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🛠️ v1.7.2 Mini Güncelleme — BIOS POST Süresi (`FwPOSTTime`)
+
+> **Neyi neden ekledim?** Görev Yöneticisi'ndeki *Son BIOS zamanı* (ör. `9.0 sn`) ile WhyCrash'te görünen *Son Açılış Süresi* (ör. `100.3 sn`) farklı aşamaları ölçtüğü için kafa karışıklığı yaratabiliyordu. Bu mini güncellemede **`BIOS POST`** süresini doğrudan Windows'tan okuyup aynı satıra ekledim.
+
+- **Salt-Okunur `BIOS POST` Süresi (`FwPOSTTime`):** `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\FwPOSTTime` değeri yönetici izni gerektirmeden (`winreg`) okunup **`BIOS POST: X.X sn · Ana: Y.Y sn · Açılış Sonrası: Z.Z sn`** biçiminde gösteriliyor.
+- **Açıklayıcı Tooltip:** `Son Açılış Süresi` üzerine gelindiğinde *BIOS POST* (yalnızca anakart/donanım açılışı) ile *Windows Olay 100* (Windows + başlangıç uygulamalarının sakinleşmesine kadar geçen süre) farkı net biçimde açıklanıyor.
+- **Legacy / Eski BIOS Güvenliği:** `FwPOSTTime` anahtarı olmayan eski sistemlerde veya sanal makinelerde hata vermeden temizce gizlenir.
 
 ### 🎉 v1.7.1'da Neler Yeni? — Derin XML Teşhis, Çekirdek (Ring 0) İzleyici & 95 Kurallı Bilgi Bankası
 
@@ -387,15 +395,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.7.1 paket içeriği (`releases/v1.7.1/`):** `WhyCrash.exe`, `WhyCrash-v1.7.1-win64.zip`, `WhyCrash-v1.7.1-win64.rar`, `SHA256SUMS.txt`
+- **v1.7.2 paket içeriği (`releases/v1.7.2/`):** `WhyCrash.exe`, `WhyCrash-v1.7.2-win64.zip`, `WhyCrash-v1.7.2-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.7.1 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.7.2 (`WhyCrash.exe`) SHA-256:**
 ```text
-22028f1153896ea7f7b723f71bc0529bbfb173deb469d2eaef56ef647f7fe9ee
+cc12985a66f316cc9aa30eecccdd6469225d2bc262b75356ca72565a5082dd02
 ```
 
 ```powershell
@@ -422,6 +430,14 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🛠️ v1.7.2 Mini Update — BIOS POST Time (`FwPOSTTime`)
+
+> **Why I added this:** Task Manager's *Last BIOS time* (e.g., `9.0 s`) and Windows Event 100's *Last Boot Time* (e.g., `100.3 s`) measure different stages of startup, which can look contradictory at first glance. This quick update surfaces **`BIOS POST`** right on the same line so the full timeline is crystal clear.
+
+- **Read-Only `BIOS POST` Time (`FwPOSTTime`):** Reads `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\FwPOSTTime` via pure `winreg` (no admin needed) and displays **`BIOS POST: X.X s · Main: Y.Y s · Post-Boot: Z.Z s`**.
+- **Clear Comparison Tooltip:** Hovering over *Last Boot Time* explains the difference between hardware-only BIOS POST and full Windows + startup-app settle time (`Event 100`).
+- **Legacy BIOS / VM Safe:** Gracefully omits the value when `FwPOSTTime` is absent or out of range.
 
 ### 🎉 What's New in v1.7.1 — Precision XML Diagnostics, Kernel (Ring 0) Inspector & 95-Rule KB
 
@@ -606,9 +622,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.7.1):**
+- **SHA-256 (`WhyCrash.exe` v1.7.2):**
 ```text
-22028f1153896ea7f7b723f71bc0529bbfb173deb469d2eaef56ef647f7fe9ee
+cc12985a66f316cc9aa30eecccdd6469225d2bc262b75356ca72565a5082dd02
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -620,6 +636,14 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🛠️ v1.7.2 Mini Actualización — Tiempo BIOS POST (`FwPOSTTime`)
+
+> **¿Por qué añadí esto?** El *Último tiempo de BIOS* del Administrador de tareas (p. ej. `9.0 s`) y el *Tiempo de arranque* del Evento 100 de Windows (p. ej. `100.3 s`) miden etapas distintas y podían parecer contradictorios. Esta mini actualización muestra **`BIOS POST`** en la misma línea para ver todo con claridad.
+
+- **Tiempo `BIOS POST` de Solo Lectura (`FwPOSTTime`):** Lee `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\FwPOSTTime` mediante `winreg` (sin administrador) y muestra **`BIOS POST: X.X s · Principal: Y.Y s · Post-arranque: Z.Z s`**.
+- **Tooltip Explicativo:** Al pasar el cursor sobre *Último tiempo de arranque* explica la diferencia entre el inicio del hardware y el tiempo total de Windows + apps de inicio (`Evento 100`).
+- **Seguro en BIOS Antiguos / VMs:** Se oculta limpiamente si `FwPOSTTime` no existe o está fuera de rango.
 
 ### 🎉 Novedades en v1.7.1 — Diagnóstico XML Preciso, Inspector Kernel (Ring 0) y Base de 95 Reglas
 
@@ -804,9 +828,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.7.1):**
+- **SHA-256 (`WhyCrash.exe` v1.7.2):**
 ```text
-22028f1153896ea7f7b723f71bc0529bbfb173deb469d2eaef56ef647f7fe9ee
+cc12985a66f316cc9aa30eecccdd6469225d2bc262b75356ca72565a5082dd02
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -869,7 +893,7 @@ WhyCrash/
 │   └── styles.py               # Dark & Light QSS themes
 ├── tests/                      # 133-test unittest suite (16 files: core, UI, Ring 0, XML, MFT, i18n)
 ├── data/error_kb.json          # 95 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (875 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (877 keys x 3 languages)
 ├── assets/
 │   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
 │   └── icon.ico                # Multi-resolution Windows app icon

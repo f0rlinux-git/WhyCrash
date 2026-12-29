@@ -827,6 +827,8 @@
   "upd_app.notes_header": "Latest release on GitHub: v{latest}",
   "hw.sec_short": "s",
   "hw.boot_culprits_tip": "Windows Event 101 logs only apps/services that measurably slowed down boot in the last 30 days (top 5 shown).",
+  "hw.boot_bios_post": "BIOS POST: {bios} s",
+  "hw.boot_time_tip": "BIOS POST (Task Manager's 'Last BIOS time') measures motherboard hardware init only. Last Boot Time (Windows Event 100) measures full Windows startup until desktop and startup apps settle.",
   "nav.kernel": "Kernel (Ring 0)",
   "view.kernel_sub": "Active kernel-mode (.sys) drivers, anti-cheat, security filters, and low-level hardware access tools",
   "kernel.kpi_third_party": "3rd-Party Kernel Drivers",
