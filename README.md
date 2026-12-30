@@ -220,7 +220,7 @@ WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarı
 
 - **Kaydırılabilir Sol Menü:** `GEZİNTİ` ve `ARAÇLAR VE MODLAR` bölümü çerçevesiz `QScrollArea` içine alındı; tüm butonlara minimum yükseklik (`34 px`) tanımlandı. Üst logo ile alt tema/dil/güncelleme bölümü sabit kalır, hiçbir buton ezilmez.
 - **Esnek `Genel Bakış` Düzeni:** KPI kartları, kategori sağlık çubukları, ilişkili olay kümeleri ve **Genel Sistem AI Danışmanı** açıklaması küçük pencerelerde (`1040×690`) yatay taşma veya kesilme olmadan otomatik sığar.
-- **AV-Dostu PowerShell Temizliği (Yanlış Pozitif Önleme):** Kaspersky / Windows Defender davranış kalkanlarının WUA sürücü güncellemesi ve OCR sırasında yanlış alarm üretmesini azaltmak için tüm PowerShell çağrılarından gereksiz **`-ExecutionPolicy Bypass`** ve Base64 **`-EncodedCommand`** bayrakları kaldırıldı (`148/148` test + statik gerileme koruması).
+- **AV-Dostu PowerShell Temizliği (Yanlış Pozitif Önleme):** Kaspersky / Windows Defender davranış kalkanlarının WUA sürücü güncellemesi ve OCR sırasında yanlış alarm üretmesini azaltmak için tüm PowerShell çağrılarından gereksiz **`-ExecutionPolicy Bypass`** ve Base64 **`-EncodedCommand`** bayrakları kaldırıldı (`149/149` test + statik gerileme koruması).
 
 ### 🎉 v1.8.0 Büyük Güncelleme — Sürücüsüz Ring 0 Mini Güvenlik Denetimi & Derin Program Kaldırıcı
 
@@ -489,7 +489,7 @@ By default, everything runs locally on your machine with zero telemetry. Optiona
 
 - **Scrollable Sidebar:** Wrapped `NAVIGATION` and `TOOLS & MODES` in a frameless `QScrollArea` with minimum button heights (`34 px`) while keeping the brand header and footer controls pinned — zero button squishing at any window height.
 - **Responsive `Overview` Layout:** Made KPI cards, category breakdown bars, incident rows, and the **System AI Advisor** subtitle wrap cleanly with zero horizontal clipping at `1040×690`.
-- **AV-Friendly PowerShell Cleanup:** Removed unnecessary **`-ExecutionPolicy Bypass`** and Base64 **`-EncodedCommand`** flags across all PowerShell callers to avoid behavioral false positives (e.g., Kaspersky/Defender) during WUA driver updates and OCR, locked in with a static regression test (`148/148` tests passing).
+- **AV-Friendly PowerShell Cleanup:** Removed unnecessary **`-ExecutionPolicy Bypass`** and Base64 **`-EncodedCommand`** flags across all PowerShell callers to avoid behavioral false positives (e.g., Kaspersky/Defender) during WUA driver updates and OCR, locked in with a static regression test (`149/149` tests passing).
 
 ### 🎉 v1.8.0 Major Update — Driverless Ring 0 Mini Security Audit & Deep App Uninstaller
 
@@ -726,7 +726,7 @@ Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los prov
 
 - **Barra Lateral Desplazable:** `NAVEGACIÓN` y `HERRAMIENTAS Y MODOS` ahora viven dentro de un `QScrollArea` sin borde con altura mínima de botón (`34 px`), manteniendo fijos la cabecera y los controles inferiores.
 - **Diseño Responsivo en `Resumen`:** Tarjetas KPI, barras de categoría, incidentes y subtítulo del **Asesor IA** se adaptan sin recorte horizontal en `1040×690`.
-- **Limpieza PowerShell Compatible con Antivirus:** Eliminé las banderas innecesarias **`-ExecutionPolicy Bypass`** y **`-EncodedCommand`** (Base64) en todas las llamadas PowerShell para evitar falsos positivos en Kaspersky/Defender durante actualizaciones WUA y OCR, con prueba estática de regresión (`148/148` pruebas).
+- **Limpieza PowerShell Compatible con Antivirus:** Eliminé las banderas innecesarias **`-ExecutionPolicy Bypass`** y **`-EncodedCommand`** (Base64) en todas las llamadas PowerShell para evitar falsos positivos en Kaspersky/Defender durante actualizaciones WUA y OCR, con prueba estática de regresión (`149/149` pruebas).
 
 ### 🎉 Gran Actualización v1.8.0 — Mini Auditoría de Seguridad Ring 0 Sin Drivers y Desinstalador Profundo
 
@@ -1008,7 +1008,7 @@ WhyCrash/
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 148-test unittest suite (17 files: core, UI, Ring 0, Uninstaller, XML, MFT, i18n)
+├── tests/                      # 149-test unittest suite (17 files: core, UI, Ring 0, Uninstaller, XML, MFT, i18n)
 ├── data/error_kb.json          # 95 audited trilingual (EN/TR/ES) diagnostic rules
 ├── locales/{en,tr,es}.json     # UI catalogs (1020 keys x 3 languages)
 ├── assets/
