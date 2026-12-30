@@ -64,6 +64,7 @@ class DriversTabWidget(QWidget):
     """Displays Driver Command Center, GPU Health cards, and searchable PnP driver inventory."""
 
     drivers_changed = pyqtSignal()
+    wua_pending_refresh_requested = pyqtSignal()
 
     def __init__(self, translator: Translator, theme: str = "dark", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -444,9 +445,12 @@ class DriversTabWidget(QWidget):
         self._firmware_alerts = fw_alerts
         self._rebuild_profile()
         self._rebuild_command_center()
+        self._refresh_wu_badges()
 
     def set_pending_driver_updates(self, pending_drivers: list[PendingUpdate]) -> None:
         self._pending_drivers = list(pending_drivers)
+        if not self._is_demo and not pending_drivers:
+            self._wua_updates = list(self._firmware_alerts)
         self._refresh_wu_badges()
 
     def _refresh_wu_badges(self) -> None:
@@ -633,6 +637,9 @@ class DriversTabWidget(QWidget):
             QDesktopServices.openUrl(QUrl(url))
 
     def _open_update_dialog(self) -> None:
+        prev_count = len(self._pending_drivers) or len(
+            filter_installable_wua_drivers(self._wua_updates)[0]
+        )
         initial = self._wua_updates if (self._is_demo and self._wua_updates) else None
         dlg = DriverUpdateDialog(
             translator=self._tr,
@@ -643,10 +650,17 @@ class DriversTabWidget(QWidget):
             parent=self,
         )
         dlg.exec()
-        if dlg.last_updates:
-            self.set_wua_firmware_alerts(dlg.last_updates)
         if dlg.changed:
+            if not self._is_demo:
+                self._pending_drivers = []
+                self.set_wua_firmware_alerts(dlg.firmware_alerts)
             self.drivers_changed.emit()
+        elif dlg.scan_completed:
+            if not self._is_demo:
+                self._pending_drivers = []
+            self.set_wua_firmware_alerts(dlg.last_updates)
+            if not self._is_demo and len(dlg.installable_updates) != prev_count:
+                self.wua_pending_refresh_requested.emit()
 
     def _open_backup_dialog(self) -> None:
         dlg = DriverBackupDialog(
@@ -658,6 +672,9 @@ class DriversTabWidget(QWidget):
         )
         dlg.exec()
         if dlg.changed:
+            if not self._is_demo:
+                self._pending_drivers = []
+                self.set_wua_firmware_alerts(list(self._firmware_alerts))
             self.drivers_changed.emit()
 
     def _on_vendor_tool_clicked(self, tool: VendorToolRecommendation) -> None:

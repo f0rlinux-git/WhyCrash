@@ -299,7 +299,8 @@ class MainWindow(QMainWindow):
         self.updates_tab.check_pending_requested.connect(self._on_check_pending_updates)
 
         self.drivers_tab = DriversTabWidget(self._tr, self._theme, self)
-        self.drivers_tab.drivers_changed.connect(self.start_scan)
+        self.drivers_tab.drivers_changed.connect(self._on_drivers_changed)
+        self.drivers_tab.wua_pending_refresh_requested.connect(self._on_check_pending_updates)
         self.hardware_tools_tab = HardwareToolsTabWidget(self._tr, self._theme, self)
         self.storage_tab = StorageAppsTabWidget(self._tr, self._theme, self)
         self.storage_tab.open_in_uninstaller_requested.connect(self._jump_to_uninstaller)
@@ -588,7 +589,7 @@ class MainWindow(QMainWindow):
         self.scan_btn.setProperty("variant", "primary")
         self.scan_btn.setIconSize(QSize(16, 16))
         self.scan_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.scan_btn.clicked.connect(self.start_scan)
+        self.scan_btn.clicked.connect(self._on_manual_scan_clicked)
         tb.addWidget(self.scan_btn)
 
         self.compare_btn = QPushButton()
@@ -1077,6 +1078,16 @@ class MainWindow(QMainWindow):
         self._pending_worker = None
         self.updates_tab.set_pending_results([], error=error)
 
+    def _on_manual_scan_clicked(self) -> None:
+        if not self._demo_mode:
+            self._pending_updates_checked_once = False
+        self.start_scan()
+
+    def _on_drivers_changed(self) -> None:
+        if not self._demo_mode:
+            self._pending_updates_checked_once = False
+        self.start_scan()
+
     def start_scan(self) -> None:
         if self._demo_mode:
             self._load_demo_data()
@@ -1412,7 +1423,7 @@ class MainWindow(QMainWindow):
         self._tray_open_act = QAction(self)
         self._tray_open_act.triggered.connect(self._restore_from_tray)
         self._tray_scan_act = QAction(self)
-        self._tray_scan_act.triggered.connect(lambda: (self._restore_from_tray(), self.start_scan()))
+        self._tray_scan_act.triggered.connect(lambda: (self._restore_from_tray(), self._on_manual_scan_clicked()))
         self._tray_live_act = QAction(self)
         self._tray_live_act.setCheckable(True)
         self._tray_live_act.triggered.connect(lambda checked: self.live_btn.setChecked(checked))

@@ -63,6 +63,7 @@ from core.driver_updater import (
 )
 from core.hardware_scanner import HardwareScanResult, SystemHardwareInfo
 from core.i18n import Translator
+from core.update_analyzer import PendingUpdate
 from ui.driver_update_dialog import DriverBackupDialog, DriverUpdateDialog
 from ui.drivers_tab import DriversTabWidget
 
@@ -1090,6 +1091,106 @@ class TestDriverCommandCenterUI(unittest.TestCase):
                     self.assertEqual(dlg.status_banner.text(), tr.t("drv.bkp_archive_firmware_blocked"))
                 finally:
                     dlg.close()
+
+    def test_pending_driver_badge_refresh_and_dialog_sync(self) -> None:
+        tr = Translator("tr")
+        tab = DriversTabWidget(tr, theme="dark")
+        try:
+            tab.set_hardware_context(generate_demo_hardware(), is_demo=False)
+            tab.set_scan_result(generate_demo_drivers())
+
+            pending_drv = PendingUpdate(
+                title="Realtek Semiconductor Corp. - MEDIA - 6.0.1.8098",
+                kb_id="",
+                category="driver",
+                is_mandatory=False,
+                size_bytes=int(127.1 * 1024 * 1024),
+            )
+            stale_inst = WuaDriverUpdate(
+                update_id="inst-1",
+                title="Realtek Semiconductor Corp. - MEDIA - 6.0.1.8098",
+                driver_class="Sound",
+                driver_manufacturer="Realtek",
+                driver_model="Realtek High Definition Audio",
+                driver_ver_date="2017-03-21",
+                size_bytes=int(127.1 * 1024 * 1024),
+                is_firmware=False,
+            )
+            fw_alert = WuaDriverUpdate(
+                update_id="fw-1",
+                title="MSI System Firmware - 1.70",
+                driver_class="Firmware",
+                driver_manufacturer="MSI",
+                driver_model="System Firmware",
+                driver_ver_date="2026-01-01",
+                size_bytes=8 * 1024 * 1024,
+                is_firmware=True,
+            )
+
+            # 1. Pending driver displays (1) on button and shows gpu_wu_badge
+            tab.set_pending_driver_updates([pending_drv])
+            self.assertTrue(tab.btn_scan_updates.text().endswith("(1)"))
+            self.assertFalse(tab.gpu_wu_badge.isHidden())
+
+            # 2. Clearing pending drivers in non-demo mode drops installable cache while keeping firmware alerts
+            tab.set_wua_firmware_alerts([stale_inst, fw_alert])
+            tab.set_pending_driver_updates([])
+            self.assertFalse(tab.btn_scan_updates.text().endswith("(1)"))
+            self.assertTrue(tab.gpu_wu_badge.isHidden())
+            self.assertEqual([u.update_id for u in tab._firmware_alerts], ["fw-1"])
+            self.assertEqual([u.update_id for u in tab._wua_updates], ["fw-1"])
+
+            # 3. Dialog completed scan with 0 installable clears (1) and emits wua_pending_refresh_requested
+            tab.set_pending_driver_updates([pending_drv])
+            refresh_hits: list[bool] = []
+            changed_hits: list[bool] = []
+            tab.wua_pending_refresh_requested.connect(lambda: refresh_hits.append(True))
+            tab.drivers_changed.connect(lambda: changed_hits.append(True))
+
+            mock_dlg_clean = MagicMock()
+            mock_dlg_clean.changed = False
+            mock_dlg_clean.scan_completed = True
+            mock_dlg_clean.last_updates = []
+            mock_dlg_clean.installable_updates = []
+            mock_dlg_clean.firmware_alerts = []
+            with patch("ui.drivers_tab.DriverUpdateDialog", return_value=mock_dlg_clean):
+                tab._open_update_dialog()
+            self.assertFalse(tab.btn_scan_updates.text().endswith("(1)"))
+            self.assertTrue(tab.gpu_wu_badge.isHidden())
+            self.assertEqual(len(refresh_hits), 1)
+            self.assertEqual(len(changed_hits), 0)
+
+            # 4. Dialog with changed=True clears (1), preserves firmware alert, and emits drivers_changed
+            tab.set_pending_driver_updates([pending_drv])
+            mock_dlg_changed = MagicMock()
+            mock_dlg_changed.changed = True
+            mock_dlg_changed.scan_completed = True
+            mock_dlg_changed.last_updates = [stale_inst, fw_alert]
+            mock_dlg_changed.installable_updates = [stale_inst]
+            mock_dlg_changed.firmware_alerts = [fw_alert]
+            with patch("ui.drivers_tab.DriverUpdateDialog", return_value=mock_dlg_changed):
+                tab._open_update_dialog()
+            self.assertFalse(tab.btn_scan_updates.text().endswith("(1)"))
+            self.assertTrue(tab.gpu_wu_badge.isHidden())
+            self.assertEqual([u.update_id for u in tab._firmware_alerts], ["fw-1"])
+            self.assertEqual(len(changed_hits), 1)
+
+            # 5. Failed/cancelled dialog scan keeps existing (1) badge unchanged
+            tab.set_pending_driver_updates([pending_drv])
+            mock_dlg_fail = MagicMock()
+            mock_dlg_fail.changed = False
+            mock_dlg_fail.scan_completed = False
+            mock_dlg_fail.last_updates = []
+            mock_dlg_fail.installable_updates = []
+            mock_dlg_fail.firmware_alerts = []
+            with patch("ui.drivers_tab.DriverUpdateDialog", return_value=mock_dlg_fail):
+                tab._open_update_dialog()
+            self.assertTrue(tab.btn_scan_updates.text().endswith("(1)"))
+            self.assertFalse(tab.gpu_wu_badge.isHidden())
+            self.assertEqual(len(refresh_hits), 1)
+            self.assertEqual(len(changed_hits), 1)
+        finally:
+            tab.close()
 
 
 if __name__ == "__main__":

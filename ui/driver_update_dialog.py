@@ -91,6 +91,7 @@ class DriverUpdateDialog(QDialog):
         self._mono_font = QFont("Consolas", 10)
         self.changed = False
         self.last_updates: list[WuaDriverUpdate] = []
+        self.scan_completed: bool = False
 
         self.setWindowTitle(translator.t("drv.upd_dlg_title"))
         self.setModal(True)
@@ -356,6 +357,7 @@ class DriverUpdateDialog(QDialog):
         tr = self._tr
         p = get_palette(self._theme)
         self.last_updates = list(updates)
+        self.scan_completed = True
         installable, fw_alerts = filter_installable_wua_drivers(updates)
         self._installable = installable
         self._firmware_alerts = fw_alerts
