@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.7.2-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.7.2)
+[![Version](https://img.shields.io/badge/Version-v1.8.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.8.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -32,9 +32,10 @@ Bilgisayarın aniden kapandı, oyun oynarken ekran dondu, mavi ekran verdi ya da
 | :--- | :--- |
 | **🔵 Mavi Ekran (BSOD), Gizli Çökmeler & Fotoğraftan Okuma** | Bilgisayarın neden kapandığını ve hangi sürücü/dosyanın suçlu olduğunu tek tıkla görürsün. Mavi ekran vermeden gerçekleşen **sessiz ekran kartı/USB çökmelerini (`LiveKernelReports`)** ve **uygulama çökmelerini (WER)** de yakalar. Telefonla çektiğin mavi ekran fotoğrafını sürükleyip bırakarak bile okutup ne anlama geldiğini öğrenebilirsin. Arkadaşının `.dmp` veya `.evtx` dosyasını da inceleyebilir, istersen tek tıkla WinDbg `!analyze -v` çalıştırabilirsin. |
 | **📋 Sade Olay Günlüğü, Derin XML Teşhis & Güncelleme Kontrolü** | Windows'un anlaşılmaz hata kodlarını **95 hazır çözüm kuralıyla** (anti-cheat, modern oyun/GPU ve depolama hataları dahil) günlük dile çevirir ve önemsiz sistem gürültüsünü gizler. **`Kernel-Power 41`** ve **`WHEA-Logger`** kayıtlarının XML kanıtını açıp *gerçek elektrik kesintisi mi, gizli mavi ekran mı, güç tuşuna basılı tutma mı, hangi PCIe/CPU hattı?* net olarak gösterir. *"Hatalar son Windows güncellemesinden sonra mı başladı?"* sorusunu 72 saatlik karşılaştırmayla cevaplar. |
-| **📈 Canlı İzleyici (NVML / PDH), Açılış Süresi, Pil & SSD Ömrü** | **Oyunların anti-cheat sistemini veya antivirüsünü bozan riskli sürücüleri kurmadan** işlemci, RAM ve ekran kartını (**NVIDIA NVML** + **AMD / Intel Windows PDH**) canlı grafiklerle takip edersin. RAM **XMP/EXPO** durumuna, **TPM 2.0 / Secure Boot / VBS / HAGS** ayarlarına, BIOS yaşına, **son açılış süresine (`BIOS POST` dahil) ve en çok yavaşlatan 5 uygulamaya (`Event 100/101`)**, laptop **pil sağlığına (`%`, mWh, döngü)**, uyandıran kaynaklara ve SSD'nin **sıcaklığına, yıpranma yüzdesine (`%`), TBW değerine ve çalışma süresine** tek ekrandan bakarsın. |
+| **📈 Canlı İzleyici (NVML / PDH), Açılış Süresi, Pil & SSD Ömrü** | **Oyunların anti-cheat sistemini veya antivirüsünü bozan riskli sürücüleri kurmadan** işlemci, RAM ve ekran kartını (**NVIDIA NVML** + **AMD / Intel Windows PDH**) canlı grafiklerle takip edersin. RAM **XMP/EXPO** durumuna, **TPM 2.0 / Secure Boot / VBS / HAGS** ayarlarına, BIOS yaşına, **son açılış süresine (`BIOS POST` dahil), sade açılış yorum şeridine ve en çok yavaşlatan 5 uygulamaya (`Event 100/101`)**, laptop **pil sağlığına (`%`, mWh, döngü)**, uyandıran kaynaklara ve SSD'nin **sıcaklığına, yıpranma yüzdesine (`%`), TBW değerine ve çalışma süresine** tek ekrandan bakarsın. |
 | **💾 Saniyeler İçinde "Diskim Neden Doldu?" Analizi** | `NTFS $MFT` motoruyla yüz binlerce dosyayı saniyeler içinde tarayıp **renkli grafik ve etkileşimli alan haritasıyla** en çok yer kaplayan klasörleri ve en büyük 100 dosyayı gösterir. USB bellek/harici disk takıp çıkardığında canlı kartlar anında güncellenir; **Yüklü Uygulamalar** listesi de elinin altındadır. |
-| **🛡️ Çekirdek Seviyesi (Ring 0) Sürücü İzleyici** | Ayrı **Çekirdek (Ring 0)** sekmesinde Windows çekirdeğinde aktif çalışan **`.sys` sürücülerini** salt-okunur ve yönetici izni gerektirmeden görürsün (**Anti-Cheat, Güvenlik/AV, OC/RGB/Sensör, VPN/Ağ, Donanım**). Microsoft sistem sürücülerini gizleyebilir, **alışılmadık konum (`Temp`/`AppData`/`Users`), diskte olmayan veya yayıncısız dış sürücüleri** `⚠` uyarısıyla en üstte fark edebilir, çift tıkla dosya konumuna gidip tek tıkla Olaylar'da arayabilirsin. |
+| **🛡️ Çekirdek Seviyesi (Ring 0) Mini Güvenlik Denetimi** | Ayrı **Çekirdek (Ring 0)** sekmesinde aktif çalışan **`.sys` sürücülerini** salt-okunur, sürücüsüz ve yönetici izni gerektirmeden denetlersin: **bellek–SCM çapraz görünüm kontrolü**, **çevrimdışı `WinVerifyTrust` + Windows Katalog imza doğrulaması**, **dosya yüklemeden `SHA-256` kopyalama & VirusTotal sorgu linki**, bilgilendirici **BYOVD / LOLDrivers** etiketi ve **`Uyarılar / BYOVD`** filtresi. Şüpheli/imzasız veya kayıtsız modüller en üstte vurgulanır. |
+| **🧹 Derin Program Kaldırıcı & Hayalet Kalıntı Temizleyici** | Yeni **Program Kaldır** sekmesiyle Win32/MSI, Microsoft Store ve **oyun başlatıcılarını (`Steam` / `Epic` / `Riot` / `EA` / `Ubisoft` / `GOG`)** ayrı rozetlerle listeler, **6 katmanda** (*klasörler, Registry, kırık `.lnk`, başlangıç, görev zamanlayıcı, güvenlik duvarı*) kalan artıkları bulur. İsim hatırlamasan bile **`Genel Kalıntı Keşfi`** (Steam/Epic manifest karşılaştırmalı!) ve **`Hayalet / Yetim Kalıntı Tara`** sunar. Dosyalar **Geri Dönüşüm Kutusu'na** gider, Registry önce otomatik **`.reg` yedeğine** alınır; ortak yayıncı ve oyun kayıt (`Documents` / `My Games`) klasörleri korunur. |
 | **🛠️ Resmi Sürücü Merkezi, Çakışan Programlar & Güvenli Onarım** | Eksik/hatalı aygıtları (`Code 28` / `Code 1`) ve **Hibrit Resmi Sürücü Komuta Merkezi** ile Microsoft imzalı WHQL güncellemelerini (BIOS salt-kontrol), hafif/tam yedeklemeyi ve `.cab`/`.zip` kurulumunu güvenle yönetirsin; arka planda birbirini bozan programları (**çift antivirüs, gerçek oyun overlay'leri, anti-cheat çakışmaları**) yakalar ve güvenli Windows bakım araçlarını (`DISM`, `sfc`, `chkdsk`, bellek testi, pil & uyku raporu) tek panelden çalıştırırsın. |
 | **🤖 İsteğe Bağlı 4 Farklı Yapay Zeka Desteği** | **Hiç yapay zeka kurmadan da %100 çalışır!** İstersen sorunlarını senin için yorumlayıp **3 adımlı sade çözüm planı** çıkarması için şu **4 seçenekten** birini bağlayabilirsin:<br>• **Kendi bilgisayarında (ücretsiz & internetsiz):** **Ollama** veya **LM Studio** — verilerin bilgisayarından hiç çıkmaz.<br>• **Bulut yapay zeka (kendi API anahtarınla):** **Google Gemini** veya **OpenRouter** *(ücretsiz modeller dahil)* — seçtiğinde bilgisayar ve kullanıcı adın otomatik gizlenir. |
 | **🔒 Gizlilik, Manuel Güncelleme Kontrolü & Raporlar** | **Reklam, üyelik, telemetri veya arka planda gizli bağlantı yok** — istersen sol alttaki **`Güncelleme Kontrol Et`** butonuyla yalnızca tıkladığında GitHub Releases'ten yeni sürüm kontrol edebilirsin. İki taramayı **Karşılaştır** diyerek farkları görebilir, **sistem tepsisinde (`--tray`) nöbetçi** çalıştırabilir ve kişisel bilgilerin gizlendiği **HTML, Markdown, PDF ve `.zip`** raporu oluşturabilirsin. |
@@ -56,9 +57,10 @@ Your PC suddenly restarted, a game froze, a blue screen flashed by, or your SSD 
 | :--- | :--- |
 | **🔵 BSOD, Silent Crashes & Photo Reading** | Instantly see why Windows crashed and which driver or file caused it. Also catches silent **GPU/USB/WHEA resets (`LiveKernelReports`)** and **app crashes (WER)**. Drop in a **phone photo of a blue screen** to read it offline, drag-and-drop someone else's `.dmp` / `.evtx` files, or run optional one-click WinDbg `!analyze -v`. |
 | **📋 Plain-English Event Logs, Deep XML & Update Check** | Translates cryptic Windows error codes using **95 built-in troubleshooting rules** (including anti-cheat, modern GPU/game, and NVMe/storage errors) and filters out harmless noise. Unpacks raw **`Kernel-Power 41`** and **`WHEA-Logger`** XML evidence to tell *genuine power loss vs. hidden BSOD vs. forced power button vs. sleep crash* and pinpoint `PCIe BDF` / `APIC ID` / `MCA Bank`. Checks whether errors started within **72 hours of a Windows Update**. |
-| **📈 Live Monitor (NVML / PDH), Boot Time, Battery & SSD Health** | Track live CPU, RAM & GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) graphs **without installing risky kernel drivers**. Check RAM **XMP/EXPO**, **TPM 2.0 / Secure Boot / VBS / HAGS**, BIOS age, **boot time (incl. `BIOS POST`) & top 5 slowdowns (`Event 100/101`)**, laptop **battery health (`%`, mWh, cycles)**, wake sources, and real NVMe **temperature, wear (`%`), total written (`TBW`), spare (`%`), and uptime**. |
+| **📈 Live Monitor (NVML / PDH), Boot Time, Battery & SSD Health** | Track live CPU, RAM & GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) graphs **without installing risky kernel drivers**. Check RAM **XMP/EXPO**, **TPM 2.0 / Secure Boot / VBS / HAGS**, BIOS age, **boot time (incl. `BIOS POST`), plain-language boot breakdown note & top 5 slowdowns (`Event 100/101`)**, laptop **battery health (`%`, mWh, cycles)**, wake sources, and real NVMe **temperature, wear (`%`), total written (`TBW`), spare (`%`), and uptime**. |
 | **💾 Fast "What's Filling My Drive?" Analyzer** | Indexes hundreds of thousands of files in seconds (`NTFS $MFT`) with a **category chart, folder tree, interactive space map, and Top 100 largest files**. Includes live USB hot-plug drive cards and a searchable **Installed Apps** list. |
-| **🛡️ Kernel-Level (Ring 0) Driver Inspector** | Dedicated **Kernel (Ring 0)** view lists active kernel-mode **`.sys` drivers** read-only without admin (**Anti-Cheat, Security/AV, OC/RGB/Sensor, VPN/Network, Hardware**). Hide Microsoft inbox drivers, spot **unusual paths (`Temp`/`AppData`/`Users`), missing-on-disk files, or publisher-less external drivers** flagged at the top with `⚠`, open their folder on double-click, or search Events in one click. |
+| **🛡️ Kernel-Level (Ring 0) Mini Security Audit** | Dedicated **Kernel (Ring 0)** view audits active **`.sys` drivers** read-only, driverless, and without admin: **memory-vs-SCM cross-view check**, **offline `WinVerifyTrust` + Windows Catalog signature verification**, **lazy `SHA-256` copy & hash-only VirusTotal lookup (no file upload)**, informational **BYOVD / LOLDrivers** badges, and an **`Alerts / BYOVD`** filter. Unregistered, unsigned, or anomalous modules float straight to the top. |
+| **🧹 Deep App Uninstaller & Ghost Leftover Cleaner** | New **App Uninstaller** view tags Win32/MSI, Microsoft Store, and **game launchers (`Steam` / `Epic` / `Riot` / `EA` / `Ubisoft` / `GOG`)**, removes apps via official uninstallers, and scans **6 leftover layers**. Includes **General Forgotten Leftover Discovery** (Steam/Epic manifest cross-check!) plus **Ghost / Orphan Scan** and manual search. Files move to the **Recycle Bin**, Registry is backed up to **`.reg`** first, and shared publisher/save folders stay guarded. |
 | **🛠️ Official Driver Center, Conflicts & Safe Repair** | Spot missing/errored devices (`Code 28` / `Code 1`), install Microsoft-signed WHQL updates safely (BIOS check-only), create essential/full backups, install `.cab`/`.zip` packages with `SUBSYS` mismatch guards, catch real background conflicts (**overlapping overlays, anti-cheat, duplicate antivirus**), and run safe Windows tools (`DISM`, `sfc`, `chkdsk`, memory check, battery & sleep reports). |
 | **🤖 Optional AI Support — 4 Choices, Your Rules** | **Works 100% offline with zero AI required!** Whenever you want a friendly **3-step plain-language action plan**, connect any of these **4 options**:<br>• **On your own PC (free & offline):** **Ollama** or **LM Studio** — your data never leaves your computer.<br>• **Cloud AI (bring your own API key):** **Google Gemini** or **OpenRouter** *(including free models)* — PC name and username are automatically hidden when selected. |
 | **🔒 Privacy, Manual Update Check & Shareable Reports** | **No ads, no accounts, no telemetry, no background update pings** — click **Check for Updates** only when you want to check GitHub Releases. Compare baseline snapshots, run the quiet **System Tray Sentinel (`--tray`)**, and export anonymized **HTML, Markdown, PDF & `.zip`** reports. |
@@ -82,9 +84,10 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 | :--- | :--- |
 | **🔵 Pantalla Azul (BSOD), Fallos Silenciosos y Fotos** | Descubre al instante por qué se cerró Windows y qué controlador o archivo lo provocó. También detecta **reinicios silenciosos de GPU/USB/WHEA (`LiveKernelReports`)** y **cierres de apps (WER)**. Puedes arrastrar una **foto hecha con el móvil** para leerla sin conexión, abrir archivos `.dmp` / `.evtx` de otro PC o ejecutar WinDbg `!analyze -v` opcional. |
 | **📋 Registros Claros, XML Profundo y Control de Actualizaciones** | Traduce códigos confusos de Windows con **95 reglas integradas** (incluyendo anti-cheat, juegos/GPU modernos y almacenamiento), oculta ruido irrelevante y analiza el XML de **`Kernel-Power 41`** y **`WHEA-Logger`** para distinguir *corte eléctrico real, BSOD oculto, botón de apagado o fallo de suspensión* e identificar `PCIe BDF` / `APIC ID` / `MCA Bank`. Además revisa si los errores empezaron tras una **actualización de Windows (±72 h)**. |
-| **📈 Monitor en Vivo (NVML / PDH), Arranque, Batería y SSD** | Observa gráficas en vivo de CPU, RAM y GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) **sin instalar drivers de kernel riesgosos**. Revisa **XMP/EXPO**, **TPM 2.0 / Arranque Seguro / VBS / HAGS**, edad del BIOS, **tiempo de arranque (incl. `BIOS POST`) y los 5 mayores retrasos (`Evento 100/101`)**, **salud de batería (`%`, mWh, ciclos)**, orígenes de activación y datos reales NVMe (**temperatura, desgaste `%`, `TBW`, reserva y horas**). |
+| **📈 Monitor en Vivo (NVML / PDH), Arranque, Batería y SSD** | Observa gráficas en vivo de CPU, RAM y GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) **sin instalar drivers de kernel riesgosos**. Revisa **XMP/EXPO**, **TPM 2.0 / Arranque Seguro / VBS / HAGS**, edad del BIOS, **tiempo de arranque (incl. `BIOS POST`), resumen claro de duración y los 5 mayores retrasos (`Evento 100/101`)**, **salud de batería (`%`, mWh, ciclos)**, orígenes de activación y datos reales NVMe (**temperatura, desgaste `%`, `TBW`, reserva y horas**). |
 | **💾 Analizador Rápido "¿Qué ocupa mi disco?"** | Escanea cientos de miles de archivos en segundos (`NTFS $MFT`) con **gráfico circular, árbol de carpetas, mapa visual de espacio y los 100 archivos más grandes**. Incluye tarjetas en vivo con detección USB y lista buscable de **Aplicaciones Instaladas**. |
-| **🛡️ Inspector de Controladores Kernel (Ring 0)** | La vista dedicada **Kernel (Ring 0)** muestra los **drivers `.sys` activos** en modo solo lectura y sin requerir administrador (**Anti-Cheat, Seguridad/AV, OC/RGB/Sensor, VPN/Red, Hardware**). Oculta drivers de Microsoft, resalta con `⚠` **rutas inusuales (`Temp`/`AppData`/`Users`), archivos ausentes o sin fabricante fuera de System32**, abre su ubicación con doble clic y busca en Eventos en un clic. |
+| **🛡️ Mini Auditoría de Seguridad Kernel (Ring 0)** | La vista dedicada **Kernel (Ring 0)** audita los **drivers `.sys` activos** en solo lectura, sin drivers ni administrador: **cruce memoria vs. SCM**, **firma digital offline `WinVerifyTrust` + Catálogo de Windows**, **copia `SHA-256` y consulta VirusTotal solo por hash (sin subir archivos)**, etiquetas informativas **BYOVD / LOLDrivers** y filtro **`Alertas / BYOVD`**. |
+| **🧹 Desinstalador Profundo y Limpiador Fantasma** | Nueva vista **Desinstalador** con detección de **lanzadores (`Steam` / `Epic` / `Riot` / `EA` / `Ubisoft` / `GOG`)**, apps Win32/MSI y Microsoft Store, escaneo de **6 capas**, **Descubrimiento General de Restos Olvidados** (cruce Steam/Epic!), **Escaneo Fantasma** y búsqueda manual. Archivos a la **Papelera**, copias automáticas **`.reg`** y protección de datos de usuario. |
 | **🛠️ Centro Oficial de Drivers, Conflictos y Reparación** | Detecta dispositivos sin controlador (`Code 28` / `Code 1`), instala actualizaciones WHQL oficiales (BIOS solo lectura), crea respaldos esenciales/completos, instala paquetes `.cab`/`.zip` con escudo `SUBSYS`, detecta conflictos reales (**overlays, anti-cheat, antivirus duplicados**) y ejecuta herramientas seguras (`DISM`, `sfc`, `chkdsk`, memoria, batería y suspensión). |
 | **🤖 IA Opcional — 4 Proveedores, Tú Eliges** | **Funciona al 100% sin IA ni internet.** Si deseas un **plan de acción claro en 3 pasos**, puedes conectar cualquiera de estas **4 opciones**:<br>• **En tu propio PC (gratis y sin internet):** **Ollama** o **LM Studio** — tus datos nunca salen de tu equipo.<br>• **IA en la nube (con tu propia clave API):** **Google Gemini** u **OpenRouter** *(incluye modelos gratuitos)* — oculta automáticamente tu nombre de PC y usuario. |
 | **🔒 Privacidad, Comprobación Manual e Informes** | **Sin anuncios, sin cuentas, sin telemetría ni conexiones en segundo plano** — pulsa **Buscar actualizaciones** solo cuando quieras consultar GitHub Releases. Compara escaneos anteriores, usa el **centinela en bandeja (`--tray`)** y exporta informes anónimos en **HTML, Markdown, PDF y `.zip`**. |
@@ -176,13 +179,31 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
       <sub><b>TR:</b> Referans taramayla sağlık puanı, 4 alt kategori, yeni/çözülen olay kümeleri, yeni dökümler ve Windows güncelleme farkları.<br><b>EN:</b> Compare against a baseline snapshot for health score, sub-categories, new/resolved incidents, dumps, and update changes.<br><b>ES:</b> Compara con una captura base los cambios de salud, subcategorías, incidentes, volcados y actualizaciones.</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <strong>Çekirdek (Ring 0) Mini Güvenlik Denetimi · Kernel (Ring 0) Audit · Auditoría Kernel (Ring 0)</strong><br><br>
+      <img src="docs/screenshots/kernel-ring0.png" alt="WhyCrash Kernel Ring 0 Mini Security Audit" width="100%"><br>
+      <sub><b>TR:</b> 4 katmanlı sürücüsüz denetim: bellek–SCM çapraz kontrol, çevrimdışı imza doğrulaması, <code>SHA-256</code> / VirusTotal hash sorgusu ve BYOVD rozeti.<br><b>EN:</b> 4-layer driverless audit: cross-view memory vs. SCM check, offline signature verification, hash-only <code>SHA-256</code> / VirusTotal lookup, and BYOVD badges.<br><b>ES:</b> Auditoría sin drivers de 4 capas: cruce memoria vs. SCM, firma offline, consulta VirusTotal solo por hash <code>SHA-256</code> e insignia BYOVD.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>Derin Program Kaldırıcı · Deep App Uninstaller · Desinstalador Profundo</strong><br><br>
+      <img src="docs/screenshots/uninstaller-dark.png" alt="WhyCrash Deep App Uninstaller" width="100%"><br>
+      <sub><b>TR:</b> Win32/MSI/Store + <code>Steam</code>/<code>Epic</code>/<code>Riot</code>/<code>Battle.net</code> etiketleri, <code>HAYALET</code> &amp; <code>KORUMALI</code> rozetleri, Yetim/Genel Kalıntı Keşfi ve isimle arama.<br><b>EN:</b> Win32/MSI/Store + <code>Steam</code>/<code>Epic</code>/<code>Riot</code>/<code>Battle.net</code> tags, <code>GHOST</code> &amp; <code>PROTECTED</code> badges, Orphan/General discovery, and custom search.<br><b>ES:</b> Etiquetas Win32/MSI/Store + <code>Steam</code>/<code>Epic</code>/<code>Riot</code>/<code>Battle.net</code>, insignias <code>FANTASMA</code> y <code>PROTEGIDA</code>, y búsqueda manual.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <strong>Kalıntı Önizleme &amp; Güvenli Temizlik · Leftover Review Modal · Revisión de Restos</strong><br><br>
+      <img src="docs/screenshots/uninstaller-leftovers.png" alt="WhyCrash Leftover Review Dialog" width="100%"><br>
+      <sub><b>TR:</b> 6 katmanlı kategorili ağaç önizleme: kaldırılmış Steam/Epic oyunları, <code>My Games</code> dikkat uyarısı (işaretsiz), Geri Dönüşüm Kutusu ve otomatik <code>.reg</code> yedeği.<br><b>EN:</b> 6-layer grouped review modal: uninstalled Steam/Epic folders, unchecked <code>My Games</code> caution, Recycle Bin safety, and automatic <code>.reg</code> backup.<br><b>ES:</b> Vista agrupada de 6 capas: juegos Steam/Epic desinstalados, aviso en <code>My Games</code> desmarcado, Papelera y copia automática <code>.reg</code>.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>BSOD Fotoğraf Analizörü · BSOD Photo Analyzer · Analizador de Fotos BSOD</strong><br><br>
+      <img src="docs/screenshots/bsod-photo-analyzer.png" alt="WhyCrash BSOD Photo Analyzer" width="100%"><br>
+      <sub><b>TR:</b> Yerel Windows OCR ile mavi ekran fotoğrafından Stop Code ve sürücü okuma, düzenlenebilir KB eşleştirme ve isteğe bağlı Vision YZ.<br><b>EN:</b> Local Windows OCR reads Stop Code &amp; driver from BSOD photos with editable KB re-matching and optional Vision AI.<br><b>ES:</b> Windows OCR local lee el código y controlador desde fotos BSOD con edición manual e IA de visión opcional.</sub>
+    </td>
+  </tr>
 </table>
-
-<p align="center">
-  <strong>BSOD Fotoğraf Analizörü · BSOD Photo Analyzer · Analizador de Fotos BSOD</strong><br><br>
-  <img src="docs/screenshots/bsod-photo-analyzer.png" alt="WhyCrash BSOD Photo Analyzer" width="760"><br>
-  <sub><b>TR:</b> Yerel Windows OCR ile mavi ekran fotoğrafından Stop Code ve sürücü okuma, düzenlenebilir KB eşleştirme ve isteğe bağlı Vision YZ.<br><b>EN:</b> Local Windows OCR reads Stop Code &amp; driver from BSOD photos with editable KB re-matching and optional Vision AI.<br><b>ES:</b> Windows OCR local lee el código y controlador desde fotos BSOD con edición manual e IA de visión opcional.</sub>
-</p>
 
 ---
 
@@ -192,6 +213,30 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.8.0 Büyük Güncelleme — Sürücüsüz Ring 0 Mini Güvenlik Denetimi & Derin Program Kaldırıcı
+
+> **Selam! Bu büyük güncellemeyi neden hazırladım?** WhyCrash'i kendi bilgisayarımda kullanırken iki büyük ihtiyaç çok net ortaya çıktı: 1) *"Çekirdekte çalışan `.sys` sürücüler gerçekten Windows'a kayıtlı ve dijital imzalı mı, yoksa gizlenmiş bir şey mi var?"* 2) *"Eskiden kaldırdığım oyun/programların arkasında bıraktığı gigabaytlarca kalıntıyı, kırık kısayolu ve ölü güvenlik duvarı/regedit kaydını Windows'a hiç zarar vermeden nasıl temizlerim?"* **v1.8.0**'da ikisini de sıfır çekirdek sürücüsü, sıfır `shell=True` ve tam geri alınabilir güvenlikle ekledim.
+
+- **4 Katmanlı Sürücüsüz Ring 0 Mini Güvenlik Denetimi:**
+  - **Katman 1 — Çapraz Görünüm (Cross-View) + Sahte Microsoft Koruması:** `psapi.EnumDeviceDrivers` ile bellekte yüklü modüller aktif SCM servis listesiyle karşılaştırılır (`dump_*.sys` klonları hariç). PE `CompanyName` alanı taklit edilebildiği için, kayıtsız modüllerde **`Microsoft Corporation`** yazsa bile yalnızca `System32` içinde, diskte mevcut ve **`signed`** olanlar gizlenir; diğerleri en üstte **`Kayıtsız Modül`** olarak yakalanır.
+  - **Katman 2 — Çevrimdışı İmza Doğrulaması (`WinVerifyTrust` + Katalog):** 3. parti sürücüler internete çıkmadan önce gömülü Authenticode imzasıyla, ardından `SHA256`/`SHA1` Windows Katalog fallback'iyle doğrulanır (`Geçerli` / `İmzasız` / `Geçersiz`).
+  - **Katman 3 — İsteğe Bağlı `SHA-256` & VirusTotal Sorgusu:** Seçili sürücü için yalnızca tıkladığında `SHA-256` özeti hesaplanır, panoya kopyalanır veya **dosya yüklemeden** doğrudan `virustotal.com/gui/file/<sha256>` sayfası açılır (Demo Modu'nda güvenli şekilde devre dışı).
+  - **Katman 4 — Bilgilendirici BYOVD / LOLDrivers Etiketi:** `RTCore64.sys`, `WinRing0x64.sys` gibi düşük seviyeli meşru araç sürücüleri yanlış *"virüs!"* alarmı üretmeden bilgilendirici **BYOVD** rozetiyle işaretlenir.
+- **Yenilenen `Çekirdek (Ring 0)` Sekmesi:** Üstte **5 KPI kartı**, **7 sütunlu tablo** (**`İmza`** sütunu dahil), **`Uyarılar / BYOVD`** filtresi ve alt çubuk/sağ tıkta **`SHA-256 Kopyala`** ile **`VirusTotal`** işlemleri.
+- **Açılış Süresi Dinamik Yorum Şeridi:** Donanım & Araçlar sekmesinde `BIOS POST` + `Windows Ana` + `Açılış Sonrası` aşamalarını yorumlayan sade açıklama kutusu (**EN / TR / ES**).
+- **Yeni 9. Kategori — `Program Kaldır` (Derin Kaldırıcı & Hayalet Kalıntı Temizleyici):**
+  - **Win32 / MSI / Store + Oyun Başlatıcıları:** Denetim Masası ve güvenli Store uygulamalarını listeler; **`Steam`**, **`Epic`**, **`Riot`**, **`EA`**, **`Ubisoft`**, **`GOG`**, **`Battle.net`** oyunlarını ve Chrome/Edge/Brave **`Web Uygulamalarını`** ayrı etiketleyip **`Oyunlar`** filtresiyle sunar.
+  - **6 Katmanlı Kalıntı Taraması:** Resmi kaldırıcı *(opsiyonel Sistem Geri Yükleme Noktası ile)* sonrası `InstallLocation` + `AppData`/`LocalLow`/`ProgramData`/`Temp`, Registry (`Uninstall`, `Software\<App>`, `MuiCache`, `AppCompatFlags`), kırık `.lnk` kısayollar, Başlangıç (`Run`/`RunOnce`), Güvenlik Duvarı kuralları, Zamanlanmış Görevler ve yetim servisler taranır.
+  - **Hayalet / Yetim Modu, Genel Kalıntı Keşfi & İsimle Arama:** Bağlı sabit disklerde doğrulanmış ölü işaretçileri (`HAYALET` / kırık kısayol / eski firewall kuralları), Steam (`libraryfolders.vdf` + `appmanifest_*.acf`) ve Epic (`.item`) çapraz kontrolüyle unutulmuş oyun klasörlerini ve eşleşmeyen `Program Files`/`AppData`/`HKCU\Software` adaylarını tek tıkla çıkarır; isim hatırlıyorsan **`Kaldırılmış Uygulama / Oyun Ara...`** ile özel tarama yapabilirsin.
+  - **Depolama Deep-Link & Tam Çevrilmiş Önizleme:** `Depolama & Uygulamalar → Yüklü Uygulamalar` listesinden tek tıkla **`Kaldırıcıda Aç`**; **`Kalıntıları İncele`** ekranında güven renkli rozetler, **`İptal`** ve **EN / TR / ES** çevrilmiş `Neden` sütunu.
+
+**Alınan Güvenlik Önlemleri:**
+- **Sıfır Çekirdek Sürücüsü & Sıfır `shell=True`:** Anti-cheat ve antivirüslerle çakışan `WinRing0` vb. sürücüler kullanılmaz; hiçbir kaldırma/tarama/yedekleme komutu `shell=True` ile çalıştırılmaz.
+- **Kriptografik Microsoft-Spoofing Koruması & Yüklemesiz VirusTotal:** Kayıtsız Ring 0 modüllerinde PE `CompanyName` bilgisine körü körüne güvenilmez; VirusTotal yalnızca `SHA-256` özetini tarayıcıda açar, dosya yüklemez.
+- **Çift Kilitli Blok Listeleri:** `Windows`, `System32`, `DriverStore`, `Users\<herhangi>\AppData\*`, `steamapps\common`, `SoftwareDistribution`, `RUXIM`, `ODBC`, `QtProject`, `HKLM\SYSTEM`, `HKLM\SOFTWARE\Microsoft` ve allowlist dışı Registry değerleri hem **tarama** hem **silme öncesinde** engellenir.
+- **Geri Alınabilir Temizlik:** Dosya/klasör/kısayollar kalıcı silinmez, **Windows Geri Dönüşüm Kutusu'na (`FOF_ALLOWUNDO`)** taşınır; Registry kayıtları silinmeden önce otomatik **UTF-16-LE `.reg` yedeğine** (`%LOCALAPPDATA%\WhyCrash\uninstall_backups`) alınır.
+- **Akıllı Koruma Kalkanları:** **Kardeş Uygulama Kalkanı** (aynı yayıncının başka uygulaması varsa yayıncı köküne dokunmaz), **kısa/jenerik isim koruması** (`< 4` karakter), **bağlı sabit disk kontrolü (`DRIVE_FIXED` — çıkarılmış USB'leri hayalet saymaz)**, **`exit_code != 0` / İptal uyarısı**, `Visual C++`/`.NET`/GPU/**`Microsoft Edge`**/`EdgeWebView2`/yerleşik Store uzantıları için **`KORUMALI`** etiketi ve `Documents`/`My Games`/`Saved Games` ile tüm **Genel Kalıntı Keşfi** adaylarının **varsayılan işaretsiz** gelmesi.
 
 ### 🛠️ v1.7.2 Mini Güncelleme — BIOS POST Süresi (`FwPOSTTime`)
 
@@ -394,15 +439,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.7.2 paket içeriği (`releases/v1.7.2/`):** `WhyCrash.exe`, `WhyCrash-v1.7.2-win64.zip`, `WhyCrash-v1.7.2-win64.rar`, `SHA256SUMS.txt`
+- **v1.8.0 paket içeriği (`releases/v1.8.0/`):** `WhyCrash.exe`, `WhyCrash-v1.8.0-win64.zip`, `WhyCrash-v1.8.0-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.7.2 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.8.0 (`WhyCrash.exe`) SHA-256:**
 ```text
-35fed5f83ac7f62fb55b979179d226deb9257fb83d5e70596ce44f6e1ef60dd3
+95a2efd1ff37ee1e0f44c3ab886227299991d042eb5fac71554fdce08a40afa0
 ```
 
 ```powershell
@@ -429,6 +474,30 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🎉 v1.8.0 Major Update — Driverless Ring 0 Mini Security Audit & Deep App Uninstaller
+
+> **Hey! Why I built this major update:** Using WhyCrash on real PCs made two big needs obvious: 1) *"Are the `.sys` drivers loaded in Ring 0 actually registered with Windows and cryptographically signed, or is something hiding?"* 2) *"How do I clear out gigabytes of forgotten game/app leftovers, broken shortcuts, and dead firewall/registry entries without risking Windows?"* In **v1.8.0**, I built both with zero kernel drivers, zero `shell=True`, and fully reversible safety shields.
+
+- **4-Layer Driverless Ring 0 Mini Security Audit:**
+  - **Layer 1 — Cross-View Check + Microsoft-Spoofing Guard:** Compares modules loaded in memory (`psapi.EnumDeviceDrivers`, excluding `dump_*.sys` clones) against active SCM services. Because PE `CompanyName` metadata is unauthenticated, unregistered modules claiming `Microsoft Corporation` are only skipped when inside `System32`, present on disk, and cryptographically `signed`; spoofed or tampered modules float straight to the top.
+  - **Layer 2 — Offline Signature Verification (`WinVerifyTrust` + Catalog):** Verifies 3rd-party drivers offline via embedded Authenticode first, then `SHA256`/`SHA1` Windows Catalog fallback (`Valid` / `Unsigned` / `Invalid`).
+  - **Layer 3 — Lazy `SHA-256` & Hash-Only VirusTotal Lookup:** Computes a driver's `SHA-256` strictly on click for clipboard copy or read-only `virustotal.com/gui/file/<sha256>` lookup — never uploads files (safely disabled in Demo Mode).
+  - **Layer 4 — Informational BYOVD / LOLDrivers Tagging:** Marks known low-level utility drivers (`RTCore64.sys`, `WinRing0x64.sys`, etc.) with a factual **BYOVD** badge without screaming false "virus!" alerts.
+- **Upgraded `Kernel (Ring 0)` Tab:** **5 KPI cards**, **7 columns** (with **`Signature`**), **`Alerts / BYOVD`** filter, and **`Copy SHA-256`** / **`VirusTotal`** actions in the detail bar and context menu.
+- **Plain-Language Boot Breakdown Banner:** Dynamic explanation strip in Hardware & Tools interpreting `BIOS POST` + `Windows Core` + `Post-Boot` (**EN / TR / ES**).
+- **New 9th View — `App Uninstaller` (Deep Uninstall & Ghost/Orphan Leftover Cleaner):**
+  - **Win32 / MSI / Store + Game Launchers:** Lists desktop & Store apps, detects **`Steam`**, **`Epic`**, **`Riot`**, **`EA`**, **`Ubisoft`**, **`GOG`**, **`Battle.net`** games and Chrome/Edge/Brave **`Web Apps`**, and adds a dedicated **`Games`** filter.
+  - **6-Layer Leftover Scan:** After the official uninstaller *(with optional System Restore Point)*, scans `InstallLocation` + `AppData`/`LocalLow`/`ProgramData`/`Temp`, Registry (`Uninstall`, `Software\<App>`, `MuiCache`, `AppCompatFlags`), broken `.lnk` shortcuts, Startup (`Run`/`RunOnce`), Firewall rules, Scheduled Tasks, and orphan services.
+  - **Ghost / Orphan Mode, General Forgotten Discovery & Custom Search:** Finds strictly verifiable dead pointers on mounted fixed drives, cross-checks Steam (`libraryfolders.vdf` + `appmanifest_*.acf`) and Epic (`.item`) manifests to uncover uninstalled game folders plus unmatched `Program Files`/`AppData`/`HKCU\Software` candidates, and supports custom search by name.
+  - **Storage Deep-Link & Fully Localized Review Modal:** Jump from `Storage & Apps → Installed Apps` via **`Open in Uninstaller`**; grouped review modal with confidence badges, `Cancel`, and fully localized **EN / TR / ES** reasons.
+
+**Safety Measures:**
+- **Zero Kernel Drivers & Zero `shell=True`:** No `WinRing0`-style drivers that clash with anti-cheat or AV suites; every command runs without `shell=True`.
+- **Cryptographic Microsoft-Spoofing Guard & Hash-Only VirusTotal:** Never blindly trusts unauthenticated PE metadata on unregistered modules, and never uploads files.
+- **Double-Enforced Hard Blocklists:** `Windows`, `System32`, `DriverStore`, `Users\<any>\AppData\*`, `steamapps\common`, `SoftwareDistribution`, `RUXIM`, `ODBC`, `QtProject`, `HKLM\SYSTEM`, `HKLM\SOFTWARE\Microsoft`, and non-allowlisted registry values are blocked at both scan time and right before deletion.
+- **Fully Reversible Cleanup:** Files, folders, and shortcuts move to the **Windows Recycle Bin (`FOF_ALLOWUNDO`)**; registry keys are automatically backed up to **UTF-16-LE `.reg`** files (`%LOCALAPPDATA%\WhyCrash\uninstall_backups`) before removal.
+- **Smart Guards:** **Sibling-App Guard** (never deletes shared publisher roots), **generic/short token guard** (`< 4` chars), **mounted fixed-drive guard (`DRIVE_FIXED` — never flags unplugged USB drives)**, **`exit_code != 0` / cancel prompt**, **`PROTECTED`** warnings for runtimes/GPU drivers/`Microsoft Edge`/`EdgeWebView2`/Store inbox extensions, and `Documents`/`My Games`/`Saved Games` plus all **General Discovery** candidates **unchecked by default**.
 
 ### 🛠️ v1.7.2 Mini Update — BIOS POST Time (`FwPOSTTime`)
 
@@ -620,9 +689,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.7.2):**
+- **SHA-256 (`WhyCrash.exe` v1.8.0):**
 ```text
-35fed5f83ac7f62fb55b979179d226deb9257fb83d5e70596ce44f6e1ef60dd3
+95a2efd1ff37ee1e0f44c3ab886227299991d042eb5fac71554fdce08a40afa0
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -634,6 +703,30 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Gran Actualización v1.8.0 — Mini Auditoría de Seguridad Ring 0 Sin Drivers y Desinstalador Profundo
+
+> **¡Hola! ¿Por qué preparé esta gran actualización?** Al usar WhyCrash en equipos reales surgieron dos necesidades muy claras: 1) *"¿Los controladores `.sys` cargados en Ring 0 están realmente registrados en Windows y firmados digitalmente?"* 2) *"¿Cómo limpio gigabytes de restos de juegos y programas olvidados, accesos directos rotos y reglas muertas de firewall o registro sin dañar Windows?"* En **v1.8.0** añadí ambas funciones sin drivers de kernel, con cero `shell=True` y protección totalmente reversible.
+
+- **Mini Auditoría de Seguridad Ring 0 de 4 Capas (Sin Drivers):**
+  - **Capa 1 — Cruce Memoria vs. SCM + Escudo Anti-Suplantación de Microsoft:** Compara los módulos en memoria (`psapi.EnumDeviceDrivers`, excluyendo `dump_*.sys`) con los servicios SCM activos. Como `CompanyName` en el PE puede falsificarse, los módulos no registrados que afirmen ser de `Microsoft Corporation` solo se omiten si están en `System32`, existen en disco y tienen firma `signed` válida.
+  - **Capa 2 — Verificación Offline de Firmas (`WinVerifyTrust` + Catálogo):** Comprueba drivers de terceros sin conexión vía Authenticode y respaldo del catálogo `SHA256`/`SHA1` (`Válida` / `Sin firma` / `Inválida`).
+  - **Capa 3 — `SHA-256` Bajo Demanda y VirusTotal Solo por Hash:** Calcula `SHA-256` únicamente al hacer clic y abre `virustotal.com/gui/file/<sha256>` sin subir ningún archivo.
+  - **Capa 4 — Etiqueta Informativa BYOVD / LOLDrivers:** Marca utilidades de bajo nivel conocidas (`RTCore64.sys`, `WinRing0x64.sys`, etc.) con insignia **BYOVD** objetiva, sin falsas alarmas de "virus".
+- **Pestaña `Kernel (Ring 0)` Renovada:** **5 tarjetas KPI**, **7 columnas** (con **`Firma`**), filtro **`Alertas / BYOVD`** y acciones **`Copiar SHA-256`** / **`VirusTotal`**.
+- **Explicación Dinámica del Arranque:** Franja clara en Hardware y Herramientas que interpreta `BIOS POST` + `Windows Base` + `Post-arranque` (**EN / TR / ES**).
+- **Nueva 9.ª Vista — `Desinstalador` (Desinstalación Profunda y Restos Fantasma):**
+  - **Win32 / MSI / Store + Lanzadores:** Detecta juegos de **`Steam`**, **`Epic`**, **`Riot`**, **`EA`**, **`Ubisoft`**, **`GOG`**, **`Battle.net`** y **`Apps Web`** con filtro **`Juegos`**.
+  - **Escaneo de 6 Capas:** Tras el desinstalador oficial *(con Punto de Restauración opcional)* revisa `InstallLocation` + `AppData`/`LocalLow`/`ProgramData`/`Temp`, Registro (`Uninstall`, `Software\<App>`, `MuiCache`, `AppCompatFlags`), `.lnk` rotos, Inicio, Firewall, Tareas y servicios huérfanos.
+  - **Modo Fantasma, Descubrimiento General y Búsqueda Manual:** Detecta punteros muertos verificables en discos fijos, cruza manifiestos de Steam y Epic para hallar juegos olvidados más carpetas/claves sin coincidencia y permite buscar apps/juegos por nombre.
+  - **Acceso Directo desde Almacenamiento y Modal Traducido:** Botón **`Abrir en Desinstalador`** desde `Almacenamiento y Apps`; ventana **`Revisar Restos`** traducida al 100% en **EN / TR / ES**.
+
+**Medidas de Seguridad:**
+- **Cero Drivers de Kernel y Cero `shell=True`:** Sin `WinRing0` (compatible con anti-cheat/antivirus) y cero ejecuciones con `shell=True`.
+- **Escudo Anti-Suplantación y VirusTotal Sin Subidas:** No confía en metadatos PE sin firma y nunca sube archivos.
+- **Listas de Bloqueo Dobles:** Bloquea `Windows`, `System32`, `DriverStore`, `Users\<cualquiera>\AppData\*`, `steamapps\common`, `SoftwareDistribution`, `RUXIM`, `ODBC`, `QtProject`, `HKLM\SYSTEM` y `HKLM\SOFTWARE\Microsoft` tanto al escanear como antes de borrar.
+- **Limpieza 100% Reversible:** Archivos/carpetas/accesos directos van a la **Papelera de reciclaje (`FOF_ALLOWUNDO`)** y las claves del registro se respaldan primero en **`.reg` UTF-16-LE** (`%LOCALAPPDATA%\WhyCrash\uninstall_backups`).
+- **Protecciones Adicionales:** Escudo de apps hermanas del mismo editor, filtro de tokens genéricos (`< 4` caracteres), solo discos fijos montados (`DRIVE_FIXED`), aviso si el desinstalador se cancela (`exit_code != 0`), etiqueta **`PROTEGIDA`** para runtimes/`Microsoft Edge`/`EdgeWebView2`, y `Documentos`/`My Games` más candidatos generales **desmarcados por defecto**.
 
 ### 🛠️ v1.7.2 Mini Actualización — Tiempo BIOS POST (`FwPOSTTime`)
 
@@ -825,9 +918,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.7.2):**
+- **SHA-256 (`WhyCrash.exe` v1.8.0):**
 ```text
-35fed5f83ac7f62fb55b979179d226deb9257fb83d5e70596ce44f6e1ef60dd3
+95a2efd1ff37ee1e0f44c3ab886227299991d042eb5fac71554fdce08a40afa0
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -850,7 +943,8 @@ WhyCrash/
 │   ├── boot_battery_scanner.py # Boot perf (Events 100/101), battery health & wake sources
 │   ├── live_telemetry.py       # Driverless live CPU/RAM/GPU (nvml.dll + Windows pdh.dll)
 │   ├── startup_scanner.py      # Startup items & tightened overlay/anti-cheat/AV conflict detector
-│   ├── kernel_scanner.py       # Read-only Ring 0 active .sys driver scanner (advapi32 + version.dll)
+│   ├── kernel_scanner.py       # 4-layer Ring 0 Mini Security Audit (advapi32, psapi, WinVerifyTrust, SHA-256, BYOVD)
+│   ├── uninstaller.py          # Deep uninstaller, 6-layer leftover & ghost scanner, .reg backup & safety guards
 │   ├── app_updater.py          # Privacy-first manual GitHub Releases update checker
 │   ├── ntfs_mft.py             # Pure-Python read-only NTFS $MFT scanner
 │   ├── storage_scanner.py      # Live drives, hybrid disk analyzer & installed apps reader
@@ -868,7 +962,7 @@ WhyCrash/
 │   ├── reporter.py             # Anonymized HTML, Markdown, PDF & .zip support bundle exporter
 │   └── demo_data.py            # Synthetic demo dataset (BSOD, LKR, SMART/TBW, WER, baseline)
 ├── ui/
-│   ├── main_window.py          # 8-view shell with Tray Sentinel (--tray), USB WM_DEVICECHANGE & DnD
+│   ├── main_window.py          # 9-view shell with Tray Sentinel (--tray), USB WM_DEVICECHANGE & DnD
 │   ├── overview_tab.py         # KPIs, Health v2, Incidents, AI Advisor, Chart & WER summary
 │   ├── events_tab.py           # Events filter/inspector, XML evidence box, Mute & repair links
 │   ├── bsod_tab.py             # BSOD, LiveKernelReports, App Dumps, WinDbg & smart repair links
@@ -876,7 +970,9 @@ WhyCrash/
 │   ├── drivers_tab.py          # Featured GPU cards & searchable PnP driver inventory
 │   ├── hardware_tools_tab.py   # Live Monitor (NVML/PDH), Boot/Battery, SMART/TBW & repair toolbox
 │   ├── storage_tab.py          # Storage & Apps: drives, folder tree, treemap, large files & apps
-│   ├── kernel_tab.py           # Read-only Ring 0 active .sys driver inspector with anomaly flags
+│   ├── kernel_tab.py           # Ring 0 inspector: 5 KPIs, 7 cols, sig/BYOVD alerts & VirusTotal hash lookup
+│   ├── uninstaller_tab.py      # Deep app uninstaller, ghost/orphan scanner & custom uninstalled search
+│   ├── leftover_review_dialog.py # Grouped leftover preview modal (Recycle Bin + .reg backup)
 │   ├── incident_dialog.py      # Correlated incident timeline, repair links & AI root-cause
 │   ├── diff_dialog.py          # Baseline Snapshot & Diff comparison modal
 │   ├── ignore_rules_dialog.py  # Custom muted rules manager modal
@@ -888,9 +984,9 @@ WhyCrash/
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 133-test unittest suite (16 files: core, UI, Ring 0, XML, MFT, i18n)
+├── tests/                      # 146-test unittest suite (17 files: core, UI, Ring 0, Uninstaller, XML, MFT, i18n)
 ├── data/error_kb.json          # 95 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (879 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (1020 keys x 3 languages)
 ├── assets/
 │   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
 │   └── icon.ico                # Multi-resolution Windows app icon

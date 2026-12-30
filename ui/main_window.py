@@ -116,6 +116,7 @@ from .kernel_tab import KernelDriversTabWidget
 from .overview_tab import OverviewTabWidget
 from .storage_tab import StorageAppsTabWidget
 from .styles import get_palette, get_stylesheet
+from .uninstaller_tab import UninstallerTabWidget
 from .updates_tab import UpdatesTabWidget
 
 
@@ -299,8 +300,10 @@ class MainWindow(QMainWindow):
         self.drivers_tab.drivers_changed.connect(self.start_scan)
         self.hardware_tools_tab = HardwareToolsTabWidget(self._tr, self._theme, self)
         self.storage_tab = StorageAppsTabWidget(self._tr, self._theme, self)
+        self.storage_tab.open_in_uninstaller_requested.connect(self._jump_to_uninstaller)
         self.kernel_tab = KernelDriversTabWidget(self._tr, self._theme, self)
         self.kernel_tab.search_events_requested.connect(self._jump_to_events_search)
+        self.uninstaller_tab = UninstallerTabWidget(self._tr, self._theme, self)
 
         self.stack.addWidget(self.overview_tab)
         self.stack.addWidget(self.events_tab)
@@ -310,6 +313,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.hardware_tools_tab)
         self.stack.addWidget(self.storage_tab)
         self.stack.addWidget(self.kernel_tab)
+        self.stack.addWidget(self.uninstaller_tab)
         self.stack.currentChanged.connect(self._on_stack_changed)
         body_layout.addWidget(self.stack, 1)
 
@@ -404,6 +408,7 @@ class MainWindow(QMainWindow):
         self.nav_hardware_btn = self._make_nav_button(5)
         self.nav_storage_btn = self._make_nav_button(6)
         self.nav_kernel_btn = self._make_nav_button(7)
+        self.nav_uninstaller_btn = self._make_nav_button(8)
         self._nav_buttons = [
             self.nav_overview_btn,
             self.nav_events_btn,
@@ -413,6 +418,7 @@ class MainWindow(QMainWindow):
             self.nav_hardware_btn,
             self.nav_storage_btn,
             self.nav_kernel_btn,
+            self.nav_uninstaller_btn,
         ]
         for btn in self._nav_buttons:
             lay.addWidget(btn)
@@ -618,6 +624,7 @@ class MainWindow(QMainWindow):
             5: ("tab.hardware_tools", "view.hardware_tools_sub"),
             6: ("page.storage_title", "page.storage_sub"),
             7: ("nav.kernel", "view.kernel_sub"),
+            8: ("nav.uninstaller", "view.uninstaller_sub"),
         }
         title_key, sub_key = mapping.get(self._current_view, ("tab.overview", "view.overview_sub"))
         self.view_title_lbl.setText(tr.t(title_key))
@@ -648,6 +655,7 @@ class MainWindow(QMainWindow):
         self.nav_hardware_btn.setText(hw_txt)
         self.nav_storage_btn.setText(st_txt)
         self.nav_kernel_btn.setText(tr.t("nav.kernel").replace("&", "&&"))
+        self.nav_uninstaller_btn.setText(tr.t("nav.uninstaller").replace("&", "&&"))
 
     # ------------------------------------------------------------------
     # Theme, Icons & Live Localization
@@ -664,6 +672,7 @@ class MainWindow(QMainWindow):
         self.hardware_tools_tab.apply_theme(self._theme)
         self.storage_tab.apply_theme(self._theme)
         self.kernel_tab.apply_theme(self._theme)
+        self.uninstaller_tab.apply_theme(self._theme)
         self._update_theme_button()
         self._refresh_badges()
         self._refresh_icons()
@@ -683,7 +692,7 @@ class MainWindow(QMainWindow):
         muted = p["text_muted"]
         text = p["text"]
 
-        nav_specs = ("overview", "events", "dumps", "update", "driver", "hardware", "disk", "shield")
+        nav_specs = ("overview", "events", "dumps", "update", "driver", "hardware", "disk", "shield", "trash")
         for i, (btn, icon_name) in enumerate(zip(self._nav_buttons, nav_specs)):
             col = primary if i == self._current_view else muted
             btn.setIcon(make_icon(icon_name, col, 17))
@@ -772,6 +781,7 @@ class MainWindow(QMainWindow):
         self.hardware_tools_tab.retranslate_ui()
         self.storage_tab.retranslate_ui()
         self.kernel_tab.retranslate_ui()
+        self.uninstaller_tab.retranslate_ui()
         self._retranslate_tray()
 
         self._refresh_badges()
@@ -1256,6 +1266,10 @@ class MainWindow(QMainWindow):
         self.switch_view(1)
         self.events_tab.search_edit.setText(str(query or "").strip())
 
+    def _jump_to_uninstaller(self, app_name: str) -> None:
+        self.switch_view(8)
+        self.uninstaller_tab.focus_app(str(app_name or "").strip())
+
     def _toggle_mute_rule(self, provider: str, event_id: int) -> None:
         key = make_ignore_key(provider, event_id)
         existing_idx = next(
@@ -1462,6 +1476,7 @@ class MainWindow(QMainWindow):
         self.hardware_tools_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
         self.storage_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
         self.kernel_tab.set_demo_mode(self._demo_mode)
+        self.uninstaller_tab.set_demo_mode(self._demo_mode)
 
     def _on_noise_filter_changed(self, hide_noise: bool) -> None:
         if self._report is not None:
@@ -2209,6 +2224,7 @@ class MainWindow(QMainWindow):
         self.hardware_tools_tab.shutdown()
         self.storage_tab.shutdown()
         self.kernel_tab.shutdown()
+        self.uninstaller_tab.shutdown()
         if self._clear_logs_worker and self._clear_logs_worker.isRunning():
             self._clear_logs_worker.wait(1500)
         if self._windbg_install_worker and self._windbg_install_worker.isRunning():

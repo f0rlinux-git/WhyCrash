@@ -912,6 +912,8 @@ class _DriveCardWidget(QFrame):
 class StorageAppsTabWidget(QWidget):
     """Live Drives + 4-sub-tab Disk Space Analyzer & Installed Applications tab."""
 
+    open_in_uninstaller_requested = pyqtSignal(str)
+
     def __init__(self, translator: Translator, theme: str = "dark", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._tr = translator
@@ -1295,6 +1297,13 @@ class StorageAppsTabWidget(QWidget):
         self.apps_drive_combo.setMinimumWidth(115)
         self.apps_drive_combo.currentIndexChanged.connect(self._render_apps_table)
         ah.addWidget(self.apps_drive_combo)
+
+        self.open_uninst_btn = QPushButton()
+        self.open_uninst_btn.setIconSize(QSize(13, 13))
+        self.open_uninst_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.open_uninst_btn.setEnabled(False)
+        self.open_uninst_btn.clicked.connect(self._on_open_in_uninstaller)
+        ah.addWidget(self.open_uninst_btn)
         al.addLayout(ah)
 
         self.apps_table = QTableWidget()
@@ -1307,6 +1316,7 @@ class StorageAppsTabWidget(QWidget):
         self.apps_table.verticalHeader().setDefaultSectionSize(30)
         self.apps_table.setShowGrid(False)
         self.apps_table.setMinimumHeight(240)
+        self.apps_table.itemSelectionChanged.connect(self._sync_uninst_button)
         ap_hdr = self.apps_table.horizontalHeader()
         ap_hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         ap_hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
@@ -1424,6 +1434,7 @@ class StorageAppsTabWidget(QWidget):
         self.refresh_drives_btn.setIcon(make_icon("scan", p["text"], 13))
         self.analyze_btn.setIcon(make_icon("play", "#ffffff", 13))
         self.stop_scan_btn.setIcon(make_icon("x", p["critical"], 13))
+        self.open_uninst_btn.setIcon(make_icon("trash", p["accent"], 13))
         self.donut.set_theme_colors(p["border"], p["text"], p["text_muted"])
         self.tree_model.set_theme(self._theme)
         self.pct_delegate.set_theme(self._theme)
@@ -1496,6 +1507,7 @@ class StorageAppsTabWidget(QWidget):
 
         self.apps_title_lbl.setText(tr.t("storage.section_apps"))
         self.apps_search_edit.setPlaceholderText(tr.t("storage.search_apps"))
+        self.open_uninst_btn.setText(tr.t("storage.btn_open_uninstaller"))
         self.apps_table.setHorizontalHeaderLabels([
             tr.t("storage.col_app"),
             tr.t("storage.col_publisher"),
@@ -2113,3 +2125,17 @@ class StorageAppsTabWidget(QWidget):
         ah.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         ah.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         ah.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        self._sync_uninst_button()
+
+    def _sync_uninst_button(self) -> None:
+        row = self.apps_table.currentRow()
+        has_sel = row >= 0 and self.apps_table.item(row, 0) is not None
+        self.open_uninst_btn.setEnabled(has_sel)
+
+    def _on_open_in_uninstaller(self) -> None:
+        row = self.apps_table.currentRow()
+        if row < 0:
+            return
+        item = self.apps_table.item(row, 0)
+        if item is not None and item.text().strip():
+            self.open_in_uninstaller_requested.emit(item.text().strip())

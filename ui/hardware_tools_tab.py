@@ -393,6 +393,12 @@ class HardwareToolsTabWidget(QWidget):
         ex_cols.addLayout(bat_col, 1)
 
         ex_l.addLayout(ex_cols)
+
+        self.boot_explain_lbl = QLabel()
+        self.boot_explain_lbl.setWordWrap(True)
+        self.boot_explain_lbl.setVisible(False)
+        ex_l.addWidget(self.boot_explain_lbl)
+
         lay.addWidget(self.extras_card)
 
         # 2. Disk & SMART Health Card
@@ -916,6 +922,7 @@ class HardwareToolsTabWidget(QWidget):
                 pl.setVisible(False)
             self.boot_culprits_lbl.setText("")
             self.boot_culprits_lbl.setVisible(False)
+            self.boot_explain_lbl.setVisible(False)
             self.bat_val_lbl.setText(f"{self._tx('hw.bat_title', 'Battery Health')}: —")
             self.wake_val_lbl.setText("")
             return
@@ -976,6 +983,38 @@ class HardwareToolsTabWidget(QWidget):
                 self.boot_culprits_lbl.setText("")
                 self.boot_culprits_lbl.setToolTip("")
                 self.boot_culprits_lbl.setVisible(False)
+
+            bios_s = (boot.bios_post_ms / 1000.0) if (boot.bios_post_ms is not None and boot.bios_post_ms > 0) else None
+            fmt_kwargs: dict[str, str] = {
+                "total": f"{tot_s:.1f}",
+                "main": f"{main_s:.1f}",
+                "post": f"{post_s:.1f}",
+            }
+            if bios_s is not None:
+                fmt_kwargs["bios"] = f"{bios_s:.1f}"
+            suffix = "" if bios_s is not None else "_nobios"
+            if tot_s < 45.0 and post_s < 30.0:
+                note_key = f"hw.boot_note_fast{suffix}"
+                note_accent = p["healthy"]
+                note_bg = p.get("healthy_soft", p["accent_soft"])
+            elif post_s >= 30.0 and post_s >= main_s:
+                note_key = f"hw.boot_note_post_heavy{suffix}"
+                note_accent = p["warning"] if tot_s >= 60.0 else p["accent"]
+                note_bg = p.get("medium_soft", p["accent_soft"]) if tot_s >= 60.0 else p["accent_soft"]
+            elif main_s >= 45.0 and main_s > post_s:
+                note_key = f"hw.boot_note_core_heavy{suffix}"
+                note_accent = p["warning"]
+                note_bg = p.get("medium_soft", p["accent_soft"])
+            else:
+                note_key = f"hw.boot_note_moderate{suffix}"
+                note_accent = p["accent"]
+                note_bg = p["accent_soft"]
+            self.boot_explain_lbl.setText(tr.t(note_key, **fmt_kwargs))
+            self.boot_explain_lbl.setStyleSheet(
+                f"background:{note_bg}; color:{p['text']}; "
+                f"border-left:3px solid {note_accent}; border-radius:4px; padding:6px 10px; font-size:11px;"
+            )
+            self.boot_explain_lbl.setVisible(True)
         else:
             self.boot_val_lbl.setText(f"{self._tx('hw.boot_label', 'Last Boot Time')}: —")
             self.boot_val_lbl.setStyleSheet(f"QLabel {{ font-size: 13px; font-weight: 700; color: {p['text_muted']}; }}")
@@ -985,6 +1024,7 @@ class HardwareToolsTabWidget(QWidget):
             self.boot_culprits_lbl.setToolTip("")
             self.boot_culprits_lbl.setStyleSheet(f"font-size: 11px; color: {p['text_muted']};")
             self.boot_culprits_lbl.setVisible(True)
+            self.boot_explain_lbl.setVisible(False)
 
         # Battery & Wake Sources
         bat = ex.battery

@@ -436,10 +436,14 @@ class TestV18UI(unittest.TestCase):
         from core.boot_battery_scanner import BootPerformanceInfo, SystemDiagnosticsExtras
         from core.kernel_scanner import (
             _detect_risk_flag,
+            build_virustotal_url,
             classify_kernel_driver,
+            compute_file_sha256,
+            enumerate_loaded_kernel_modules,
             generate_demo_kernel_drivers,
             resolve_driver_image_path,
             scan_running_kernel_drivers,
+            verify_driver_signature,
         )
 
         self.assertTrue(resolve_driver_image_path(r"\SystemRoot\System32\drivers\ntfs.sys").lower().endswith(r"\system32\drivers\ntfs.sys"))
@@ -464,6 +468,21 @@ class TestV18UI(unittest.TestCase):
         self.assertEqual(_detect_risk_flag(r"C:\ProgramData\ghost.sys", "Unknown", False, False), "missing_file")
         self.assertEqual(_detect_risk_flag(r"C:\Users\demo\AppData\Local\Temp\x.sys", "Microsoft Corporation", True, True), "")
 
+        # Verify Layer 1 (cross-view), Layer 2 (signature), Layer 3 (SHA-256 & VT URL)
+        loaded_mods = enumerate_loaded_kernel_modules()
+        self.assertIsInstance(loaded_mods, list)
+        self.assertGreater(len(loaded_mods), 0)
+        self.assertFalse(any(fn.lower().startswith("dump_") for fn, _ in loaded_mods))
+
+        self.assertEqual(verify_driver_signature(r"C:\nonexistent\fake_driver.sys"), "unchecked")
+        ntfs_path = resolve_driver_image_path(r"\SystemRoot\System32\drivers\ntfs.sys")
+        if ntfs_path and os.path.isfile(ntfs_path):
+            self.assertEqual(verify_driver_signature(ntfs_path), "signed")
+            digest = compute_file_sha256(ntfs_path)
+            self.assertEqual(len(digest), 64)
+            self.assertTrue(build_virustotal_url(digest).startswith("https://www.virustotal.com/gui/file/"))
+        self.assertEqual(build_virustotal_url("not-a-hash"), "")
+
         live_drivers = scan_running_kernel_drivers()
         self.assertIsInstance(live_drivers, list)
         self.assertGreater(len(live_drivers), 0)
@@ -472,7 +491,7 @@ class TestV18UI(unittest.TestCase):
             for d in match:
                 self.assertTrue(d.is_microsoft, f"{d.file_name} leaked as non-Microsoft!")
 
-        # Verify dedicated KernelDriversTabWidget KPIs, category filter, hide_ms, search, detail bar, and Events jump
+        # Verify dedicated KernelDriversTabWidget KPIs (5), columns (7), alerts filter, hash/VT buttons, and Events jump
         from ui.kernel_tab import KernelDriversTabWidget
 
         tr = Translator("tr")
@@ -481,17 +500,27 @@ class TestV18UI(unittest.TestCase):
         ktab.search_events_requested.connect(emitted.append)
         try:
             self.assertFalse(ktab.kernel_table.wordWrap())
+            self.assertEqual(ktab.kernel_table.columnCount(), 7)
             self.assertIn("sa", ktab._format_uptime(12900))
             self.assertIn("g", ktab._format_uptime(136800))
             demo_drivers = generate_demo_kernel_drivers()
             ktab.set_drivers(demo_drivers)
             tp_count = sum(1 for d in demo_drivers if not d.is_microsoft)
             ac_count = sum(1 for d in demo_drivers if d.category == "anticheat")
+            lol_count = sum(1 for d in demo_drivers if d.is_loldriver)
             self.assertEqual(ktab.kpi_tp_val.text(), str(tp_count))
             self.assertEqual(ktab.kpi_ac_val.text(), str(ac_count))
+            self.assertEqual(ktab.kpi_alerts_val.text(), "0")
+            self.assertEqual(ktab.kpi_lol_val.text(), str(lol_count))
             self.assertEqual(ktab.kpi_total_val.text(), str(len(demo_drivers)))
             self.assertTrue(ktab.hide_ms_chk.isChecked())
             self.assertEqual(ktab.kernel_table.rowCount(), tp_count)
+
+            # Selecting "alerts" shows BYOVD / LOLDrivers demo row (RTCore64.sys)
+            alerts_idx = ktab.category_combo.findData("alerts")
+            ktab.category_combo.setCurrentIndex(alerts_idx)
+            self.assertEqual(ktab.kernel_table.rowCount(), lol_count)
+            self.assertIn("RTCore64.sys", ktab.kernel_table.item(0, 0).text())
 
             # Selecting "microsoft" category displays Microsoft drivers even while hide_ms_chk is checked
             ms_idx = ktab.category_combo.findData("microsoft")
@@ -507,9 +536,12 @@ class TestV18UI(unittest.TestCase):
             ktab.search_edit.setText("vgk")
             self.assertEqual(ktab.kernel_table.rowCount(), 1)
             self.assertEqual(ktab.kernel_table.item(0, 0).text(), "vgk.sys")
+            self.assertEqual(ktab.kernel_table.item(0, 2).text(), "Geçerli")
             ktab.kernel_table.selectRow(0)
             self.assertIn("vgk.sys", ktab.detail_title_lbl.text())
             self.assertTrue(ktab.open_loc_btn.isEnabled())
+            self.assertTrue(ktab.copy_sha256_btn.isEnabled())
+            self.assertTrue(ktab.virustotal_btn.isEnabled())
             ktab.search_evts_btn.click()
             self.assertEqual(emitted, ["vgk.sys"])
 
@@ -522,18 +554,94 @@ class TestV18UI(unittest.TestCase):
             ktab.shutdown()
             ktab.close()
 
-        # Verify boot time >= 90s uses critical color on HardwareToolsTabWidget
+        # Verify dynamic boot explanation strip on HardwareToolsTabWidget across 4 cases & 3 languages
         htab = HardwareToolsTabWidget(tr, "dark")
         try:
             slow_extras = SystemDiagnosticsExtras(
-                boot=BootPerformanceInfo(boot_time_ms=100300, main_path_ms=37000, post_boot_ms=63300, available=True)
+                boot=BootPerformanceInfo(
+                    boot_time_ms=100300, main_path_ms=37000, post_boot_ms=63300, bios_post_ms=8989, available=True
+                )
             )
             htab.set_boot_battery_data(slow_extras)
             self.assertIn("100.3 sn", htab.boot_val_lbl.text())
             self.assertIn("#f87171", htab.boot_val_lbl.styleSheet().lower())
+            self.assertFalse(htab.boot_explain_lbl.isHidden())
+            self.assertIn("siyah ekranda bekleme", htab.boot_explain_lbl.text())
+
+            # Fast boot
+            fast_extras = SystemDiagnosticsExtras(
+                boot=BootPerformanceInfo(
+                    boot_time_ms=26500, main_path_ms=14000, post_boot_ms=12500, bios_post_ms=6200, available=True
+                )
+            )
+            htab.set_boot_battery_data(fast_extras)
+            self.assertIn("hızlı", htab.boot_explain_lbl.text())
+
+            # Core heavy without BIOS POST
+            core_extras = SystemDiagnosticsExtras(
+                boot=BootPerformanceInfo(
+                    boot_time_ms=70000, main_path_ms=52000, post_boot_ms=18000, bios_post_ms=None, available=True
+                )
+            )
+            htab.set_boot_battery_data(core_extras)
+            self.assertIn("Windows Ana", htab.boot_explain_lbl.text())
+            self.assertNotIn("BIOS POST", htab.boot_explain_lbl.text())
+
+            for lang in ("en", "tr", "es"):
+                htab._tr = Translator(lang)
+                htab.retranslate_ui()
+                htab.set_boot_battery_data(slow_extras)
+                self.assertFalse(htab.boot_explain_lbl.isHidden())
         finally:
             htab.shutdown()
             htab.close()
+
+    def test_unregistered_microsoft_spoofing_guard(self) -> None:
+        from core.kernel_scanner import scan_running_kernel_drivers
+
+        fake_modules = [
+            ("win32k.sys", r"C:\Windows\System32\win32k.sys"),
+            ("fake_ms.sys", r"C:\Users\demo\AppData\Local\Temp\fake_ms.sys"),
+            ("tampered_ms.sys", r"C:\Windows\System32\drivers\tampered_ms.sys"),
+        ]
+
+        def _fake_sig(path: str) -> str:
+            low = path.lower()
+            if low.endswith("win32k.sys"):
+                return "signed"
+            if low.endswith("fake_ms.sys"):
+                return "unsigned"
+            return "invalid"
+
+        with (
+            patch("core.kernel_scanner._enumerate_active_driver_services", return_value=[("Ntfs", "NTFS")]),
+            patch(
+                "core.kernel_scanner._read_service_registry",
+                return_value=(r"\SystemRoot\System32\drivers\ntfs.sys", "boot", "NTFS"),
+            ),
+            patch("core.kernel_scanner.enumerate_loaded_kernel_modules", return_value=fake_modules),
+            patch("core.kernel_scanner.read_pe_version_info", return_value=("Microsoft Corporation", "Windows Driver")),
+            patch("core.kernel_scanner.os.path.isfile", return_value=True),
+            patch("core.kernel_scanner.verify_driver_signature", side_effect=_fake_sig),
+        ):
+            results = scan_running_kernel_drivers(verify_signatures=True)
+
+        by_name = {d.file_name.lower(): d for d in results}
+        self.assertNotIn("win32k.sys", by_name)
+        self.assertIn("fake_ms.sys", by_name)
+        self.assertIn("tampered_ms.sys", by_name)
+
+        fake_ms = by_name["fake_ms.sys"]
+        self.assertTrue(fake_ms.is_unregistered)
+        self.assertFalse(fake_ms.is_microsoft)
+        self.assertEqual(fake_ms.risk_flag, "unregistered_module")
+        self.assertEqual(fake_ms.signature_status, "unsigned")
+
+        tampered_ms = by_name["tampered_ms.sys"]
+        self.assertTrue(tampered_ms.is_unregistered)
+        self.assertFalse(tampered_ms.is_microsoft)
+        self.assertEqual(tampered_ms.risk_flag, "unregistered_module")
+        self.assertEqual(tampered_ms.signature_status, "invalid")
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ class TestV14Integration(unittest.TestCase):
         return win
 
     def test_app_version_and_demo_hardware_fields(self) -> None:
-        self.assertEqual(APP_VERSION, "1.7.2")
+        self.assertEqual(APP_VERSION, "1.8.0")
         win = self._make_window(demo=True)
         try:
             self.assertIsNotNone(win._report)
@@ -64,16 +64,17 @@ class TestV14Integration(unittest.TestCase):
         prev_theme = settings.value("ui/theme", None)
         prev_lang = settings.value("ui/language", None)
         try:
-            self.assertEqual(len(win._nav_buttons), 8)
-            self.assertEqual(win.stack.count(), 8)
+            self.assertEqual(len(win._nav_buttons), 9)
+            self.assertEqual(win.stack.count(), 9)
             self.assertIs(win.stack.widget(6), win.storage_tab)
             self.assertIs(win.stack.widget(7), win.kernel_tab)
+            self.assertIs(win.stack.widget(8), win.uninstaller_tab)
 
             for lang in ("en", "tr", "es"):
                 win._tr.set_language(lang)
                 for theme in ("dark", "light"):
                     win.apply_theme(theme)
-                    for idx in range(8):
+                    for idx in range(9):
                         win.switch_view(idx)
                         self.assertEqual(win.stack.currentIndex(), idx)
                         self.assertTrue(bool(win.view_title_lbl.text().strip()))

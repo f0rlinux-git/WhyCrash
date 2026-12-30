@@ -8,6 +8,7 @@ for embedded PE CompanyName/FileDescription metadata.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import os
 import sys
 from ctypes import wintypes
@@ -197,6 +198,35 @@ _KNOWN_PREFIXES: list[tuple[str, str, str, str]] = [
 ]
 
 
+_KNOWN_LOLDRIVERS: dict[str, str] = {
+    "winring0x64.sys": "WinRing0",
+    "winring0.sys": "WinRing0",
+    "rtcore64.sys": "RTCore64",
+    "rtcore32.sys": "RTCore32",
+    "gdrv.sys": "Gigabyte gdrv",
+    "gdrv2.sys": "Gigabyte gdrv2",
+    "gdrv3.sys": "Gigabyte gdrv3",
+    "asio.sys": "ASUS AsIO",
+    "asio2.sys": "ASUS AsIO2",
+    "asio3.sys": "ASUS AsIO3",
+    "dbutil_2_3.sys": "Dell dbutil",
+    "dbutildrv2.sys": "Dell dbutildrv2",
+    "iqvw64e.sys": "Intel iqvw64e",
+    "ene.sys": "ENE RGB/IO",
+    "inpoutx64.sys": "InpOutx64",
+    "procexp152.sys": "Process Explorer",
+    "speedfan.sys": "SpeedFan",
+    "amifldrv64.sys": "AMI Flash Driver",
+    "atillk64.sys": "ATI atillk64",
+    "msio64.sys": "MsiIo64",
+    "zam64.sys": "Zemana AntiMalware",
+    "zamguard64.sys": "Zemana AntiMalware",
+    "mhyprot2.sys": "mhyprot2",
+    "capcom.sys": "Capcom.sys",
+    "processhacker.sys": "Process Hacker",
+}
+
+
 @dataclass(slots=True)
 class KernelDriverInfo:
     service_name: str
@@ -211,7 +241,11 @@ class KernelDriverInfo:
     running_since_boot: bool
     uptime_seconds: int | None
     file_modified: str  # YYYY-MM-DD or ""
-    risk_flag: str = ""  # "" | "unusual_path" | "missing_file" | "no_publisher"
+    risk_flag: str = ""  # "" | "unregistered_module" | "invalid_signature" | "unsigned_driver" | "unusual_path" | "missing_file" | "no_publisher"
+    signature_status: str = "unchecked"  # "signed" | "unsigned" | "invalid" | "unchecked"
+    is_unregistered: bool = False
+    is_loldriver: bool = False
+    loldriver_note: str = ""
 
 
 class _SERVICE_STATUS_PROCESS(ctypes.Structure):
@@ -516,14 +550,298 @@ def _enumerate_active_driver_services() -> list[tuple[str, str]]:
         adv.CloseServiceHandle(scm)
 
 
-def scan_running_kernel_drivers() -> list[KernelDriverInfo]:
-    """Scan all currently running kernel-mode (.sys) drivers in read-only mode."""
+class _WINTRUST_GUID(ctypes.Structure):
+    _fields_ = [
+        ("Data1", ctypes.c_ulong),
+        ("Data2", ctypes.c_ushort),
+        ("Data3", ctypes.c_ushort),
+        ("Data4", ctypes.c_ubyte * 8),
+    ]
+
+
+class _WINTRUST_FILE_INFO(ctypes.Structure):
+    _fields_ = [
+        ("cbStruct", wintypes.DWORD),
+        ("pcwszFilePath", wintypes.LPCWSTR),
+        ("hFile", wintypes.HANDLE),
+        ("pgKnownSubject", ctypes.c_void_p),
+    ]
+
+
+class _WINTRUST_CATALOG_INFO(ctypes.Structure):
+    _fields_ = [
+        ("cbStruct", wintypes.DWORD),
+        ("dwCatalogVersion", wintypes.DWORD),
+        ("pcwszCatalogFilePath", wintypes.LPCWSTR),
+        ("pcwszMemberTag", wintypes.LPCWSTR),
+        ("pcwszMemberFilePath", wintypes.LPCWSTR),
+        ("hMemberFile", wintypes.HANDLE),
+        ("pbCalculatedFileHash", ctypes.c_void_p),
+        ("cbCalculatedFileHash", wintypes.DWORD),
+        ("pcCatalogContext", ctypes.c_void_p),
+        ("hCatAdmin", wintypes.HANDLE),
+    ]
+
+
+class _WINTRUST_UNION(ctypes.Union):
+    _fields_ = [
+        ("pFile", ctypes.POINTER(_WINTRUST_FILE_INFO)),
+        ("pCatalog", ctypes.POINTER(_WINTRUST_CATALOG_INFO)),
+    ]
+
+
+class _WINTRUST_DATA(ctypes.Structure):
+    _fields_ = [
+        ("cbStruct", wintypes.DWORD),
+        ("pPolicyCallbackData", ctypes.c_void_p),
+        ("pSIPClientData", ctypes.c_void_p),
+        ("dwUIChoice", wintypes.DWORD),
+        ("fdwRevocationChecks", wintypes.DWORD),
+        ("dwUnionChoice", wintypes.DWORD),
+        ("u", _WINTRUST_UNION),
+        ("dwStateAction", wintypes.DWORD),
+        ("hWVTStateData", wintypes.HANDLE),
+        ("pwszURLReference", wintypes.LPCWSTR),
+        ("dwProvFlags", wintypes.DWORD),
+        ("dwUIContext", wintypes.DWORD),
+        ("pSignatureSettings", ctypes.c_void_p),
+    ]
+
+
+class _CATALOG_INFO(ctypes.Structure):
+    _fields_ = [
+        ("cbStruct", wintypes.DWORD),
+        ("wszCatalogFile", ctypes.c_wchar * 260),
+    ]
+
+
+def enumerate_loaded_kernel_modules() -> list[tuple[str, str]]:
+    """Enumerate loaded kernel modules in memory via psapi.EnumDeviceDrivers (64-bit safe)."""
+    if sys.platform != "win32":
+        return []
+    try:
+        psapi = ctypes.windll.psapi
+        psapi.EnumDeviceDrivers.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+        psapi.EnumDeviceDrivers.restype = wintypes.BOOL
+        psapi.GetDeviceDriverFileNameW.argtypes = [ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD]
+        psapi.GetDeviceDriverFileNameW.restype = wintypes.DWORD
+
+        needed = wintypes.DWORD(0)
+        cap = 1024
+        arr = (ctypes.c_void_p * cap)()
+        if not psapi.EnumDeviceDrivers(arr, ctypes.sizeof(arr), ctypes.byref(needed)):
+            return []
+        count = int(needed.value) // ctypes.sizeof(ctypes.c_void_p)
+        if count > cap:
+            cap = count + 64
+            arr = (ctypes.c_void_p * cap)()
+            if not psapi.EnumDeviceDrivers(arr, ctypes.sizeof(arr), ctypes.byref(needed)):
+                return []
+            count = min(cap, int(needed.value) // ctypes.sizeof(ctypes.c_void_p))
+
+        buf = ctypes.create_unicode_buffer(512)
+        modules: list[tuple[str, str]] = []
+        for i in range(count):
+            ptr = arr[i]
+            if not ptr:
+                continue
+            if psapi.GetDeviceDriverFileNameW(ptr, buf, 512):
+                raw = buf.value.strip()
+                resolved = resolve_driver_image_path(raw)
+                fn = Path(resolved).name if resolved else ""
+                if not fn or not fn.lower().endswith(".sys"):
+                    continue
+                # Exclude Windows virtual crashdump stack clones (dump_*.sys)
+                if fn.lower().startswith("dump_"):
+                    continue
+                modules.append((fn, resolved))
+        return modules
+    except Exception:
+        return []
+
+
+def verify_driver_signature(file_path: str) -> str:
+    """Offline cryptographic signature check (embedded Authenticode + Windows Catalog fallback)."""
+    if sys.platform != "win32" or not file_path or not os.path.isfile(file_path):
+        return "unchecked"
+    try:
+        wintrust = ctypes.windll.wintrust
+        kernel32 = ctypes.windll.kernel32
+        wintrust.WinVerifyTrust.argtypes = [wintypes.HWND, ctypes.POINTER(_WINTRUST_GUID), ctypes.POINTER(_WINTRUST_DATA)]
+        wintrust.WinVerifyTrust.restype = ctypes.c_long
+        wintrust.CryptCATAdminAcquireContext2.argtypes = [
+            ctypes.POINTER(wintypes.HANDLE),
+            ctypes.c_void_p,
+            wintypes.LPCWSTR,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+        ]
+        wintrust.CryptCATAdminAcquireContext2.restype = wintypes.BOOL
+        wintrust.CryptCATAdminCalcHashFromFileHandle2.argtypes = [
+            wintypes.HANDLE,
+            wintypes.HANDLE,
+            ctypes.POINTER(wintypes.DWORD),
+            ctypes.c_void_p,
+            wintypes.DWORD,
+        ]
+        wintrust.CryptCATAdminCalcHashFromFileHandle2.restype = wintypes.BOOL
+        wintrust.CryptCATAdminEnumCatalogFromHash.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+        ]
+        wintrust.CryptCATAdminEnumCatalogFromHash.restype = wintypes.HANDLE
+        wintrust.CryptCATCatalogInfoFromContext.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(_CATALOG_INFO),
+            wintypes.DWORD,
+        ]
+        wintrust.CryptCATCatalogInfoFromContext.restype = wintypes.BOOL
+        wintrust.CryptCATAdminReleaseCatalogContext.argtypes = [wintypes.HANDLE, wintypes.HANDLE, wintypes.DWORD]
+        wintrust.CryptCATAdminReleaseCatalogContext.restype = wintypes.BOOL
+        wintrust.CryptCATAdminReleaseContext.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        wintrust.CryptCATAdminReleaseContext.restype = wintypes.BOOL
+        kernel32.CreateFileW.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.HANDLE,
+        ]
+        kernel32.CreateFileW.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        action = _WINTRUST_GUID(
+            0x00AAC56B,
+            0xCD44,
+            0x11D0,
+            (ctypes.c_ubyte * 8)(0x8C, 0xC2, 0x00, 0xC0, 0x4F, 0xC2, 0x95, 0xEE),
+        )
+        # WTD_REVOCATION_CHECK_NONE | WTD_LIFETIME_SIGNING_FLAG(0x80) | WTD_CACHE_ONLY_URL_RETRIEVAL
+        prov_flags = 0x00000010 | 0x00000080 | 0x00001000
+
+        fi = _WINTRUST_FILE_INFO(cbStruct=ctypes.sizeof(_WINTRUST_FILE_INFO), pcwszFilePath=file_path)
+        wd = _WINTRUST_DATA(
+            cbStruct=ctypes.sizeof(_WINTRUST_DATA),
+            dwUIChoice=2,
+            fdwRevocationChecks=0,
+            dwUnionChoice=1,
+            u=_WINTRUST_UNION(pFile=ctypes.pointer(fi)),
+            dwStateAction=1,
+            dwProvFlags=prov_flags,
+        )
+        res = wintrust.WinVerifyTrust(None, ctypes.byref(action), ctypes.byref(wd)) & 0xFFFFFFFF
+        wd.dwStateAction = 2
+        wintrust.WinVerifyTrust(None, ctypes.byref(action), ctypes.byref(wd))
+        if res == 0:
+            return "signed"
+        if res != 0x800B0100:  # not TRUST_E_NOSIGNATURE
+            return "invalid"
+
+        # Catalog signature fallback (SHA256, then SHA1 for legacy drivers)
+        hfile = kernel32.CreateFileW(file_path, 0x80000000, 7, None, 3, 0, None)
+        invalid_handle = ctypes.c_void_p(-1).value
+        if hfile in (None, 0, invalid_handle):
+            return "unchecked"
+        try:
+            for alg in ("SHA256", "SHA1"):
+                hcat_admin = wintypes.HANDLE()
+                if not wintrust.CryptCATAdminAcquireContext2(ctypes.byref(hcat_admin), None, alg, None, 0):
+                    continue
+                try:
+                    cb_hash = wintypes.DWORD(0)
+                    wintrust.CryptCATAdminCalcHashFromFileHandle2(hcat_admin, hfile, ctypes.byref(cb_hash), None, 0)
+                    if cb_hash.value == 0:
+                        continue
+                    hbuf = (ctypes.c_ubyte * cb_hash.value)()
+                    if not wintrust.CryptCATAdminCalcHashFromFileHandle2(hcat_admin, hfile, ctypes.byref(cb_hash), hbuf, 0):
+                        continue
+                    hcat_info = wintrust.CryptCATAdminEnumCatalogFromHash(hcat_admin, hbuf, cb_hash.value, 0, None)
+                    if not hcat_info:
+                        continue
+                    try:
+                        ci = _CATALOG_INFO(cbStruct=ctypes.sizeof(_CATALOG_INFO))
+                        if not wintrust.CryptCATCatalogInfoFromContext(hcat_info, ctypes.byref(ci), 0):
+                            continue
+                        tag = "".join(f"{b:02X}" for b in hbuf)
+                        wci = _WINTRUST_CATALOG_INFO(
+                            cbStruct=ctypes.sizeof(_WINTRUST_CATALOG_INFO),
+                            pcwszCatalogFilePath=ci.wszCatalogFile,
+                            pcwszMemberTag=tag,
+                            pcwszMemberFilePath=file_path,
+                            hMemberFile=hfile,
+                            pbCalculatedFileHash=ctypes.cast(hbuf, ctypes.c_void_p),
+                            cbCalculatedFileHash=cb_hash.value,
+                            hCatAdmin=hcat_admin,
+                        )
+                        wd2 = _WINTRUST_DATA(
+                            cbStruct=ctypes.sizeof(_WINTRUST_DATA),
+                            dwUIChoice=2,
+                            fdwRevocationChecks=0,
+                            dwUnionChoice=2,
+                            u=_WINTRUST_UNION(pCatalog=ctypes.pointer(wci)),
+                            dwStateAction=1,
+                            dwProvFlags=prov_flags,
+                        )
+                        res2 = wintrust.WinVerifyTrust(None, ctypes.byref(action), ctypes.byref(wd2)) & 0xFFFFFFFF
+                        wd2.dwStateAction = 2
+                        wintrust.WinVerifyTrust(None, ctypes.byref(action), ctypes.byref(wd2))
+                        return "signed" if res2 == 0 else "invalid"
+                    finally:
+                        wintrust.CryptCATAdminReleaseCatalogContext(hcat_admin, hcat_info, 0)
+                finally:
+                    wintrust.CryptCATAdminReleaseContext(hcat_admin, 0)
+            return "unsigned"
+        finally:
+            kernel32.CloseHandle(hfile)
+    except Exception:
+        return "unchecked"
+
+
+def compute_file_sha256(file_path: str) -> str:
+    """Compute lowercase SHA-256 hex digest of a file on disk (streaming 64 KB chunks)."""
+    if not file_path or not os.path.isfile(file_path):
+        return ""
+    try:
+        h = hashlib.sha256()
+        with open(file_path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                h.update(chunk)
+        return h.hexdigest().lower()
+    except OSError:
+        return ""
+
+
+def build_virustotal_url(sha256: str) -> str:
+    """Return a read-only VirusTotal file lookup URL for a valid 64-hex SHA-256 digest."""
+    clean = str(sha256 or "").strip().lower()
+    if len(clean) == 64 and all(c in "0123456789abcdef" for c in clean):
+        return f"https://www.virustotal.com/gui/file/{clean}"
+    return ""
+
+
+def _lookup_loldriver(file_name: str) -> tuple[bool, str]:
+    key = (file_name or "").strip().lower()
+    if key in _KNOWN_LOLDRIVERS:
+        return (True, _KNOWN_LOLDRIVERS[key])
+    return (False, "")
+
+
+def scan_running_kernel_drivers(verify_signatures: bool = True) -> list[KernelDriverInfo]:
+    """Scan all active kernel-mode (.sys) drivers with 4-layer driverless security audit."""
     services = _enumerate_active_driver_services()
     if not services:
         return []
     uptime = get_system_uptime_seconds()
     sys_root = os.environ.get("SystemRoot") or r"C:\Windows"
     results: list[KernelDriverInfo] = []
+    seen_files: set[str] = set()
+
     for svc_name, scm_disp in services:
         raw_img, start_type, reg_disp = _read_service_registry(svc_name)
         file_path = resolve_driver_image_path(raw_img)
@@ -533,6 +851,8 @@ def scan_running_kernel_drivers() -> list[KernelDriverInfo]:
                 file_path = candidate
         file_exists = bool(file_path and os.path.isfile(file_path))
         file_name = Path(file_path).name if file_path else f"{svc_name}.sys"
+        seen_files.add(file_name.lower())
+
         pub, pe_desc = read_pe_version_info(file_path) if file_exists else ("", "")
         disp = reg_disp or scm_disp or svc_name
         cat, f_pub, f_desc, is_ms = classify_kernel_driver(
@@ -542,7 +862,16 @@ def scan_running_kernel_drivers() -> list[KernelDriverInfo]:
             service_name=svc_name,
             file_path=file_path,
         )
+        sig_status = "unchecked"
+        if verify_signatures and not is_ms and file_exists:
+            sig_status = verify_driver_signature(file_path)
         risk_flag = _detect_risk_flag(file_path, f_pub, is_ms, file_exists)
+        if not risk_flag:
+            if sig_status == "invalid":
+                risk_flag = "invalid_signature"
+            elif sig_status == "unsigned":
+                risk_flag = "unsigned_driver"
+        is_lol, lol_note = _lookup_loldriver(file_name)
         since_boot = start_type in ("boot", "system")
         results.append(
             KernelDriverInfo(
@@ -559,14 +888,70 @@ def scan_running_kernel_drivers() -> list[KernelDriverInfo]:
                 uptime_seconds=uptime if since_boot and uptime > 0 else None,
                 file_modified=_file_mtime_date(file_path) if file_exists else "",
                 risk_flag=risk_flag,
+                signature_status=sig_status,
+                is_unregistered=False,
+                is_loldriver=is_lol,
+                loldriver_note=lol_note,
             )
         )
-    results.sort(
-        key=lambda d: (
-            -1 if d.risk_flag in ("unusual_path", "missing_file") else CATEGORY_ORDER.get(d.category, 9),
-            d.file_name.lower(),
+
+    # Layer 1: Cross-view check — loaded kernel modules not registered as active SCM services
+    for fn, mod_path in enumerate_loaded_kernel_modules():
+        if fn.lower() in seen_files:
+            continue
+        file_exists = bool(mod_path and os.path.isfile(mod_path))
+        pub, pe_desc = read_pe_version_info(mod_path) if file_exists else ("", "")
+        cat, f_pub, f_desc, is_ms = classify_kernel_driver(
+            file_name=fn,
+            publisher=pub,
+            description=pe_desc or fn,
+            service_name=Path(fn).stem,
+            file_path=mod_path,
         )
-    )
+        mod_low = (mod_path or "").lower()
+        in_system32 = "\\windows\\system32\\" in mod_low
+        sig_status = verify_driver_signature(mod_path) if (verify_signatures and file_exists) else "unchecked"
+        if is_ms:
+            if verify_signatures:
+                if in_system32 and file_exists and sig_status == "signed":
+                    continue
+            elif in_system32 and file_exists:
+                continue
+            # Unregistered module claiming Microsoft metadata outside System32, missing on disk,
+            # or failing signature verification — surface it rather than trusting PE metadata.
+            is_ms = False
+            cat = "third_party"
+        is_lol, lol_note = _lookup_loldriver(fn)
+        results.append(
+            KernelDriverInfo(
+                service_name=Path(fn).stem,
+                display_name=fn,
+                file_name=fn,
+                file_path=mod_path,
+                start_type="unknown",
+                category=cat,
+                publisher=f_pub,
+                description=f_desc,
+                is_microsoft=False,
+                running_since_boot=False,
+                uptime_seconds=None,
+                file_modified=_file_mtime_date(mod_path) if file_exists else "",
+                risk_flag="unregistered_module",
+                signature_status=sig_status,
+                is_unregistered=True,
+                is_loldriver=is_lol,
+                loldriver_note=lol_note,
+            )
+        )
+
+    def _sort_key(d: KernelDriverInfo) -> tuple[int, str]:
+        if d.is_unregistered or d.risk_flag == "unregistered_module":
+            return (-2, d.file_name.lower())
+        if d.risk_flag in ("invalid_signature", "unsigned_driver", "unusual_path", "missing_file"):
+            return (-1, d.file_name.lower())
+        return (CATEGORY_ORDER.get(d.category, 9), d.file_name.lower())
+
+    results.sort(key=_sort_key)
     return results
 
 
@@ -587,6 +972,7 @@ def generate_demo_kernel_drivers() -> list[KernelDriverInfo]:
             running_since_boot=True,
             uptime_seconds=uptime,
             file_modified="2026-12-10",
+            signature_status="signed",
         ),
         KernelDriverInfo(
             service_name="RTCore64",
@@ -601,6 +987,9 @@ def generate_demo_kernel_drivers() -> list[KernelDriverInfo]:
             running_since_boot=False,
             uptime_seconds=None,
             file_modified="2025-11-18",
+            signature_status="signed",
+            is_loldriver=True,
+            loldriver_note="RTCore64",
         ),
         KernelDriverInfo(
             service_name="CorsairLLAccess64",
@@ -615,6 +1004,7 @@ def generate_demo_kernel_drivers() -> list[KernelDriverInfo]:
             running_since_boot=False,
             uptime_seconds=None,
             file_modified="2026-06-02",
+            signature_status="signed",
         ),
         KernelDriverInfo(
             service_name="klif",
@@ -629,6 +1019,7 @@ def generate_demo_kernel_drivers() -> list[KernelDriverInfo]:
             running_since_boot=True,
             uptime_seconds=uptime,
             file_modified="2026-11-28",
+            signature_status="signed",
         ),
         KernelDriverInfo(
             service_name="wintun",
@@ -643,6 +1034,7 @@ def generate_demo_kernel_drivers() -> list[KernelDriverInfo]:
             running_since_boot=False,
             uptime_seconds=None,
             file_modified="2026-04-14",
+            signature_status="signed",
         ),
         KernelDriverInfo(
             service_name="nvlddmkm",
@@ -657,6 +1049,7 @@ def generate_demo_kernel_drivers() -> list[KernelDriverInfo]:
             running_since_boot=False,
             uptime_seconds=None,
             file_modified="2026-12-05",
+            signature_status="signed",
         ),
         KernelDriverInfo(
             service_name="Ntfs",
