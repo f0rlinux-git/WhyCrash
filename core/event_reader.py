@@ -85,11 +85,9 @@ def run_powershell_json(script: str, timeout: int = 45) -> list[dict]:
         + script
     )
     cmd = [
-        "powershell",
+        "powershell.exe",
         "-NoProfile",
         "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
         "-Command",
         wrapped,
     ]

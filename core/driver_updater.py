@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import platform
@@ -610,10 +609,6 @@ def estimate_driver_backup(drv: DriverScanResult | None) -> DriverBackupEstimate
     )
 
 
-def _encode_ps_script(script: str) -> str:
-    return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-
-
 def _decode_console_line(raw: bytes) -> str:
     if not raw:
         return ""
@@ -631,7 +626,8 @@ def fetch_wua_driver_updates(timeout: int = 45) -> list[WuaDriverUpdate]:
         "$ErrorActionPreference='Stop'; "
         "$s = New-Object -ComObject Microsoft.Update.Session; "
         "$sr = $s.CreateUpdateSearcher(); "
-        "$res = $sr.Search(\"IsInstalled=0 and IsHidden=0 and Type='Driver'\"); "
+        "$q = 'IsInstalled=0 and IsHidden=0 and Type=' + [char]39 + 'Driver' + [char]39; "
+        "$res = $sr.Search($q); "
         "if (-not $res -or $res.Updates.Count -eq 0) { '[]'; exit 0 }; "
         "$out = @(); "
         "foreach ($u in $res.Updates) { "
@@ -771,7 +767,8 @@ def install_wua_driver_updates(
         "Write-Output 'STAGE:SEARCH'; "
         "$s = New-Object -ComObject Microsoft.Update.Session; "
         "$sr = $s.CreateUpdateSearcher(); "
-        "$res = $sr.Search(\"IsInstalled=0 and IsHidden=0 and Type='Driver'\"); "
+        "$q = 'IsInstalled=0 and IsHidden=0 and Type=' + [char]39 + 'Driver' + [char]39; "
+        "$res = $sr.Search($q); "
         "$fwPattern = '(?i)(\\bbios\\b|\\buefi\\b|\\bfirmware\\b|\\bcapsule\\b|\\bembedded\\s+controller\\b|\\bsystem\\s+firmware\\b|\\bplatform\\s+firmware\\b|\\bflash\\s+update\\b|\\brom\\s+update\\b|\\bdbx\\b)'; "
         "$toInstall = New-Object -ComObject Microsoft.Update.UpdateColl; "
         "$skippedFw = 0; "
@@ -821,7 +818,7 @@ def install_wua_driver_updates(
 
     try:
         proc = subprocess.Popen(
-            ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", _encode_ps_script(ps_script)],
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps_script],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             env=env,

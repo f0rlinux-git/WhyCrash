@@ -307,6 +307,15 @@ class TestUninstallerSafety(unittest.TestCase):
                                 f"Forbidden shell=True call found in {rel}:{node.lineno}",
                             )
 
+    def test_static_no_av_hostile_powershell_flags(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        forbidden = ("-EncodedCommand", "-ExecutionPolicy")
+        for sub in ("core", "ui"):
+            for py_file in (root / sub).rglob("*.py"):
+                src = py_file.read_text(encoding="utf-8")
+                for flag in forbidden:
+                    self.assertNotIn(flag, src, f"AV-hostile flag {flag!r} found in {py_file}")
+
 
 class TestUninstallerUI(unittest.TestCase):
     @classmethod

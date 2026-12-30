@@ -331,11 +331,9 @@ def build_command_args(action_id: str) -> tuple[list[str], Path | None]:
 def build_chkdsk_fallback_args() -> list[str]:
     """Return PowerShell Storage WMI fallback command when chkdsk.exe is blocked."""
     return [
-        "powershell",
+        "powershell.exe",
         "-NoProfile",
         "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
         "-Command",
         "$ErrorActionPreference = 'Stop'; "
         "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "

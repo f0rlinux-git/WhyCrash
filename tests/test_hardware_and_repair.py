@@ -148,7 +148,7 @@ class TestHardwareAndRepair(unittest.TestCase):
 
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0][0].lower(), "chkdsk")
-        self.assertEqual(calls[1][0].lower(), "powershell")
+        self.assertIn(calls[1][0].lower(), ("powershell", "powershell.exe"))
         self.assertTrue(any("Repair-Volume -DriveLetter C -Scan" in part for part in calls[1]))
         self.assertTrue(any("WinError 5" in ln and "engellendi" in ln for ln in lines))
         self.assertTrue(any("Repair-Volume (C: -Scan): NoErrorsFound" in ln for ln in lines))

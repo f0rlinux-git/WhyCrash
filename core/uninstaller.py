@@ -13,7 +13,6 @@ Safety guarantees:
 
 from __future__ import annotations
 
-import base64
 import ctypes
 import json
 import os
@@ -437,9 +436,8 @@ def _extract_exe_path(raw: str) -> str:
     return ""
 
 
-def _ps_encoded_args(script: str) -> list[str]:
-    enc = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-    return ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc]
+def _ps_command_args(script: str) -> list[str]:
+    return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script]
 
 
 def _is_reparse_point(path_str: str) -> bool:
@@ -799,7 +797,7 @@ def _list_store_apps() -> list[UninstallableApp]:
     )
     try:
         res = subprocess.run(
-            _ps_encoded_args(ps_script),
+            _ps_command_args(ps_script),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -1020,7 +1018,7 @@ def create_uninstall_restore_point(app_name: str, demo_mode: bool = False) -> tu
     )
     try:
         res = subprocess.run(
-            _ps_encoded_args(ps),
+            _ps_command_args(ps),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -1055,7 +1053,7 @@ def run_official_uninstaller(
         ps = f"$ErrorActionPreference='Stop'; Remove-AppxPackage -Package '{pkg}' -ErrorAction Stop"
         try:
             res = subprocess.run(
-                _ps_encoded_args(ps),
+                _ps_command_args(ps),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -1266,7 +1264,7 @@ def _list_non_ms_scheduled_tasks() -> list[tuple[str, str]]:
     )
     try:
         res = subprocess.run(
-            _ps_encoded_args(ps),
+            _ps_command_args(ps),
             capture_output=True,
             text=True,
             encoding="utf-8",

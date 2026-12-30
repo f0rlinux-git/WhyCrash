@@ -220,6 +220,7 @@ WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarı
 
 - **Kaydırılabilir Sol Menü:** `GEZİNTİ` ve `ARAÇLAR VE MODLAR` bölümü çerçevesiz `QScrollArea` içine alındı; tüm butonlara minimum yükseklik (`34 px`) tanımlandı. Üst logo ile alt tema/dil/güncelleme bölümü sabit kalır, hiçbir buton ezilmez.
 - **Esnek `Genel Bakış` Düzeni:** KPI kartları, kategori sağlık çubukları, ilişkili olay kümeleri ve **Genel Sistem AI Danışmanı** açıklaması küçük pencerelerde (`1040×690`) yatay taşma veya kesilme olmadan otomatik sığar.
+- **AV-Dostu PowerShell Temizliği (Yanlış Pozitif Önleme):** Kaspersky / Windows Defender davranış kalkanlarının WUA sürücü güncellemesi ve OCR sırasında yanlış alarm üretmesini azaltmak için tüm PowerShell çağrılarından gereksiz **`-ExecutionPolicy Bypass`** ve Base64 **`-EncodedCommand`** bayrakları kaldırıldı (`148/148` test + statik gerileme koruması).
 
 ### 🎉 v1.8.0 Büyük Güncelleme — Sürücüsüz Ring 0 Mini Güvenlik Denetimi & Derin Program Kaldırıcı
 
@@ -454,7 +455,7 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 
 **WhyCrash v1.8.1 (`WhyCrash.exe`) SHA-256:**
 ```text
-85dfb85b054d711454d6622d2dce1da2de9eab9778edb4eaee4d700a5b3f0883
+e24cb76354a4fd780abbf70c0c4179a16935cc4a3cb7f285334d38db95358a0b
 ```
 
 ```powershell
@@ -488,6 +489,7 @@ By default, everything runs locally on your machine with zero telemetry. Optiona
 
 - **Scrollable Sidebar:** Wrapped `NAVIGATION` and `TOOLS & MODES` in a frameless `QScrollArea` with minimum button heights (`34 px`) while keeping the brand header and footer controls pinned — zero button squishing at any window height.
 - **Responsive `Overview` Layout:** Made KPI cards, category breakdown bars, incident rows, and the **System AI Advisor** subtitle wrap cleanly with zero horizontal clipping at `1040×690`.
+- **AV-Friendly PowerShell Cleanup:** Removed unnecessary **`-ExecutionPolicy Bypass`** and Base64 **`-EncodedCommand`** flags across all PowerShell callers to avoid behavioral false positives (e.g., Kaspersky/Defender) during WUA driver updates and OCR, locked in with a static regression test (`148/148` tests passing).
 
 ### 🎉 v1.8.0 Major Update — Driverless Ring 0 Mini Security Audit & Deep App Uninstaller
 
@@ -705,7 +707,7 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.8.1):**
 ```text
-85dfb85b054d711454d6622d2dce1da2de9eab9778edb4eaee4d700a5b3f0883
+e24cb76354a4fd780abbf70c0c4179a16935cc4a3cb7f285334d38db95358a0b
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -724,6 +726,7 @@ Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los prov
 
 - **Barra Lateral Desplazable:** `NAVEGACIÓN` y `HERRAMIENTAS Y MODOS` ahora viven dentro de un `QScrollArea` sin borde con altura mínima de botón (`34 px`), manteniendo fijos la cabecera y los controles inferiores.
 - **Diseño Responsivo en `Resumen`:** Tarjetas KPI, barras de categoría, incidentes y subtítulo del **Asesor IA** se adaptan sin recorte horizontal en `1040×690`.
+- **Limpieza PowerShell Compatible con Antivirus:** Eliminé las banderas innecesarias **`-ExecutionPolicy Bypass`** y **`-EncodedCommand`** (Base64) en todas las llamadas PowerShell para evitar falsos positivos en Kaspersky/Defender durante actualizaciones WUA y OCR, con prueba estática de regresión (`148/148` pruebas).
 
 ### 🎉 Gran Actualización v1.8.0 — Mini Auditoría de Seguridad Ring 0 Sin Drivers y Desinstalador Profundo
 
@@ -941,7 +944,7 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
 - **SHA-256 (`WhyCrash.exe` v1.8.1):**
 ```text
-85dfb85b054d711454d6622d2dce1da2de9eab9778edb4eaee4d700a5b3f0883
+e24cb76354a4fd780abbf70c0c4179a16935cc4a3cb7f285334d38db95358a0b
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -1005,7 +1008,7 @@ WhyCrash/
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 147-test unittest suite (17 files: core, UI, Ring 0, Uninstaller, XML, MFT, i18n)
+├── tests/                      # 148-test unittest suite (17 files: core, UI, Ring 0, Uninstaller, XML, MFT, i18n)
 ├── data/error_kb.json          # 95 audited trilingual (EN/TR/ES) diagnostic rules
 ├── locales/{en,tr,es}.json     # UI catalogs (1020 keys x 3 languages)
 ├── assets/

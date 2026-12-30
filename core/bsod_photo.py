@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import os
 import re
 import subprocess
@@ -122,19 +121,16 @@ def run_windows_ocr(image_path: Path, timeout: int = 20) -> tuple[bool, str, str
                 return False, "", f"Could not convert image to PNG: {image_path.name}"
             target_path = temp_png
 
-        encoded = base64.b64encode(_PS_OCR_SCRIPT.encode("utf-16-le")).decode("ascii")
         env = os.environ.copy()
         env["WHYCRASH_OCR_IMG"] = str(target_path.resolve())
 
         proc = subprocess.run(
             [
-                "powershell",
+                "powershell.exe",
                 "-NoProfile",
                 "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-EncodedCommand",
-                encoded,
+                "-Command",
+                _PS_OCR_SCRIPT.strip(),
             ],
             capture_output=True,
             text=True,
