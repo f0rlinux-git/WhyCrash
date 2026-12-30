@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as html_mod
 import json
 import os
 import platform
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import time
 import urllib.parse
+import urllib.request
 import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -61,6 +63,42 @@ _PLACEHOLDER_OEM_STRINGS = frozenset({
 _ESSENTIAL_FALLBACK_BYTES = 22 * 1024 * 1024
 _GPU_FALLBACK_BYTES = 850 * 1024 * 1024
 _MAX_ARCHIVE_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024  # 1 GB zip-bomb safety guard
+_MAX_CATALOG_CAB_BYTES = 512 * 1024 * 1024  # 512 MB direct .cab safety cap
+_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+_ALLOWED_MS_DOWNLOAD_HOSTS: tuple[str, ...] = (
+    ".download.windowsupdate.com",
+    ".update.microsoft.com",
+    ".microsoft.com",
+)
+_VER_TUPLE_RE = re.compile(r"\b(\d+(?:\.\d+){1,3})\b")
+_TITLE_VER_RE = re.compile(r"\((\d+\.\d+\.\d+(?:\.\d+)?)\)")
+_SIZE_DISPLAY_RE = re.compile(r"(\d+(?:\.\d+)?\s*(?:B|KB|MB|GB))", re.IGNORECASE)
+_SIZE_TRAILING_INT_RE = re.compile(r"(\d{3,})\s*$")
+_CATALOG_ROW_RE = re.compile(
+    r"<tr[^>]+id=['\"]([0-9a-f-]{36})_R\d+['\"][^>]*>(.*?)</tr>",
+    re.IGNORECASE | re.DOTALL,
+)
+_CATALOG_TD_RE = re.compile(r"<td[^>]*>(.*?)</td>", re.IGNORECASE | re.DOTALL)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_LEGACY_OS_TOKENS: tuple[str, ...] = (
+    "windows 7",
+    "windows 8",
+    "windows vista",
+    "windows xp",
+    "server 2008",
+    "server 2012",
+)
+_WUA_TOKEN_RE = re.compile(r"[a-z0-9]+")
+_WUA_GENERIC_TOKENS = frozenset({
+    "driver", "update", "for", "the", "and", "corporation", "corp", "inc",
+    "semiconductor", "electronics", "microsoft", "windows", "device", "controller",
+    "adapter", "system", "series", "family", "high", "definition", "audio", "net",
+    "network", "media", "display", "usb", "pci", "express", "bluetooth", "generic",
+    "standard", "software", "component", "extension", "version", "client", "servicing",
+})
 _INF_DRIVER_VER_RE = re.compile(r"^\s*DriverVer\s*=\s*([^\r\n;]+)", re.IGNORECASE | re.MULTILINE)
 _INF_FW_CLASS_RE = re.compile(r"^\s*Class\s*=\s*Firmware\b", re.IGNORECASE | re.MULTILINE)
 _INF_FW_GUID_RE = re.compile(
@@ -89,6 +127,25 @@ class WuaDriverUpdate:
     is_mandatory: bool = False
     is_firmware: bool = False
     reboot_required: bool = False
+    installed_version: str = ""
+    installed_date: str = ""
+    is_older_than_installed: bool = False
+
+
+@dataclass(slots=True)
+class CatalogDriverEntry:
+    update_id: str
+    title: str
+    products: str
+    classification: str
+    last_updated: str  # YYYY-MM-DD or raw string
+    last_updated_dt: datetime | None
+    version: str
+    size_bytes: int
+    size_display: str
+    is_firmware: bool = False
+    version_relation: str = "unknown"  # "newer" | "same" | "older" | "unknown"
+    os_compatible: bool = True
 
 
 @dataclass(slots=True)
@@ -1506,6 +1563,591 @@ def install_winget_tool(
     except Exception as exc:
         _emit(f"Error: {exc}")
         return {"ok": False, "winget_id": pkg, "log_lines": logs, "error": str(exc)}
+
+
+def _is_valid_driver_date(dt: datetime | None) -> bool:
+    if dt is None or dt.year < 2000:
+        return False
+    return (dt.year, dt.month, dt.day) != (2006, 6, 21)
+
+
+def parse_driver_version_tuple(version: str) -> tuple[int, ...] | None:
+    """Parse a dotted numeric driver version (e.g. '10.79.50.1003') into an int tuple."""
+    raw = (version or "").strip()
+    if not raw or raw.lower() == "n/a":
+        return None
+    m = _VER_TUPLE_RE.search(raw)
+    if not m:
+        return None
+    try:
+        return tuple(int(part) for part in m.group(1).split("."))
+    except ValueError:
+        return None
+
+
+def _compare_ver_tuples(a: tuple[int, ...], b: tuple[int, ...]) -> int:
+    max_len = max(len(a), len(b))
+    pa = a + (0,) * (max_len - len(a))
+    pb = b + (0,) * (max_len - len(b))
+    if pa > pb:
+        return 1
+    if pa < pb:
+        return -1
+    return 0
+
+
+def classify_catalog_entry_relation(
+    entry_ver: str,
+    entry_dt: datetime | None,
+    installed_ver: str,
+    installed_dt: datetime | None,
+) -> str:
+    """Compare a catalog/WUA driver entry against an installed driver ('newer'|'same'|'older'|'unknown')."""
+    e_tup = parse_driver_version_tuple(entry_ver)
+    i_tup = parse_driver_version_tuple(installed_ver)
+    e_ok = _is_valid_driver_date(entry_dt)
+    i_ok = _is_valid_driver_date(installed_dt)
+
+    if e_tup is not None and i_tup is not None and e_tup[0] == i_tup[0]:
+        cmp = _compare_ver_tuples(e_tup, i_tup)
+        return "newer" if cmp > 0 else ("older" if cmp < 0 else "same")
+
+    if e_ok and i_ok and entry_dt is not None and installed_dt is not None:
+        ed = entry_dt.date()
+        ind = installed_dt.date()
+        if ed > ind:
+            return "newer"
+        if ed < ind:
+            return "older"
+        return "same"
+
+    if e_tup is not None and i_tup is not None:
+        cmp = _compare_ver_tuples(e_tup, i_tup)
+        return "newer" if cmp > 0 else ("older" if cmp < 0 else "same")
+
+    return "unknown"
+
+
+def _strip_html_cell(fragment: str) -> str:
+    text = _HTML_TAG_RE.sub(" ", fragment or "")
+    text = html_mod.unescape(text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _is_products_compatible_with_os(products: str, os_label: str) -> bool:
+    prod_low = (products or "").strip().lower()
+    os_low = (os_label or "").strip().lower()
+    if not prod_low or not os_low:
+        return True
+    has_win11 = "windows 11" in prod_low
+    has_win10 = "windows 10" in prod_low
+    has_legacy = any(tok in prod_low for tok in _LEGACY_OS_TOKENS)
+    if "windows 11" in os_low:
+        if has_win11 or has_win10:
+            return True
+        return not has_legacy
+    if "windows 10" in os_low:
+        if has_win10:
+            return True
+        if has_win11 or has_legacy:
+            return False
+        return True
+    return True
+
+
+def parse_ms_catalog_html(
+    html_text: str,
+    installed_ver: str = "",
+    installed_dt: datetime | None = None,
+    os_label: str = "",
+) -> list[CatalogDriverEntry]:
+    """Parse Microsoft Update Catalog search HTML into newest-first CatalogDriverEntry rows."""
+    entries: list[CatalogDriverEntry] = []
+    seen_ids: set[str] = set()
+    for match in _CATALOG_ROW_RE.finditer(html_text or ""):
+        uid = match.group(1).strip()
+        if not uid or uid.lower() in seen_ids:
+            continue
+        tds = _CATALOG_TD_RE.findall(match.group(2))
+        if len(tds) < 7:
+            continue
+        title = _strip_html_cell(tds[1])
+        if not title:
+            continue
+        products = _strip_html_cell(tds[2])
+        classification = _strip_html_cell(tds[3])
+        raw_date = _strip_html_cell(tds[4])
+        raw_ver = _strip_html_cell(tds[5])
+        raw_size = _strip_html_cell(tds[6])
+
+        parsed_dt: datetime | None = None
+        date_str = raw_date
+        for fmt in ("%m/%d/%Y", "%Y-%m-%d"):
+            try:
+                parsed_dt = datetime.strptime(raw_date, fmt)
+                date_str = parsed_dt.strftime("%Y-%m-%d")
+                break
+            except ValueError:
+                continue
+
+        version = "" if raw_ver.lower() == "n/a" else raw_ver
+        if not version:
+            vm = _TITLE_VER_RE.search(title)
+            if vm:
+                version = vm.group(1)
+
+        disp_m = _SIZE_DISPLAY_RE.search(raw_size)
+        size_display = disp_m.group(1).strip() if disp_m else raw_size
+        bytes_m = _SIZE_TRAILING_INT_RE.search(raw_size)
+        size_bytes = 0
+        if bytes_m:
+            try:
+                size_bytes = max(0, int(bytes_m.group(1)))
+            except ValueError:
+                size_bytes = 0
+
+        is_fw = is_firmware_driver_update(title, classification, products)
+        os_ok = _is_products_compatible_with_os(products, os_label)
+        rel = classify_catalog_entry_relation(version, parsed_dt, installed_ver, installed_dt)
+
+        seen_ids.add(uid.lower())
+        entries.append(
+            CatalogDriverEntry(
+                update_id=uid,
+                title=title,
+                products=products,
+                classification=classification,
+                last_updated=date_str,
+                last_updated_dt=parsed_dt,
+                version=version,
+                size_bytes=size_bytes,
+                size_display=size_display,
+                is_firmware=is_fw,
+                version_relation=rel,
+                os_compatible=os_ok,
+            )
+        )
+
+    def _sort_key(e: CatalogDriverEntry) -> tuple[int, int, int, tuple[int, ...]]:
+        dt_ord = -e.last_updated_dt.toordinal() if e.last_updated_dt is not None else 0
+        vt = parse_driver_version_tuple(e.version) or ()
+        neg_vt = tuple(-x for x in vt)
+        return (1 if e.is_firmware else 0, 0 if e.os_compatible else 1, dt_ord, neg_vt)
+
+    entries.sort(key=_sort_key)
+    return entries
+
+
+def search_ms_catalog(
+    query: str,
+    installed_ver: str = "",
+    installed_dt: datetime | None = None,
+    os_label: str = "",
+    timeout: int = 18,
+    demo_mode: bool = False,
+) -> list[CatalogDriverEntry]:
+    """Query Microsoft Update Catalog sorted newest-first (offline synthetic rows in Demo Mode)."""
+    clean_q = (query or "").strip()
+    if demo_mode:
+        newer_dt = datetime(2026, 11, 9)
+        older_dt = datetime(2021, 5, 14)
+        fw_dt = datetime(2026, 8, 2)
+        base_tup = parse_driver_version_tuple(installed_ver)
+        if base_tup and len(base_tup) >= 3:
+            newer_ver = ".".join(str(x + (1 if idx == len(base_tup) - 1 else 0)) for idx, x in enumerate(base_tup))
+            older_ver = ".".join(str(max(0, x - (1 if idx == len(base_tup) - 1 else 0))) for idx, x in enumerate(base_tup))
+        else:
+            newer_ver = "10.79.50.1003"
+            older_ver = "10.42.526.2020"
+        demo_rows = [
+            CatalogDriverEntry(
+                update_id="11111111-1111-4111-8111-111111111101",
+                title=f"[DEMO] Driver Update ({newer_ver}) — {clean_q or 'Hardware'}",
+                products=f"{os_label or 'Windows 11'} Client, version 24H2 and later, Servicing Drivers",
+                classification="Drivers",
+                last_updated=newer_dt.strftime("%Y-%m-%d"),
+                last_updated_dt=newer_dt,
+                version=newer_ver,
+                size_bytes=612400,
+                size_display="598 KB",
+                is_firmware=False,
+                version_relation=classify_catalog_entry_relation(newer_ver, newer_dt, installed_ver, installed_dt),
+                os_compatible=True,
+            ),
+            CatalogDriverEntry(
+                update_id="11111111-1111-4111-8111-111111111102",
+                title=f"[DEMO] Legacy WHQL Driver ({older_ver})",
+                products="Windows 10, version 1903 and later, Servicing Drivers",
+                classification="Drivers",
+                last_updated=older_dt.strftime("%Y-%m-%d"),
+                last_updated_dt=older_dt,
+                version=older_ver,
+                size_bytes=482100,
+                size_display="471 KB",
+                is_firmware=False,
+                version_relation=classify_catalog_entry_relation(older_ver, older_dt, installed_ver, installed_dt),
+                os_compatible=True,
+            ),
+            CatalogDriverEntry(
+                update_id="11111111-1111-4111-8111-111111111103",
+                title="[DEMO] System Firmware Update (1.15.0.0) — Blocked",
+                products=f"{os_label or 'Windows 11'} Client, Servicing Drivers",
+                classification="Firmware",
+                last_updated=fw_dt.strftime("%Y-%m-%d"),
+                last_updated_dt=fw_dt,
+                version="1.15.0.0",
+                size_bytes=12582912,
+                size_display="12.0 MB",
+                is_firmware=True,
+                version_relation="unknown",
+                os_compatible=True,
+            ),
+        ]
+        return demo_rows
+
+    if not clean_q:
+        return []
+    url = (
+        f"https://www.catalog.update.microsoft.com/Search.aspx"
+        f"?q={urllib.parse.quote(clean_q, safe='')}&scol=DateComputed&sdir=desc"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        html_text = resp.read().decode("utf-8", errors="replace")
+    return parse_ms_catalog_html(
+        html_text,
+        installed_ver=installed_ver,
+        installed_dt=installed_dt,
+        os_label=os_label,
+    )
+
+
+def is_allowed_ms_download_url(url: str) -> bool:
+    """Allow only official Microsoft download hosts serving .cab/.msu/.exe packages."""
+    try:
+        parsed = urllib.parse.urlparse((url or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme.lower() not in {"https", "http"}:
+        return False
+    host = (parsed.hostname or "").lower()
+    if not host or not any(host.endswith(suffix) or host == suffix.lstrip(".") for suffix in _ALLOWED_MS_DOWNLOAD_HOSTS):
+        return False
+    path_low = (parsed.path or "").lower()
+    return path_low.endswith((".cab", ".msu", ".exe"))
+
+
+def fetch_ms_catalog_download_urls(
+    update_id: str,
+    timeout: int = 18,
+    demo_mode: bool = False,
+) -> list[str]:
+    """Fetch official Microsoft Update Catalog download URLs for a validated update UUID."""
+    uid = (update_id or "").strip()
+    if not _UUID_RE.match(uid):
+        return []
+    if demo_mode:
+        return ["https://catalog.s.download.windowsupdate.com/demo/whycrash_demo_driver.cab"]
+
+    payload = urllib.parse.urlencode(
+        {
+            "updateIDs": json.dumps([{"size": 0, "languages": "", "uidInfo": uid, "updateID": uid}]),
+            "updateIDsBlockedForImport": "",
+            "wsusApiPresent": "",
+            "contentImport": "",
+            "sku": "",
+            "serverName": "",
+            "ssl": "",
+            "portNumber": "",
+            "version": "",
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://www.catalog.update.microsoft.com/DownloadDialog.aspx",
+        data=payload,
+        headers={
+            "User-Agent": "Mozilla/5.0",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        dhtml = resp.read().decode("utf-8", errors="replace")
+
+    raw_urls = re.findall(r"https?://[^'\"\s<>\\]+\.(?:cab|exe|msu)", dhtml, re.IGNORECASE)
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for u in raw_urls:
+        if not is_allowed_ms_download_url(u):
+            continue
+        low = u.lower()
+        if low in seen:
+            continue
+        seen.add(low)
+        cleaned.append(u)
+    cleaned.sort(key=lambda u: 0 if u.lower().split("?", 1)[0].endswith(".cab") else 1)
+    return cleaned
+
+
+def download_and_install_catalog_driver(
+    entry: CatalogDriverEntry,
+    drv_scan: DriverScanResult | None = None,
+    progress_cb: Callable[[str, int], None] | None = None,
+    demo_mode: bool = False,
+) -> dict:
+    """Download an official Microsoft Catalog .cab package and install safely via pnputil."""
+    logs: list[str] = []
+
+    def _emit(line: str, pct: int = -1) -> None:
+        logs.append(line)
+        if progress_cb is not None:
+            progress_cb(line, pct)
+
+    if entry.is_firmware or is_firmware_driver_update(entry.title, entry.classification, entry.products):
+        msg = "Blocked: BIOS/UEFI Firmware package detected. WhyCrash never flashes firmware automatically."
+        _emit(msg, 0)
+        return {"ok": False, "firmware_blocked": True, "log_lines": logs, "error": msg}
+
+    if not demo_mode and not is_admin():
+        msg = "Administrator privileges are required to install driver packages."
+        return {"ok": False, "admin_required": True, "log_lines": logs, "error": msg}
+
+    if demo_mode:
+        _emit(f"[DEMO] Simulating download from Microsoft Update Catalog: {entry.title}", 20)
+        time.sleep(0.05)
+        res = install_driver_from_archive(
+            "demo_catalog_driver.cab",
+            drv_scan=drv_scan,
+            progress_cb=lambda line: _emit(line, -1),
+            demo_mode=True,
+        )
+        _emit("[DEMO] Completed.", 100)
+        res["log_lines"] = logs
+        return res
+
+    _emit(f"Resolving official download link for: {entry.title}", 10)
+    try:
+        urls = fetch_ms_catalog_download_urls(entry.update_id, demo_mode=False)
+    except Exception as exc:
+        msg = f"Failed to resolve download link: {exc}"
+        _emit(msg, 0)
+        return {"ok": False, "log_lines": logs, "error": msg}
+
+    if not urls:
+        msg = "No official Microsoft download link was found for this package."
+        _emit(msg, 0)
+        return {"ok": False, "log_lines": logs, "error": msg}
+
+    cab_urls = [u for u in urls if u.lower().split("?", 1)[0].endswith(".cab")]
+    if not cab_urls:
+        msg = "This package is only distributed as an .exe/.msu installer; opening official link is recommended."
+        _emit(msg, 100)
+        return {
+            "ok": False,
+            "non_cab_only": True,
+            "direct_urls": urls,
+            "log_lines": logs,
+            "error": msg,
+        }
+
+    cab_url = cab_urls[0]
+    with tempfile.TemporaryDirectory(prefix="whycrash_cat_") as tmp_str:
+        cab_path = Path(tmp_str) / "driver_update.cab"
+        _emit("Downloading official .cab from Microsoft servers...", 20)
+        try:
+            req = urllib.request.Request(cab_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                cl_header = resp.headers.get("Content-Length")
+                total_len = int(cl_header) if (cl_header and cl_header.isdigit()) else 0
+                if total_len > _MAX_CATALOG_CAB_BYTES:
+                    msg = "Package exceeds the 512 MB download safety limit."
+                    _emit(msg, 0)
+                    return {"ok": False, "log_lines": logs, "error": msg}
+                downloaded = 0
+                last_pct = 20
+                with open(cab_path, "wb") as out_f:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        downloaded += len(chunk)
+                        if downloaded > _MAX_CATALOG_CAB_BYTES:
+                            msg = "Package exceeds the 512 MB download safety limit."
+                            _emit(msg, 0)
+                            return {"ok": False, "log_lines": logs, "error": msg}
+                        out_f.write(chunk)
+                        if total_len > 0:
+                            pct = 20 + int((downloaded / total_len) * 50)
+                            if pct >= last_pct + 5:
+                                last_pct = pct
+                                _emit(f"Downloaded {downloaded // 1024} KB / {total_len // 1024} KB...", pct)
+        except Exception as exc:
+            msg = f"Download failed: {exc}"
+            _emit(msg, 0)
+            return {"ok": False, "log_lines": logs, "error": msg}
+
+        _emit("Download complete. Verifying hardware match and installing...", 75)
+        res = install_driver_from_archive(
+            str(cab_path),
+            drv_scan=drv_scan,
+            progress_cb=lambda line: _emit(line, -1),
+            demo_mode=False,
+        )
+        _emit("Done." if res.get("ok") else "Finished with errors.", 100)
+        res["log_lines"] = logs
+        return res
+
+
+def _meaningful_wua_tokens(text: str) -> set[str]:
+    return {
+        tok
+        for tok in _WUA_TOKEN_RE.findall((text or "").lower())
+        if len(tok) >= 3 and tok not in _WUA_GENERIC_TOKENS
+    }
+
+
+def annotate_wua_updates_against_installed(
+    updates: list[WuaDriverUpdate],
+    drv_scan: DriverScanResult | None,
+) -> list[WuaDriverUpdate]:
+    """Flag pending WUA driver updates that appear older than the currently installed driver."""
+    if drv_scan is None or not updates:
+        return updates
+
+    drivers = list(drv_scan.drivers or [])
+    gpus = list(drv_scan.gpus or [])
+
+    for u in updates:
+        u.is_older_than_installed = False
+        u.installed_version = ""
+        u.installed_date = ""
+        if u.is_firmware or is_firmware_driver_update(u.title, u.driver_class):
+            continue
+
+        u_dt: datetime | None = None
+        if u.driver_ver_date:
+            try:
+                u_dt = datetime.strptime(u.driver_ver_date[:10], "%Y-%m-%d")
+            except ValueError:
+                u_dt = None
+        ver_m = _VER_TUPLE_RE.search(u.title or "")
+        u_ver = ver_m.group(1) if ver_m else ""
+        if not u_dt and not u_ver:
+            continue
+
+        u_model = (u.driver_model or "").strip().lower()
+        u_cls = (u.driver_class or "").strip().lower()
+        u_tokens = _meaningful_wua_tokens(f"{u.driver_manufacturer} {u.driver_model} {u.title}")
+
+        matched_ver = ""
+        matched_dt: datetime | None = None
+
+        if u_cls == "display" and gpus:
+            for g in gpus:
+                g_vendor = (g.vendor or "").strip().lower()
+                if g_vendor and g_vendor != "other" and g_vendor in f"{u.driver_manufacturer} {u.title}".lower():
+                    matched_ver = g.driver_version
+                    matched_dt = g.driver_date
+                    break
+
+        if not matched_ver and matched_dt is None:
+            best_score = 0
+            for d in drivers:
+                d_name = (d.device_name or "").strip().lower()
+                d_cls = (d.device_class or "").strip().lower()
+                score = 0
+                if u_model and len(u_model) >= 8 and (u_model in d_name or d_name in u_model):
+                    score = 10
+                else:
+                    d_tokens = _meaningful_wua_tokens(f"{d.manufacturer} {d.device_name}")
+                    overlap = len(u_tokens & d_tokens)
+                    if u_cls and d_cls and u_cls == d_cls and overlap >= 2:
+                        score = 4 + overlap
+                if score > best_score:
+                    best_score = score
+                    matched_ver = d.driver_version
+                    matched_dt = d.driver_date
+
+        if not matched_ver and matched_dt is None:
+            continue
+
+        rel = classify_catalog_entry_relation(u_ver, u_dt, matched_ver, matched_dt)
+        if rel == "older":
+            u.is_older_than_installed = True
+            u.installed_version = matched_ver or ""
+            u.installed_date = matched_dt.strftime("%Y-%m-%d") if matched_dt else ""
+
+    return updates
+
+
+class CatalogSearchWorker(QThread):
+    """Background worker querying Microsoft Update Catalog sorted newest-first."""
+
+    finished_ok = pyqtSignal(list)
+    failed = pyqtSignal(str)
+
+    def __init__(
+        self,
+        query: str,
+        installed_ver: str = "",
+        installed_dt: datetime | None = None,
+        os_label: str = "",
+        timeout: int = 18,
+        demo_mode: bool = False,
+        parent=None,
+    ) -> None:
+        super().__init__(parent)
+        self.query = query
+        self.installed_ver = installed_ver
+        self.installed_dt = installed_dt
+        self.os_label = os_label
+        self.timeout = timeout
+        self.demo_mode = demo_mode
+
+    def run(self) -> None:
+        try:
+            entries = search_ms_catalog(
+                self.query,
+                installed_ver=self.installed_ver,
+                installed_dt=self.installed_dt,
+                os_label=self.os_label,
+                timeout=self.timeout,
+                demo_mode=self.demo_mode,
+            )
+            self.finished_ok.emit(entries)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class CatalogInstallWorker(QThread):
+    """Background worker downloading and safely installing a Microsoft Catalog .cab driver."""
+
+    log_line = pyqtSignal(str)
+    progress_pct = pyqtSignal(int)
+    finished_result = pyqtSignal(dict)
+
+    def __init__(
+        self,
+        entry: CatalogDriverEntry,
+        drv_scan: DriverScanResult | None = None,
+        demo_mode: bool = False,
+        parent=None,
+    ) -> None:
+        super().__init__(parent)
+        self.entry = entry
+        self.drv_scan = drv_scan
+        self.demo_mode = demo_mode
+
+    def run(self) -> None:
+        res = download_and_install_catalog_driver(
+            self.entry,
+            drv_scan=self.drv_scan,
+            progress_cb=lambda line, pct: (
+                self.log_line.emit(line),
+                self.progress_pct.emit(pct) if pct >= 0 else None,
+            ),
+            demo_mode=self.demo_mode,
+        )
+        self.finished_result.emit(res)
 
 
 class WuaDriverScanWorker(QThread):

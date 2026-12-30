@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.8.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.8.1)
+[![Version](https://img.shields.io/badge/Version-v1.8.2-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.8.2)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -213,6 +213,14 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🚀 v1.8.2 Güncelleme — En Yeni Resmi Sürücü Linkleri, Uygulama İçi Catalog, Pasif Ses Filtresi & Paralel Tarama
+
+- **En Yeniye Sıralı Microsoft Catalog & Resmi Üretici/OEM Linkleri:** Catalog aramaları artık doğrudan en yeniden eskiye sıralı (`scol=DateComputed&sdir=desc`) açılır; sürücü detay panelinde aygıta özel **Resmi Üretici** ve **OEM Destek** butonları sunulur (Intel model bazlı arama, Realtek seste OEM önceliği, AMD/NVIDIA/Samsung/WD/Crucial/Logitech/Razer/Corsair/SteelSeries ve OEM dağıtımlı MediaTek/Qualcomm/Broadcom).
+- **Uygulama İçi Microsoft Catalog Tarayıcı (`CatalogLookupDialog`):** `SUBSYS` tam eşleşme + otomatik genel çip fallback, kurulu sürücü sürüm/tarih karşılaştırması (**`Daha Yeni` / `Aynı` / `Daha Eski` / `Firmware (Engelli)`**) ve güvenli `.cab` indirme/kurma.
+- **WUA Eski Sürüm Koruması:** Kurulu sürücüden daha eski olan bekleyen Windows Update sürücüleri **`(Mevcuttan eski)`** olarak işaretlenir ve varsayılan olarak işaretsiz bırakılır.
+- **Pasif Ses & Devre Dışı GPU/Aygıt Filtresi (Derin CIM):** Aktif `AudioEndpoint`, `Availability`, `CurrentHorizontalResolution`, `Present` ve `Kod 22/24/45` verileriyle boş yardımcı ses sürücüleri (`AMD High Definition Audio` vb.) ve monitörsüz ikincil iGPU'lar artık gereksiz uyarı üretmiyor; **`Pasif ses & devre dışıları gizle`** filtresi eklendi ve rapor/AI çıktısına senkronlandı.
+- **Paralel Hızlı Tarama & Forum/Discord Özeti:** `FullScanWorker` bağımsız taramaları `ThreadPoolExecutor` ile paralel çalıştırır; Dışa Aktar menüsüne tek tıkla anonimleştirilmiş **Forum / Discord Özeti Kopyala** eklendi (`161/161` test).
 
 ### 🛠️ v1.8.1 Mini Güncelleme — Küçük Pencere & Kaydırılabilir Sol Menü Düzeltmesi
 
@@ -447,15 +455,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.8.1 paket içeriği (`releases/v1.8.1/`):** `WhyCrash.exe`, `WhyCrash-v1.8.1-win64.zip`, `WhyCrash-v1.8.1-win64.rar`, `SHA256SUMS.txt`
+- **v1.8.2 paket içeriği (`releases/v1.8.2/`):** `WhyCrash.exe`, `WhyCrash-v1.8.2-win64.zip`, `WhyCrash-v1.8.2-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.8.1 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.8.2 (`WhyCrash.exe`) SHA-256:**
 ```text
-e24cb76354a4fd780abbf70c0c4179a16935cc4a3cb7f285334d38db95358a0b
+7bf6f4600de0ec219d2dfd8aa5d5727fb25e3fb053f9ae9339a687369df28002
 ```
 
 ```powershell
@@ -482,6 +490,14 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🚀 v1.8.2 Update — Newest Official Driver Links, In-App Catalog, Inactive Audio Filter & Parallel Scan
+
+- **Newest-First Microsoft Catalog & Official Vendor/OEM Links:** Catalog URLs now open sorted newest-first (`scol=DateComputed&sdir=desc`); added per-driver **Official Vendor** and **OEM Support** buttons (Intel model queries, OEM-first Realtek Audio guidance, NVIDIA/AMD/Samsung/WD/Crucial/Logitech/Razer/Corsair/SteelSeries, and OEM-routed MediaTek/Qualcomm/Broadcom).
+- **In-App Microsoft Catalog Lookup (`CatalogLookupDialog`):** Exact `SUBSYS` search with automatic generic chip fallback, version/date comparison (`Newer` / `Same` / `Older` / `Firmware (Blocked)`), and direct safe `.cab` install.
+- **WUA Older-Version Guard:** Pending Windows Update drivers older than the installed driver are tagged **`(Older than installed)`** and left unchecked by default.
+- **Deep CIM Inactive Audio & Offline iGPU Filter:** Uses active `AudioEndpoint` outputs, `Availability`, `CurrentHorizontalResolution`, `Present`, and `Code 22/24/45` so unused auxiliary audio (`AMD High Definition Audio`, etc.) and offline secondary iGPUs no longer trigger false warnings; added **`Hide unused audio & disabled`** toggle and synced reports/AI.
+- **Parallel Full Scan & Forum/Discord Summary:** Runs independent scanners concurrently via `ThreadPoolExecutor`, plus a one-click anonymized **Copy Forum / Discord Summary** action in Export (`161/161` tests passing).
 
 ### 🛠️ v1.8.1 Patch — Compact Window & Scrollable Sidebar Fix
 
@@ -705,9 +721,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.8.1):**
+- **SHA-256 (`WhyCrash.exe` v1.8.2):**
 ```text
-e24cb76354a4fd780abbf70c0c4179a16935cc4a3cb7f285334d38db95358a0b
+7bf6f4600de0ec219d2dfd8aa5d5727fb25e3fb053f9ae9339a687369df28002
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -719,6 +735,14 @@ e24cb76354a4fd780abbf70c0c4179a16935cc4a3cb7f285334d38db95358a0b
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🚀 Actualización v1.8.2 — Enlaces Oficiales Recientes, Catálogo Integrado, Filtro de Audio Inactivo y Escaneo Paralelo
+
+- **Microsoft Catalog por Fecha y Enlaces Oficiales:** Búsquedas ordenadas del más reciente al más antiguo (`scol=DateComputed&sdir=desc`) y botones por controlador de **Fabricante Oficial** / **Soporte OEM**.
+- **Catálogo Integrado (`CatalogLookupDialog`):** Coincidencia exacta `SUBSYS` con respaldo genérico, comparación de versión/fecha e instalación segura de paquetes `.cab` oficiales.
+- **Protección WUA contra Versiones Antiguas:** Paquetes pendientes más antiguos que el instalado se marcan y quedan desmarcados por defecto.
+- **Filtro CIM de Audio Inactivo y GPU Secundaria:** Usa `AudioEndpoint`, `Availability`, `CurrentHorizontalResolution`, `Present` y códigos `22/24/45` para evitar falsas alertas en audio auxiliar/iGPU sin pantalla, con opción **`Ocultar audio inactivo y deshabilitados`** y sincronización con informes/IA.
+- **Escaneo Paralelo y Resumen Foro/Discord:** `ThreadPoolExecutor` en `FullScanWorker` y copia anonimizada en un clic desde Exportar (`161/161` pruebas).
 
 ### 🛠️ Parche v1.8.1 — Ventana Compacta y Barra Lateral Desplazable
 
@@ -942,9 +966,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.8.1):**
+- **SHA-256 (`WhyCrash.exe` v1.8.2):**
 ```text
-e24cb76354a4fd780abbf70c0c4179a16935cc4a3cb7f285334d38db95358a0b
+7bf6f4600de0ec219d2dfd8aa5d5727fb25e3fb053f9ae9339a687369df28002
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 

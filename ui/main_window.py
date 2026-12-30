@@ -73,6 +73,7 @@ from core.local_ai import (
 from core.reporter import (
     export_pdf_report,
     export_support_bundle,
+    generate_forum_summary,
     generate_html_report,
     generate_markdown_report,
 )
@@ -610,6 +611,8 @@ class MainWindow(QMainWindow):
         self.export_pdf_action.triggered.connect(lambda: self._export_report("pdf"))
         self.export_zip_action = QAction(self)
         self.export_zip_action.triggered.connect(lambda: self._export_report("zip"))
+        self.export_forum_copy_action = QAction(self)
+        self.export_forum_copy_action.triggered.connect(self._copy_forum_summary)
         self.export_anon_action = QAction(self)
         self.export_anon_action.setCheckable(True)
         self.export_anon_action.setChecked(True)
@@ -618,6 +621,7 @@ class MainWindow(QMainWindow):
         self.export_menu.addAction(self.export_md_action)
         self.export_menu.addAction(self.export_pdf_action)
         self.export_menu.addAction(self.export_zip_action)
+        self.export_menu.addAction(self.export_forum_copy_action)
         self.export_menu.addSeparator()
         self.export_menu.addAction(self.export_anon_action)
         self.export_btn.setMenu(self.export_menu)
@@ -792,6 +796,7 @@ class MainWindow(QMainWindow):
         self.export_md_action.setText(tr.t("toolbar.export_md"))
         self.export_pdf_action.setText(tr.t("toolbar.export_pdf"))
         self.export_zip_action.setText(tr.t("toolbar.export_zip"))
+        self.export_forum_copy_action.setText(tr.t("export.copy_forum_summary"))
         self.export_anon_action.setText(tr.t("toolbar.export_anonymize"))
         self.ai_btn.setText(tr.t("toolbar.ai_settings"))
         self.lang_btn.setText(tr.t("toolbar.lang_toggle"))
@@ -2164,6 +2169,18 @@ class MainWindow(QMainWindow):
             f"Message:\n{anonymize_text(displayed_msg)}"
         )
         self._copy_text(payload)
+
+    def _copy_forum_summary(self) -> None:
+        if self._report is None:
+            QMessageBox.information(self, APP_NAME, self._tr.t("export.no_data"))
+            return
+        summary = generate_forum_summary(
+            self._report,
+            self._tr,
+            anonymize=self._export_anonymize,
+        )
+        QGuiApplication.clipboard().setText(summary)
+        self.status_label.setText(self._tr.t("export.forum_copied"))
 
     def _export_report(self, fmt: str) -> None:
         if self._report is None:

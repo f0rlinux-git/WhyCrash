@@ -9,6 +9,7 @@ from PyQt6.QtGui import QColor, QDesktopServices, QFont
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QCheckBox,
     QComboBox,
     QFrame,
     QGridLayout,
@@ -32,6 +33,7 @@ from core.driver_scanner import (
     extract_subsys_code,
     microsoft_catalog_exact_url,
     microsoft_catalog_url,
+    resolve_driver_download_sources,
 )
 from core.driver_updater import (
     SystemDriverProfile,
@@ -55,7 +57,7 @@ from core.hardware_scanner import HardwareScanResult
 from core.i18n import Translator
 from core.update_analyzer import PendingUpdate
 from core.utils import is_admin, relaunch_as_admin
-from ui.driver_update_dialog import DriverBackupDialog, DriverUpdateDialog
+from ui.driver_update_dialog import CatalogLookupDialog, DriverBackupDialog, DriverUpdateDialog
 from ui.icons import make_icon, make_pixmap
 from ui.styles import get_palette
 
@@ -80,6 +82,8 @@ class DriversTabWidget(QWidget):
         self._profile: SystemDriverProfile | None = None
         self._winget_worker: WingetToolInstallWorker | None = None
         self._current_detail_driver: DriverRecord | None = None
+        self._current_vendor_url: str = ""
+        self._current_oem_url: str = ""
         self._verified_keys: set[str] = load_verified_current_keys()
         self._demo_verified_keys: set[str] = set()
         self._mono_font = QFont("Consolas", 10)
@@ -247,6 +251,11 @@ class DriversTabWidget(QWidget):
         self.class_filter.currentIndexChanged.connect(self._apply_filters)
         bl.addWidget(self.class_filter)
 
+        self.chk_hide_inactive = QCheckBox()
+        self.chk_hide_inactive.setChecked(True)
+        self.chk_hide_inactive.toggled.connect(self._apply_filters)
+        bl.addWidget(self.chk_hide_inactive)
+
         self.stat_total_lbl = QLabel("—")
         self.stat_missing_lbl = QLabel()
         self.stat_missing_lbl.setVisible(False)
@@ -308,6 +317,19 @@ class DriversTabWidget(QWidget):
         self.det_actions_col = QVBoxLayout()
         self.det_actions_col.setContentsMargins(0, 4, 0, 0)
         self.det_actions_col.setSpacing(6)
+        self.btn_vendor_official = QPushButton()
+        self.btn_vendor_official.setProperty("variant", "primary")
+        self.btn_vendor_official.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_vendor_official.setVisible(False)
+        self.btn_vendor_official.clicked.connect(self._open_current_vendor_url)
+        self.btn_oem_official = QPushButton()
+        self.btn_oem_official.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_oem_official.setVisible(False)
+        self.btn_oem_official.clicked.connect(self._open_current_oem_url)
+        self.btn_ms_catalog_inapp = QPushButton()
+        self.btn_ms_catalog_inapp.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_ms_catalog_inapp.setVisible(False)
+        self.btn_ms_catalog_inapp.clicked.connect(self._open_catalog_lookup_dialog)
         self.btn_verify_driver = QPushButton()
         self.btn_verify_driver.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_verify_driver.setVisible(False)
@@ -327,6 +349,9 @@ class DriversTabWidget(QWidget):
         self.det_catalog_hint = QLabel()
         self.det_catalog_hint.setWordWrap(True)
         self.det_catalog_hint.setVisible(False)
+        self.det_actions_col.addWidget(self.btn_vendor_official)
+        self.det_actions_col.addWidget(self.btn_oem_official)
+        self.det_actions_col.addWidget(self.btn_ms_catalog_inapp)
         self.det_actions_col.addWidget(self.btn_verify_driver)
         self.det_actions_col.addWidget(self.btn_copy_hwid)
         self.det_actions_col.addWidget(self.btn_ms_catalog_exact)
@@ -646,6 +671,7 @@ class DriversTabWidget(QWidget):
             theme=self._theme,
             profile=self._profile,
             initial_updates=initial,
+            drv_scan=self._scan,
             is_demo=self._is_demo,
             parent=self,
         )
@@ -798,9 +824,17 @@ class DriversTabWidget(QWidget):
             is_ver = is_gpu_verified_current(gpu, active_keys)
             can_ver = can_verify_gpu_current(gpu)
             eff_gpu_state = "verified" if is_ver else gpu.health_state
-            hcol = self._health_color(eff_gpu_state)
-            badge_key = "drv.state_verified" if is_ver else f"drv.gpu_state_{gpu.health_state}"
-            h_badge = QLabel(tr.t(badge_key).upper())
+            if not is_ver and gpu.is_disabled:
+                hcol = p["text_muted"]
+                badge_txt = tr.t("drv.gpu_state_disabled").upper()
+            elif not is_ver and not gpu.is_active_display and gpu.health_state == "healthy":
+                hcol = p["text_muted"]
+                badge_txt = tr.t("drv.gpu_state_inactive").upper()
+            else:
+                hcol = self._health_color(eff_gpu_state)
+                badge_key = "drv.state_verified" if is_ver else f"drv.gpu_state_{gpu.health_state}"
+                badge_txt = tr.t(badge_key).upper()
+            h_badge = QLabel(badge_txt)
             h_badge.setStyleSheet(
                 f"color:{hcol}; font-size:10px; font-weight:700; border:none;"
             )
@@ -909,6 +943,13 @@ class DriversTabWidget(QWidget):
                 continue
             if cls_f != "all" and d.device_class != cls_f:
                 continue
+            if (
+                not query
+                and self.chk_hide_inactive.isChecked()
+                and eff not in {"missing", "critical", "warning"}
+                and (d.is_disabled or not d.is_present or d.is_unused_aux)
+            ):
+                continue
             if query:
                 hay = f"{d.device_name} {d.device_class} {d.manufacturer} {d.driver_version} {d.inf_name} {d.hardware_id} {d.hardware_vendor_hint}".lower()
                 if query not in hay:
@@ -965,9 +1006,14 @@ class DriversTabWidget(QWidget):
             self._show_detail(filtered[target_row])
         else:
             self._current_detail_driver = None
+            self._current_vendor_url = ""
+            self._current_oem_url = ""
             self.det_badge.setVisible(False)
             self.det_title.setText(tr.t("drv.empty"))
             self.det_meta.setText("")
+            self.btn_vendor_official.setVisible(False)
+            self.btn_oem_official.setVisible(False)
+            self.btn_ms_catalog_inapp.setVisible(False)
             self.btn_verify_driver.setVisible(False)
             self.btn_copy_hwid.setVisible(False)
             self.btn_ms_catalog_exact.setVisible(False)
@@ -1024,7 +1070,21 @@ class DriversTabWidget(QWidget):
             + "</table>"
         )
 
-        if eff_state == "outdated" and d.error_code == 0 and d.related_events == 0:
+        if d.is_unused_aux:
+            self.det_outdated_note.setText(tr.t("drv.unused_aux_audio_note"))
+            self.det_outdated_note.setStyleSheet(
+                f"background:{p['card_alt']}; color:{p['text_muted']}; "
+                f"border:1px solid {p['border']}; border-radius:8px; padding:6px 8px; font-size:11px;"
+            )
+            self.det_outdated_note.setVisible(True)
+        elif d.is_disabled:
+            self.det_outdated_note.setText(tr.t("drv.disabled_device_note"))
+            self.det_outdated_note.setStyleSheet(
+                f"background:{p['card_alt']}; color:{p['text_muted']}; "
+                f"border:1px solid {p['border']}; border-radius:8px; padding:6px 8px; font-size:11px;"
+            )
+            self.det_outdated_note.setVisible(True)
+        elif eff_state == "outdated" and d.error_code == 0 and d.related_events == 0:
             self.det_outdated_note.setText(tr.t("drv.outdated_no_error_note"))
             self.det_outdated_note.setStyleSheet(
                 f"background:{p['accent_soft']}; color:{p['text']}; "
@@ -1055,6 +1115,54 @@ class DriversTabWidget(QWidget):
         subsys = extract_subsys_code(d.hardware_id)
         exact_url = microsoft_catalog_exact_url(d.hardware_id)
 
+        oem_url = ""
+        oem_label = ""
+        if self._profile is not None:
+            oem_url = (
+                self._profile.bios_status.support_url
+                if self._profile.bios_status and self._profile.bios_status.support_url
+                else self._profile.official_support_url
+            )
+            oem_label = self._profile.device_label
+        sources = resolve_driver_download_sources(
+            d,
+            oem_support_url=oem_url,
+            oem_device_label=oem_label,
+        )
+        source_note = ""
+        if sources:
+            src0 = sources[0]
+            self._current_vendor_url = src0.url
+            key0 = "drv.btn_official_vendor" if src0.kind == "vendor" else "drv.btn_official_oem"
+            self.btn_vendor_official.setText(tr.t(key0, vendor=src0.vendor))
+            self.btn_vendor_official.setIcon(make_icon("external_link", "#ffffff", 12))
+            self.btn_vendor_official.setIconSize(QSize(12, 12))
+            self.btn_vendor_official.setToolTip(src0.url)
+            self.btn_vendor_official.setVisible(True)
+            if src0.note_key:
+                source_note = tr.t(src0.note_key)
+        else:
+            self._current_vendor_url = ""
+            self.btn_vendor_official.setVisible(False)
+
+        if len(sources) >= 2:
+            src1 = sources[1]
+            self._current_oem_url = src1.url
+            key1 = "drv.btn_official_vendor" if src1.kind == "vendor" else "drv.btn_official_oem"
+            self.btn_oem_official.setText(tr.t(key1, vendor=src1.vendor))
+            self.btn_oem_official.setIcon(make_icon("external_link", p["accent"], 12))
+            self.btn_oem_official.setIconSize(QSize(12, 12))
+            self.btn_oem_official.setToolTip(src1.url)
+            self.btn_oem_official.setVisible(True)
+        else:
+            self._current_oem_url = ""
+            self.btn_oem_official.setVisible(False)
+
+        self.btn_ms_catalog_inapp.setText(tr.t("drv.btn_ms_catalog_inapp"))
+        self.btn_ms_catalog_inapp.setIcon(make_icon("update", p["accent"], 12))
+        self.btn_ms_catalog_inapp.setIconSize(QSize(12, 12))
+        self.btn_ms_catalog_inapp.setVisible(show_catalog)
+
         if subsys and exact_url:
             self.btn_ms_catalog_exact.setText(tr.t("drv.btn_ms_catalog_exact", subsys=subsys))
             self.btn_ms_catalog_exact.setIcon(make_icon("search", p["accent"], 12))
@@ -1066,7 +1174,7 @@ class DriversTabWidget(QWidget):
             self.btn_ms_catalog.setIconSize(QSize(12, 12))
             self.btn_ms_catalog.setVisible(True)
 
-            self.det_catalog_hint.setText(tr.t("drv.catalog_guide_subsys", os=os_lbl, subsys=subsys))
+            guide_txt = tr.t("drv.catalog_guide_subsys", os=os_lbl, subsys=subsys)
         else:
             self.btn_ms_catalog_exact.setVisible(False)
             self.btn_ms_catalog.setText(tr.t("drv.btn_ms_catalog"))
@@ -1074,10 +1182,39 @@ class DriversTabWidget(QWidget):
             self.btn_ms_catalog.setIconSize(QSize(12, 12))
             self.btn_ms_catalog.setVisible(show_catalog)
 
-            self.det_catalog_hint.setText(tr.t("drv.catalog_guide_generic", os=os_lbl))
+            guide_txt = tr.t("drv.catalog_guide_generic", os=os_lbl)
 
+        self.det_catalog_hint.setText(f"{source_note}\n\n{guide_txt}" if source_note else guide_txt)
         self.det_catalog_hint.setStyleSheet(f"color:{p['text_muted']}; font-size:11px; padding-top:2px;")
-        self.det_catalog_hint.setVisible(show_catalog)
+        self.det_catalog_hint.setVisible(show_catalog or bool(source_note))
+
+    def _open_current_vendor_url(self) -> None:
+        if self._current_vendor_url:
+            QDesktopServices.openUrl(QUrl(self._current_vendor_url))
+
+    def _open_current_oem_url(self) -> None:
+        if self._current_oem_url:
+            QDesktopServices.openUrl(QUrl(self._current_oem_url))
+
+    def _open_catalog_lookup_dialog(self) -> None:
+        d = self._current_detail_driver
+        if d is None:
+            return
+        dlg = CatalogLookupDialog(
+            driver=d,
+            translator=self._tr,
+            theme=self._theme,
+            profile=self._profile,
+            drv_scan=self._scan,
+            is_demo=self._is_demo,
+            parent=self,
+        )
+        dlg.exec()
+        if dlg.changed:
+            if not self._is_demo:
+                self._pending_drivers = []
+                self.set_wua_firmware_alerts(list(self._firmware_alerts))
+            self.drivers_changed.emit()
 
     def _open_current_ms_catalog_exact(self) -> None:
         d = self._current_detail_driver
@@ -1122,6 +1259,7 @@ class DriversTabWidget(QWidget):
         tr = self._tr
         self.gpu_section_lbl.setText(tr.t("drv.gpu_section"))
         self.search_edit.setPlaceholderText(tr.t("drv.search_placeholder"))
+        self.chk_hide_inactive.setText(tr.t("drv.hide_inactive_chk"))
 
         prev_st = self.status_filter.currentData()
         self.status_filter.blockSignals(True)

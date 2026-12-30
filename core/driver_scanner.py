@@ -16,11 +16,37 @@ if TYPE_CHECKING:
 
 _KEY_DRIVER_CLASSES = {"display", "net", "media", "scsiadapter", "diskdrive", "usb", "bluetooth", "hdc"}
 
+_MS_CATALOG_SORT_SUFFIX = "&scol=DateComputed&sdir=desc"
 _VENDOR_URLS = {
     "NVIDIA": "https://www.nvidia.com/Download/index.aspx",
     "AMD": "https://www.amd.com/en/support",
     "Intel": "https://www.intel.com/content/www/us/en/download-center/home.html",
 }
+_INTEL_MODEL_RE = re.compile(
+    r"\b(?:AX\d{3,4}|BE\d{3}|AC[\s-]?\d{4}|I2\d{2}(?:-[A-Z0-9]+)?|UHD\s+\d{3}|Iris\s+Xe|Arc\s+[A-Z]\d{3}|[789]\d{3})\b",
+    re.IGNORECASE,
+)
+_OFFICIAL_DRIVER_VENDOR_URLS: dict[str, tuple[str, str]] = {
+    "nvidia": ("NVIDIA", "https://www.nvidia.com/Download/index.aspx"),
+    "amd": ("AMD", "https://www.amd.com/en/support"),
+    "realtek": ("Realtek", "https://www.realtek.com/en/downloads"),
+    "samsung": ("Samsung", "https://semiconductor.samsung.com/consumer-storage/support/tools/"),
+    "wd/sandisk": ("WD / SanDisk", "https://support-en.wd.com/app/products/downloads/softwaredownloads"),
+    "micron/crucial": ("Crucial", "https://www.crucial.com/support/storage-executive"),
+    "logitech": ("Logitech", "https://support.logi.com/"),
+    "razer": ("Razer", "https://mysupport.razer.com/"),
+    "corsair": ("Corsair", "https://www.corsair.com/us/en/s/downloads"),
+    "steelseries": ("SteelSeries", "https://steelseries.com/gg"),
+}
+_OEM_ONLY_CHIPMAKERS = frozenset({
+    "mediatek",
+    "qualcomm",
+    "qualcomm/atheros",
+    "broadcom",
+    "asmedia",
+    "elan",
+    "synaptics",
+})
 
 _GPU_HEALTH_RANK = {"error": 0, "warning": 1, "outdated": 2, "attention": 3, "healthy": 4}
 _DRV_HEALTH_RANK = {"missing": 0, "critical": 1, "warning": 2, "outdated": 3, "healthy": 4}
@@ -109,6 +135,20 @@ _VIRTUAL_DRIVER_KEYWORDS: tuple[str, ...] = (
 )
 
 
+_NON_ERROR_CM_CODES = frozenset({22, 24, 45})  # Disabled, Not present, Disconnected
+_AUX_AUDIO_KEYWORDS: tuple[str, ...] = (
+    "amd high definition audio",
+    "amd streaming audio",
+    "amd audio coprocessor",
+    "amd acp",
+    "nvidia high definition audio",
+    "intel(r) display audio",
+    "intel display audio",
+)
+_PAREN_CLEAN_RE = re.compile(r"\((?:r|tm)\)", re.IGNORECASE)
+_ENDPOINT_PAREN_RE = re.compile(r"\(([^()]+)\)")
+
+
 def is_virtual_or_software_driver(device_name: str, hardware_id: str = "") -> bool:
     """Return True for virtual/app-bundled drivers updated by host apps rather than Windows Catalog."""
     low = (device_name or "").lower()
@@ -116,6 +156,65 @@ def is_virtual_or_software_driver(device_name: str, hardware_id: str = "") -> bo
         return True
     hwid_up = (hardware_id or "").strip().upper()
     return hwid_up.startswith(("ROOT\\", "SWD\\"))
+
+
+def is_gpu_or_cpu_aux_audio(
+    device_name: str,
+    device_class: str = "",
+    hardware_id: str = "",
+    vendor_hint: str = "",
+) -> bool:
+    """Return True for auxiliary GPU/CPU HDMI/DP/streaming audio devices (never Realtek/USB headsets)."""
+    low = (device_name or "").strip().lower()
+    if not low or "realtek" in low:
+        return False
+    if any(kw in low for kw in _AUX_AUDIO_KEYWORDS):
+        return True
+    if "high definition audio" in low:
+        vh = (vendor_hint or "").strip().upper()
+        hw = (hardware_id or "").strip().upper()
+        if vh in {"AMD", "NVIDIA"} or "VEN_1002" in hw or "VEN_10DE" in hw:
+            return True
+    return False
+
+
+def _norm_audio_label(text: str) -> str:
+    cleaned = _PAREN_CLEAN_RE.sub("", text or "")
+    cleaned = re.sub(r"\bdevice\b", "", cleaned, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", cleaned).strip().lower()
+
+
+def _matches_active_audio_endpoint(device_name: str, active_endpoints: list[str]) -> bool:
+    """Return True if an active Windows AudioEndpoint references this audio controller."""
+    target = _norm_audio_label(device_name)
+    if not target:
+        return False
+    for ep in active_endpoints:
+        ep_norm = _norm_audio_label(ep)
+        if not ep_norm:
+            continue
+        if target in ep_norm:
+            return True
+        for m in _ENDPOINT_PAREN_RE.finditer(ep):
+            inner = _norm_audio_label(m.group(1))
+            if inner and (inner in target or target in inner):
+                return True
+    return False
+
+
+def _aux_audio_vendor(device_name: str, hardware_id: str = "", vendor_hint: str = "") -> str:
+    vh = (vendor_hint or "").strip().upper()
+    if vh in {"AMD", "NVIDIA", "INTEL"}:
+        return "AMD" if vh == "AMD" else ("NVIDIA" if vh == "NVIDIA" else "Intel")
+    low = (device_name or "").lower()
+    hw = (hardware_id or "").upper()
+    if "amd" in low or "VEN_1002" in hw or "VEN_1022" in hw:
+        return "AMD"
+    if "nvidia" in low or "VEN_10DE" in hw:
+        return "NVIDIA"
+    if "intel" in low or "VEN_8086" in hw:
+        return "Intel"
+    return ""
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 _GENERIC_DRIVER_TOKENS = frozenset({
@@ -170,6 +269,8 @@ class GpuDriverInfo:
     crash_count: int = 0
     health_state: str = "healthy"  # error | warning | outdated | attention | healthy
     download_url: str = ""
+    is_active_display: bool = True
+    is_disabled: bool = False
 
 
 @dataclass(slots=True)
@@ -190,6 +291,17 @@ class DriverRecord:
     hardware_id: str = ""
     hardware_vendor_hint: str = ""
     is_missing: bool = False
+    is_present: bool = True
+    is_disabled: bool = False
+    is_unused_aux: bool = False
+
+
+@dataclass(slots=True)
+class DriverDownloadSource:
+    vendor: str
+    url: str
+    kind: str  # "vendor" | "oem"
+    note_key: str = ""
 
 
 @dataclass(slots=True)
@@ -198,6 +310,7 @@ class DriverScanResult:
     drivers: list[DriverRecord] = field(default_factory=list)
     scanned_at: datetime = field(default_factory=datetime.now)
     error: str = ""
+    active_audio_endpoints: list[str] = field(default_factory=list)
 
 
 def detect_gpu_vendor(name: str, compat: str = "") -> str:
@@ -235,21 +348,15 @@ def extract_subsys_code(hardware_id: str) -> str:
     return m.group(1).upper() if m else ""
 
 
-def microsoft_catalog_exact_url(hardware_id: str) -> str:
-    """Build an exact-match Microsoft Update Catalog URL including OEM SUBSYS when available."""
-    raw = (hardware_id or "").strip()
-    if not raw:
-        return ""
-    m = _EXACT_SUBSYS_ID_RE.search(raw)
-    if not m:
-        return ""
-    query = m.group(1).upper()
-    return f"https://www.catalog.update.microsoft.com/Search.aspx?q={urllib.parse.quote(query, safe='')}"
-
-
-def microsoft_catalog_url(hardware_id: str, device_name: str = "") -> str:
-    """Build an official Microsoft Update Catalog search URL for a hardware ID or device name."""
+def catalog_search_query(hardware_id: str, device_name: str = "", exact_subsys: bool = False) -> str:
+    """Extract the normalized Microsoft Update Catalog search query for a device."""
     raw_hwid = (hardware_id or "").strip()
+    if exact_subsys:
+        if not raw_hwid:
+            return ""
+        m = _EXACT_SUBSYS_ID_RE.search(raw_hwid)
+        return m.group(1).upper() if m else ""
+
     query = ""
     if raw_hwid:
         short_match = (
@@ -263,9 +370,145 @@ def microsoft_catalog_url(hardware_id: str, device_name: str = "") -> str:
         query = short_match.group(1).upper() if short_match else _REV_SUFFIX_RE.sub("", raw_hwid)
     if not query:
         query = (device_name or "").strip()
+    return query
+
+
+def microsoft_catalog_exact_url(hardware_id: str) -> str:
+    """Build an exact-match, newest-first Microsoft Update Catalog URL including OEM SUBSYS."""
+    query = catalog_search_query(hardware_id, exact_subsys=True)
     if not query:
         return ""
-    return f"https://www.catalog.update.microsoft.com/Search.aspx?q={urllib.parse.quote(query, safe='')}"
+    return (
+        f"https://www.catalog.update.microsoft.com/Search.aspx"
+        f"?q={urllib.parse.quote(query, safe='')}{_MS_CATALOG_SORT_SUFFIX}"
+    )
+
+
+def microsoft_catalog_url(hardware_id: str, device_name: str = "") -> str:
+    """Build a newest-first official Microsoft Update Catalog search URL for a hardware ID or name."""
+    query = catalog_search_query(hardware_id, device_name=device_name, exact_subsys=False)
+    if not query:
+        return ""
+    return (
+        f"https://www.catalog.update.microsoft.com/Search.aspx"
+        f"?q={urllib.parse.quote(query, safe='')}{_MS_CATALOG_SORT_SUFFIX}"
+    )
+
+
+def _detect_driver_vendor_key(drv: DriverRecord) -> str:
+    hint = (drv.hardware_vendor_hint or "").strip().lower()
+    if hint in _OFFICIAL_DRIVER_VENDOR_URLS or hint in _OEM_ONLY_CHIPMAKERS or hint == "intel":
+        return hint
+    combined = f"{drv.hardware_vendor_hint} {drv.manufacturer} {drv.device_name}".lower()
+    if any(k in combined for k in ("nvidia", "geforce", "quadro", "rtx ", "gtx ")):
+        return "nvidia"
+    if any(k in combined for k in ("amd", "radeon", "advanced micro devices")):
+        return "amd"
+    if "intel" in combined:
+        return "intel"
+    if "realtek" in combined:
+        return "realtek"
+    if "mediatek" in combined:
+        return "mediatek"
+    if "qualcomm" in combined or "atheros" in combined:
+        return "qualcomm"
+    if "broadcom" in combined:
+        return "broadcom"
+    if "asmedia" in combined:
+        return "asmedia"
+    if "elan" in combined:
+        return "elan"
+    if "synaptics" in combined:
+        return "synaptics"
+    if "samsung" in combined:
+        return "samsung"
+    if "western digital" in combined or "sandisk" in combined or "wdc " in combined or "wd/sandisk" in combined:
+        return "wd/sandisk"
+    if "crucial" in combined or "micron" in combined:
+        return "micron/crucial"
+    if "logitech" in combined:
+        return "logitech"
+    if "razer" in combined:
+        return "razer"
+    if "corsair" in combined:
+        return "corsair"
+    if "steelseries" in combined:
+        return "steelseries"
+    return ""
+
+
+def resolve_driver_download_sources(
+    drv: DriverRecord,
+    oem_support_url: str = "",
+    oem_device_label: str = "",
+) -> list[DriverDownloadSource]:
+    """Return up to 2 verified official download sources (vendor & OEM) for a driver record."""
+    clean_oem_url = (oem_support_url or "").strip()
+    if clean_oem_url and "catalog.update.microsoft.com" in clean_oem_url.lower():
+        clean_oem_url = ""
+    oem_label = (oem_device_label or "").strip() or "OEM"
+
+    sources: list[DriverDownloadSource] = []
+    seen_urls: set[str] = set()
+
+    def _add(src: DriverDownloadSource) -> None:
+        key = src.url.strip().lower()
+        if not key or key in seen_urls or len(sources) >= 2:
+            return
+        seen_urls.add(key)
+        sources.append(src)
+
+    vkey = _detect_driver_vendor_key(drv)
+    is_audio = (drv.device_class or "").strip().lower() == "media" or "audio" in (drv.device_name or "").lower()
+
+    if vkey == "intel":
+        m = _INTEL_MODEL_RE.search(drv.device_name or "")
+        if m:
+            model_q = urllib.parse.quote(f"{m.group(0)} driver", safe="")
+            intel_url = f"https://www.intel.com/content/www/us/en/search.html?q={model_q}"
+        else:
+            intel_url = _VENDOR_URLS["Intel"]
+        _add(DriverDownloadSource(vendor="Intel", url=intel_url, kind="vendor"))
+    elif vkey == "realtek":
+        display_name, realtek_url = _OFFICIAL_DRIVER_VENDOR_URLS["realtek"]
+        if is_audio:
+            if clean_oem_url:
+                _add(
+                    DriverDownloadSource(
+                        vendor=oem_label,
+                        url=clean_oem_url,
+                        kind="oem",
+                        note_key="drv.source_note_oem_audio",
+                    )
+                )
+            _add(
+                DriverDownloadSource(
+                    vendor=display_name,
+                    url=realtek_url,
+                    kind="vendor",
+                    note_key="drv.source_note_oem_audio" if not clean_oem_url else "",
+                )
+            )
+        else:
+            _add(DriverDownloadSource(vendor=display_name, url=realtek_url, kind="vendor"))
+    elif vkey in _OEM_ONLY_CHIPMAKERS:
+        if clean_oem_url:
+            _add(
+                DriverDownloadSource(
+                    vendor=oem_label,
+                    url=clean_oem_url,
+                    kind="oem",
+                    note_key="drv.source_note_oem_chip",
+                )
+            )
+    elif vkey in _OFFICIAL_DRIVER_VENDOR_URLS:
+        display_name, v_url = _OFFICIAL_DRIVER_VENDOR_URLS[vkey]
+        _add(DriverDownloadSource(vendor=display_name, url=v_url, kind="vendor"))
+
+    if clean_oem_url:
+        _add(DriverDownloadSource(vendor=oem_label, url=clean_oem_url, kind="oem"))
+
+    return sources
 
 
 def _is_basic_display_adapter(name: str) -> bool:
@@ -302,27 +545,36 @@ def scan_drivers() -> DriverScanResult:
         "    DriverVersion = [string]$_.DriverVersion; "
         "    DriverDate = $dd; "
         "    Status = [string]$_.Status; "
-        "    ErrorCode = [int]$_.ConfigManagerErrorCode "
+        "    ErrorCode = [int]$_.ConfigManagerErrorCode; "
+        "    Availability = [int]$_.Availability; "
+        "    CurrentHorizontalResolution = [int]$_.CurrentHorizontalResolution "
         "  } "
         "}); "
         "$errMap = @{}; "
         "$hwidMap = @{}; "
+        "$presentMap = @{}; "
+        "$audioEndpoints = @(); "
         "$errEntities = @(); "
         "Get-CimInstance Win32_PnPEntity | ForEach-Object { "
         "  $did = [string]$_.DeviceID; "
         "  $hwid = ''; "
         "  if ($_.HardwareID -and $_.HardwareID.Count -gt 0) { $hwid = [string]$_.HardwareID[0] }; "
         "  if ($did -and $hwid) { $hwidMap[$did] = $hwid }; "
+        "  $pres = $true; if ($null -ne $_.Present) { $pres = [bool]$_.Present }; "
+        "  if ($did) { $presentMap[$did] = $pres }; "
         "  $ec = 0; if ($_.ConfigManagerErrorCode) { $ec = [int]$_.ConfigManagerErrorCode }; "
+        "  if ($_.PNPClass -eq 'AudioEndpoint' -and $pres -and $ec -eq 0 -and $_.Name) { $audioEndpoints += [string]$_.Name }; "
         "  if ($ec -ne 0) { "
         "    if ($did) { $errMap[$did] = $ec }; "
-        "    $errEntities += [PSCustomObject]@{ "
-        "      Name = [string]$_.Name; "
-        "      PNPClass = [string]$_.PNPClass; "
-        "      DeviceID = $did; "
-        "      HardwareID = $hwid; "
-        "      Manufacturer = [string]$_.Manufacturer; "
-        "      ConfigManagerErrorCode = $ec "
+        "    if ($ec -notin @(22, 24, 45)) { "
+        "      $errEntities += [PSCustomObject]@{ "
+        "        Name = [string]$_.Name; "
+        "        PNPClass = [string]$_.PNPClass; "
+        "        DeviceID = $did; "
+        "        HardwareID = $hwid; "
+        "        Manufacturer = [string]$_.Manufacturer; "
+        "        ConfigManagerErrorCode = $ec "
+        "      } "
         "    } "
         "  } "
         "}; "
@@ -331,6 +583,7 @@ def scan_drivers() -> DriverScanResult:
         "  $did = [string]$_.DeviceID; "
         "  $ec = 0; if ($did -and $errMap.ContainsKey($did)) { $ec = $errMap[$did] }; "
         "  $hwid = ''; if ($did -and $hwidMap.ContainsKey($did)) { $hwid = $hwidMap[$did] }; "
+        "  $pres = $true; if ($did -and $presentMap.ContainsKey($did)) { $pres = [bool]$presentMap[$did] }; "
         "  [PSCustomObject]@{ "
         "    DeviceName = [string]$_.DeviceName; "
         "    DeviceClass = [string]$_.DeviceClass; "
@@ -342,10 +595,11 @@ def scan_drivers() -> DriverScanResult:
         "    Signer = [string]$_.Signer; "
         "    ErrorCode = $ec; "
         "    DeviceID = $did; "
-        "    HardwareID = $hwid "
+        "    HardwareID = $hwid; "
+        "    Present = $pres "
         "  } "
         "}); "
-        "[PSCustomObject]@{ gpus = $gpus; drivers = $drvs; errEntities = $errEntities } | ConvertTo-Json -Depth 4 -Compress"
+        "[PSCustomObject]@{ gpus = $gpus; drivers = $drvs; errEntities = $errEntities; activeAudioEndpoints = $audioEndpoints } | ConvertTo-Json -Depth 4 -Compress"
     )
     now = datetime.now()
     try:
@@ -370,6 +624,11 @@ def scan_drivers() -> DriverScanResult:
         dt = parse_iso_datetime(g.get("DriverDate"))
         age = _calc_age_days(dt, now)
         ec = int(g.get("ErrorCode") or 0)
+        avail = int(g.get("Availability") or 0)
+        horiz = int(g.get("CurrentHorizontalResolution") or 0)
+        is_disabled = ec == 22
+        is_active_display = (not is_disabled) and not (avail == 8 and horiz == 0)
+        has_real_err = ec != 0 and ec not in _NON_ERROR_CM_CODES
         is_basic = _is_basic_display_adapter(name)
         gpus.append(
             GpuDriverInfo(
@@ -381,8 +640,10 @@ def scan_drivers() -> DriverScanResult:
                 age_days=age,
                 status=str(g.get("Status") or "OK").strip(),
                 error_code=ec,
-                health_state="error" if (ec != 0 or is_basic) else "healthy",
+                health_state="error" if (has_real_err or is_basic) else "healthy",
                 download_url=vendor_download_url(vendor),
+                is_active_display=is_active_display,
+                is_disabled=is_disabled,
             )
         )
 
@@ -410,11 +671,14 @@ def scan_drivers() -> DriverScanResult:
         age = _calc_age_days(dt, now)
         ec = int(d.get("ErrorCode") or 0)
         is_signed = bool(d.get("IsSigned", True))
+        is_disabled = ec == 22
+        is_present = bool(d.get("Present", True)) and ec not in (24, 45)
+        has_real_err = ec != 0 and ec not in _NON_ERROR_CM_CODES
         hwid = str(d.get("HardwareID") or "").strip()
         vendor_hint = decode_hardware_id_vendor(hwid)
         is_basic = _is_basic_display_adapter(dev_name)
-        is_missing = is_basic or ec in (1, 28)
-        health_state = "missing" if is_missing else ("critical" if ec != 0 else "healthy")
+        is_missing = is_basic or (ec in (1, 28) and not is_disabled)
+        health_state = "missing" if is_missing else ("critical" if has_real_err else "healthy")
         drivers.append(
             DriverRecord(
                 device_name=dev_name,
@@ -432,6 +696,8 @@ def scan_drivers() -> DriverScanResult:
                 hardware_id=hwid,
                 hardware_vendor_hint=vendor_hint,
                 is_missing=is_missing,
+                is_present=is_present,
+                is_disabled=is_disabled,
             )
         )
 
@@ -445,7 +711,7 @@ def scan_drivers() -> DriverScanResult:
         if did and did.lower() in signed_device_ids:
             continue
         ec = int(e.get("ConfigManagerErrorCode") or 0)
-        if ec == 0:
+        if ec == 0 or ec in _NON_ERROR_CM_CODES:
             continue
         dev_name = str(e.get("Name") or "Unknown Device").strip() or "Unknown Device"
         dev_class = str(e.get("PNPClass") or "Unknown").strip() or "Unknown"
@@ -474,7 +740,16 @@ def scan_drivers() -> DriverScanResult:
             )
         )
 
-    return DriverScanResult(gpus=gpus, drivers=drivers, scanned_at=now)
+    raw_endpoints = payload.get("activeAudioEndpoints") or []
+    if isinstance(raw_endpoints, str):
+        raw_endpoints = [raw_endpoints]
+    active_endpoints = [str(x).strip() for x in raw_endpoints if str(x).strip()]
+    return DriverScanResult(
+        gpus=gpus,
+        drivers=drivers,
+        scanned_at=now,
+        active_audio_endpoints=active_endpoints,
+    )
 
 
 def _gpu_match_tokens(vendor: str) -> tuple[str, ...]:
@@ -504,6 +779,13 @@ def cross_reference_drivers(
         driver_stems = {d.lower().removesuffix(".sys").removesuffix(".dll") for d in f.detected_drivers}
         finding_corpus.append((f.group.count, txt, words, driver_stems))
 
+    has_active_gpu = any(g.is_active_display and not g.is_disabled and g.error_code != 22 for g in scan_result.gpus)
+    active_gpu_vendors = {
+        g.vendor
+        for g in scan_result.gpus
+        if g.is_active_display and not g.is_disabled and g.error_code != 22 and g.vendor != "Other"
+    }
+
     for gpu in scan_result.gpus:
         tokens = _gpu_match_tokens(gpu.vendor)
         crash_cnt = 0
@@ -516,10 +798,16 @@ def cross_reference_drivers(
                 if "display" in txt or "nvlddmkm" in txt or "amdkmdag" in txt or "igdkmd" in txt or "tdr" in txt:
                     crash_cnt += 1
         gpu.crash_count = crash_cnt
-        if gpu.error_code != 0 or _is_basic_display_adapter(gpu.name):
+        is_disabled = gpu.is_disabled or gpu.error_code == 22
+        gpu.is_disabled = is_disabled
+        has_real_err = gpu.error_code != 0 and gpu.error_code not in _NON_ERROR_CM_CODES
+        is_inactive_secondary = (not gpu.is_active_display) and has_active_gpu
+        if has_real_err or _is_basic_display_adapter(gpu.name):
             gpu.health_state = "error"
         elif gpu.crash_count > 0:
             gpu.health_state = "warning"
+        elif is_disabled or is_inactive_secondary:
+            gpu.health_state = "healthy"
         elif gpu.age_days > 365 and not _is_placeholder_driver_date(gpu.driver_date):
             gpu.health_state = "outdated"
         elif gpu.age_days > 180 and not _is_placeholder_driver_date(gpu.driver_date):
@@ -552,14 +840,39 @@ def cross_reference_drivers(
             elif sd and tokens and any(t in sd for t in tokens[:3]):
                 related += 1
         drv.related_events = related
+        is_disabled = drv.is_disabled or drv.error_code == 22
+        drv.is_disabled = is_disabled
+        is_present = drv.is_present and drv.error_code not in (24, 45)
+        drv.is_present = is_present
+        has_real_err = drv.error_code != 0 and drv.error_code not in _NON_ERROR_CM_CODES
+
+        unused_aux = False
+        if (
+            not has_real_err
+            and related < 2
+            and is_gpu_or_cpu_aux_audio(drv.device_name, drv.device_class, drv.hardware_id, drv.hardware_vendor_hint)
+        ):
+            if is_disabled or not is_present:
+                unused_aux = True
+            elif scan_result.active_audio_endpoints:
+                unused_aux = not _matches_active_audio_endpoint(
+                    drv.device_name, scan_result.active_audio_endpoints
+                )
+            elif active_gpu_vendors:
+                av = _aux_audio_vendor(drv.device_name, drv.hardware_id, drv.hardware_vendor_hint)
+                if av and av not in active_gpu_vendors:
+                    unused_aux = True
+        drv.is_unused_aux = unused_aux
 
         if drv.is_missing or _is_basic_display_adapter(drv.device_name):
             drv.is_missing = True
             drv.health_state = "missing"
-        elif drv.error_code != 0:
+        elif has_real_err:
             drv.health_state = "critical"
-        elif not drv.is_signed or drv.related_events >= 2:
+        elif (not drv.is_signed and not is_disabled and is_present) or drv.related_events >= 2:
             drv.health_state = "warning"
+        elif is_disabled or not is_present or drv.is_unused_aux:
+            drv.health_state = "healthy"
         elif (
             drv.age_days > 730
             and cls_low in _KEY_DRIVER_CLASSES

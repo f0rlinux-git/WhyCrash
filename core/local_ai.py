@@ -831,11 +831,25 @@ def build_system_advisor_prompt(
     drv_lines: list[str] = []
     if report.driver_scan:
         for g in report.driver_scan.gpus[:4]:
+            if getattr(g, "is_disabled", False):
+                state_note = "disabled"
+            elif (not getattr(g, "is_active_display", True)) and g.health_state == "healthy":
+                state_note = "inactive_no_display"
+            else:
+                state_note = g.health_state
             drv_lines.append(
-                f"- GPU: {g.name} v{g.friendly_version} ({g.age_days}d old, crashes={g.crash_count}, state={g.health_state})"
+                f"- GPU: {g.name} v{g.friendly_version} ({g.age_days}d old, crashes={g.crash_count}, state={state_note})"
             )
         for dr in report.driver_scan.drivers:
-            if dr.error_code != 0 or dr.related_events > 0 or not dr.is_signed:
+            has_real_err = dr.error_code not in (0, 22, 24, 45)
+            is_inactive = (
+                getattr(dr, "is_disabled", False)
+                or not getattr(dr, "is_present", True)
+                or getattr(dr, "is_unused_aux", False)
+            )
+            if is_inactive and not has_real_err and dr.related_events < 2:
+                continue
+            if has_real_err or dr.related_events > 0 or (not dr.is_signed and not is_inactive):
                 drv_lines.append(
                     f"- PnP: {dr.device_name} v{dr.driver_version} (err={dr.error_code}, events={dr.related_events}, signed={dr.is_signed})"
                 )

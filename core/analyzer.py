@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Iterable
@@ -818,38 +819,40 @@ class FullScanWorker(QThread):
     def run(self) -> None:
         try:
             self.progress.emit("status.scan_events")
-            events = fetch_events(days=self.days, max_events=800)
 
-            self.progress.emit("status.scan_hotfixes")
-            try:
-                hotfixes = fetch_hotfixes(days=max(60, self.days + 14))
-            except Exception:
-                hotfixes = []
-            try:
-                update_entries = fetch_update_history(days=max(120, self.days + 30), hotfixes=hotfixes)
-            except Exception:
-                update_entries = []
+            def _scan_updates():
+                try:
+                    hotfixes = fetch_hotfixes(days=max(60, self.days + 14))
+                except Exception:
+                    hotfixes = []
+                try:
+                    update_entries = fetch_update_history(
+                        days=max(120, self.days + 30), hotfixes=hotfixes
+                    )
+                except Exception:
+                    update_entries = []
+                return hotfixes, update_entries
 
-            self.progress.emit("status.scan_dumps")
-            dump_result = scan_minidumps()
+            def _safe_call(fn, default):
+                try:
+                    return fn()
+                except Exception:
+                    return default
 
-            self.progress.emit("status.scan_drivers")
-            try:
-                driver_scan = scan_drivers()
-            except Exception:
-                driver_scan = None
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                f_events = pool.submit(fetch_events, days=self.days, max_events=800)
+                f_updates = pool.submit(_scan_updates)
+                f_dumps = pool.submit(scan_minidumps)
+                f_drivers = pool.submit(_safe_call, scan_drivers, None)
+                f_hw = pool.submit(_safe_call, scan_hardware, None)
+                f_wer = pool.submit(_safe_call, lambda: scan_wer_crashes(days=max(14, self.days)), [])
 
-            self.progress.emit("status.scan_hardware")
-            try:
-                hardware_scan = scan_hardware()
-            except Exception:
-                hardware_scan = None
-
-            self.progress.emit("status.scan_wer")
-            try:
-                app_crashes = scan_wer_crashes(days=max(14, self.days))
-            except Exception:
-                app_crashes = []
+                events = f_events.result()
+                hotfixes, update_entries = f_updates.result()
+                dump_result = f_dumps.result()
+                driver_scan = f_drivers.result()
+                hardware_scan = f_hw.result()
+                app_crashes = f_wer.result()
 
             self.progress.emit("status.scan_analyze")
             analyzer = Analyzer()

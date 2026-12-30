@@ -33,33 +33,42 @@ from core.driver_scanner import (
     is_virtual_or_software_driver,
     microsoft_catalog_exact_url,
     microsoft_catalog_url,
+    resolve_driver_download_sources,
 )
 from core.driver_updater import (
     _ALLOWED_WINGET_IDS,
+    CatalogDriverEntry,
     WuaDriverUpdate,
+    annotate_wua_updates_against_installed,
     build_official_support_url,
     build_system_driver_profile,
     can_verify_bios_current,
     can_verify_driver_current,
     can_verify_gpu_current,
     check_inf_hardware_compatibility,
+    classify_catalog_entry_relation,
     detect_windows_os_label,
+    download_and_install_catalog_driver,
     estimate_driver_backup,
     export_drivers_backup,
+    fetch_ms_catalog_download_urls,
     filter_installable_wua_drivers,
     inspect_inf_driver_versions,
     inspect_inf_hardware_ids,
     install_driver_from_archive,
     install_winget_tool,
     install_wua_driver_updates,
+    is_allowed_ms_download_url,
     is_bios_verified_current,
     is_driver_verified_current,
     is_firmware_driver_update,
     is_gpu_verified_current,
     load_verified_current_keys,
     make_verified_key,
+    parse_ms_catalog_html,
     restore_drivers_from_folder,
     save_verified_current_keys,
+    search_ms_catalog,
 )
 from core.hardware_scanner import HardwareScanResult, SystemHardwareInfo
 from core.i18n import Translator
@@ -1189,6 +1198,492 @@ class TestDriverCommandCenterUI(unittest.TestCase):
             self.assertFalse(tab.gpu_wu_badge.isHidden())
             self.assertEqual(len(refresh_hits), 1)
             self.assertEqual(len(changed_hits), 1)
+        finally:
+            tab.close()
+
+    def test_microsoft_catalog_urls_always_sorted_newest_first(self) -> None:
+        url_gen = microsoft_catalog_url(r"PCI\VEN_10EC&DEV_8168&REV_15", "Realtek PCIe")
+        self.assertIn("&scol=DateComputed&sdir=desc", url_gen)
+
+        url_exact = microsoft_catalog_exact_url(
+            r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_1462FA68&REV_1003"
+        )
+        self.assertIn("&scol=DateComputed&sdir=desc", url_exact)
+
+    def test_resolve_driver_download_sources_vendor_and_oem_priority(self) -> None:
+        def _drv(name: str, cls: str, mfg: str = "", hint: str = "") -> DriverRecord:
+            return DriverRecord(
+                device_name=name,
+                device_class=cls,
+                manufacturer=mfg,
+                driver_version="1.0.0.0",
+                driver_date=datetime(2024, 1, 1),
+                age_days=30,
+                inf_name="oem1.inf",
+                is_signed=True,
+                signer="Microsoft",
+                hardware_vendor_hint=hint,
+            )
+
+        # Intel AX210 model query
+        intel_srcs = resolve_driver_download_sources(
+            _drv("Intel(R) Wi-Fi 6E AX210 160MHz", "NET", "Intel", "Intel"),
+            oem_support_url="https://pcsupport.lenovo.com/search?query=Yoga",
+            oem_device_label="Lenovo Yoga",
+        )
+        self.assertEqual(len(intel_srcs), 2)
+        self.assertEqual(intel_srcs[0].kind, "vendor")
+        self.assertIn("intel.com/content/www/us/en/search.html?q=AX210%20driver", intel_srcs[0].url)
+        self.assertEqual(intel_srcs[1].kind, "oem")
+
+        # Realtek Audio -> OEM first + note_key, then Realtek
+        rtk_audio = resolve_driver_download_sources(
+            _drv("Realtek High Definition Audio", "MEDIA", "Realtek", "Realtek"),
+            oem_support_url="https://www.asus.com/support/download-center/",
+            oem_device_label="ASUS ROG",
+        )
+        self.assertEqual(rtk_audio[0].kind, "oem")
+        self.assertEqual(rtk_audio[0].note_key, "drv.source_note_oem_audio")
+        self.assertIn("realtek.com/en/downloads", rtk_audio[1].url)
+
+        # MediaTek Wi-Fi -> OEM only (no fake direct mirror)
+        mtk_srcs = resolve_driver_download_sources(
+            _drv("MediaTek Wi-Fi 6 MT7921", "NET", "MediaTek", "MediaTek"),
+            oem_support_url="https://www.msi.com/support/download",
+            oem_device_label="MSI",
+        )
+        self.assertEqual(len(mtk_srcs), 1)
+        self.assertEqual(mtk_srcs[0].kind, "oem")
+        self.assertEqual(mtk_srcs[0].note_key, "drv.source_note_oem_chip")
+
+        # NVIDIA, AMD, Samsung, WD/SanDisk, Logitech
+        self.assertIn(
+            "nvidia.com",
+            resolve_driver_download_sources(_drv("NVIDIA RTX 4070", "DISPLAY", "NVIDIA", "NVIDIA"))[0].url,
+        )
+        self.assertIn(
+            "amd.com",
+            resolve_driver_download_sources(_drv("AMD Radeon RX 7800", "DISPLAY", "AMD", "AMD"))[0].url,
+        )
+        self.assertIn(
+            "samsung.com",
+            resolve_driver_download_sources(_drv("Samsung NVMe Controller", "SCSIADAPTER", "Samsung", "Samsung"))[0].url,
+        )
+        self.assertIn(
+            "support-en.wd.com",
+            resolve_driver_download_sources(_drv("WD Black SN850X", "DISKDRIVE", "Western Digital", "WD/SanDisk"))[0].url,
+        )
+        self.assertIn(
+            "support.logi.com",
+            resolve_driver_download_sources(_drv("Logitech G Pro", "HIDCLASS", "Logitech", "Logitech"))[0].url,
+        )
+
+        # Catalog URL must never be emitted as OEM slot
+        no_oem = resolve_driver_download_sources(
+            _drv("Generic Chip", "SYSTEM"),
+            oem_support_url="https://www.catalog.update.microsoft.com/Home.aspx",
+            oem_device_label="Generic",
+        )
+        self.assertEqual(no_oem, [])
+
+    def test_classify_catalog_entry_relation(self) -> None:
+        self.assertEqual(
+            classify_catalog_entry_relation(
+                "10.79.50.1003", datetime(2025, 10, 2), "10.60.615.2022", datetime(2022, 6, 15)
+            ),
+            "newer",
+        )
+        self.assertEqual(
+            classify_catalog_entry_relation(
+                "10.50.0.1", datetime(2021, 1, 1), "10.60.615.2022", datetime(2022, 6, 15)
+            ),
+            "older",
+        )
+        self.assertEqual(
+            classify_catalog_entry_relation(
+                "10.60.615.2022", datetime(2022, 6, 15), "10.60.615.2022", datetime(2022, 6, 15)
+            ),
+            "same",
+        )
+        # Different major -> date comparison
+        self.assertEqual(
+            classify_catalog_entry_relation(
+                "32.0.15.6094", datetime(2025, 1, 10), "31.0.15.5123", datetime(2024, 1, 10)
+            ),
+            "newer",
+        )
+        # Placeholder 2006-06-21 installed date ignored when major differs
+        self.assertEqual(
+            classify_catalog_entry_relation(
+                "2.0.0.1", datetime(2024, 5, 1), "10.0.19041.1", datetime(2006, 6, 21)
+            ),
+            "older",  # falls back to tuple compare when date is placeholder
+        )
+        self.assertEqual(
+            classify_catalog_entry_relation("n/a", None, "", None),
+            "unknown",
+        )
+
+    def test_parse_ms_catalog_html_sorting_firmware_and_os(self) -> None:
+        fixture = """
+        <table>
+          <tr id="aaaaaaaa-1111-4111-8111-111111111101_R0">
+            <td></td>
+            <td><a href="javascript:void(0);">Old Realtek Driver (10.42.526.2020)</a></td>
+            <td>Windows 10, version 1903 and later, Servicing Drivers</td>
+            <td>Drivers (Networking)</td>
+            <td>5/26/2020</td>
+            <td>10.42.526.2020</td>
+            <td>480 KB 491520</td>
+          </tr>
+          <tr id="aaaaaaaa-1111-4111-8111-111111111102_R1">
+            <td></td>
+            <td><a href="javascript:void(0);">New Realtek Driver (10.79.50.1003)</a></td>
+            <td>Windows 11 Client, version 24H2 and later, Servicing Drivers</td>
+            <td>Drivers (Networking)</td>
+            <td>10/2/2025</td>
+            <td>n/a</td>
+            <td>584 KB 598115</td>
+          </tr>
+          <tr id="aaaaaaaa-1111-4111-8111-111111111103_R2">
+            <td></td>
+            <td><a href="javascript:void(0);">Lenovo System Firmware Update</a></td>
+            <td>Windows 11 Client, Servicing Drivers</td>
+            <td>Firmware</td>
+            <td>12/1/2025</td>
+            <td>1.15.0.0</td>
+            <td>12.0 MB 12582912</td>
+          </tr>
+          <tr id="aaaaaaaa-1111-4111-8111-111111111104_R3">
+            <td></td>
+            <td><a href="javascript:void(0);">Legacy Win7 Realtek Driver (10.99.0.1)</a></td>
+            <td>Windows 7</td>
+            <td>Drivers (Networking)</td>
+            <td>11/1/2025</td>
+            <td>10.99.0.1</td>
+            <td>300 KB 307200</td>
+          </tr>
+        </table>
+        """
+        entries = parse_ms_catalog_html(
+            fixture,
+            installed_ver="10.60.615.2022",
+            installed_dt=datetime(2022, 6, 15),
+            os_label="Windows 11",
+        )
+        self.assertEqual(len(entries), 4)
+        # First row: newest compatible non-firmware
+        self.assertEqual(entries[0].update_id, "aaaaaaaa-1111-4111-8111-111111111102")
+        self.assertEqual(entries[0].version, "10.79.50.1003")  # extracted from title
+        self.assertEqual(entries[0].version_relation, "newer")
+        self.assertTrue(entries[0].os_compatible)
+        self.assertEqual(entries[0].size_display, "584 KB")
+        self.assertEqual(entries[0].size_bytes, 598115)
+        # Second row: older compatible non-firmware
+        self.assertEqual(entries[1].update_id, "aaaaaaaa-1111-4111-8111-111111111101")
+        self.assertEqual(entries[1].version_relation, "older")
+        # Third row: Win7 incompatible on Win11
+        self.assertEqual(entries[2].update_id, "aaaaaaaa-1111-4111-8111-111111111104")
+        self.assertFalse(entries[2].os_compatible)
+        # Fourth row: Firmware strictly last & flagged
+        self.assertEqual(entries[3].update_id, "aaaaaaaa-1111-4111-8111-111111111103")
+        self.assertTrue(entries[3].is_firmware)
+
+    def test_ms_catalog_download_allowlist_and_safety_guards(self) -> None:
+        self.assertTrue(
+            is_allowed_ms_download_url(
+                "https://catalog.s.download.windowsupdate.com/d/msdownload/update/driver/test.cab"
+            )
+        )
+        self.assertFalse(is_allowed_ms_download_url("https://evil.example.com/driver.cab"))
+        self.assertFalse(is_allowed_ms_download_url("https://catalog.s.download.windowsupdate.com/test.zip"))
+        self.assertFalse(is_allowed_ms_download_url("file:///C:/Windows/System32/test.cab"))
+
+        # Reject invalid UUID
+        self.assertEqual(fetch_ms_catalog_download_urls("not-a-uuid", demo_mode=False), [])
+        # Demo mode returns synthetic official host .cab offline
+        demo_urls = fetch_ms_catalog_download_urls(
+            "11111111-1111-4111-8111-111111111101", demo_mode=True
+        )
+        self.assertEqual(len(demo_urls), 1)
+        self.assertTrue(is_allowed_ms_download_url(demo_urls[0]))
+
+        # Firmware blocked even in demo mode
+        fw_entry = CatalogDriverEntry(
+            update_id="11111111-1111-4111-8111-111111111103",
+            title="Dell System Firmware 1.2.3",
+            products="Windows 11",
+            classification="Firmware",
+            last_updated="2026-01-01",
+            last_updated_dt=datetime(2026, 1, 1),
+            version="1.2.3",
+            size_bytes=1024,
+            size_display="1 KB",
+            is_firmware=True,
+        )
+        fw_res = download_and_install_catalog_driver(fw_entry, demo_mode=True)
+        self.assertFalse(fw_res["ok"])
+        self.assertTrue(fw_res.get("firmware_blocked"))
+
+        # Non-admin blocked outside demo
+        normal_entry = CatalogDriverEntry(
+            update_id="11111111-1111-4111-8111-111111111101",
+            title="Realtek Net Driver 10.79.50.1003",
+            products="Windows 11",
+            classification="Drivers",
+            last_updated="2026-01-01",
+            last_updated_dt=datetime(2026, 1, 1),
+            version="10.79.50.1003",
+            size_bytes=1024,
+            size_display="1 KB",
+            is_firmware=False,
+        )
+        with patch("core.driver_updater.is_admin", return_value=False):
+            na_res = download_and_install_catalog_driver(normal_entry, demo_mode=False)
+        self.assertFalse(na_res["ok"])
+        self.assertTrue(na_res.get("admin_required"))
+
+        # Demo mode succeeds offline
+        ok_res = download_and_install_catalog_driver(normal_entry, demo_mode=True)
+        self.assertTrue(ok_res["ok"])
+
+        # search_ms_catalog in demo mode works offline
+        demo_rows = search_ms_catalog(
+            "PCI\\VEN_10EC&DEV_8168",
+            installed_ver="10.60.615.2022",
+            installed_dt=datetime(2022, 6, 15),
+            os_label="Windows 11",
+            demo_mode=True,
+        )
+        self.assertEqual(len(demo_rows), 3)
+        self.assertEqual(demo_rows[0].version_relation, "newer")
+        self.assertEqual(demo_rows[1].version_relation, "older")
+        self.assertTrue(demo_rows[2].is_firmware)
+
+    def test_annotate_wua_updates_against_installed_flags_older_only(self) -> None:
+        drv_scan = DriverScanResult(
+            drivers=[
+                DriverRecord(
+                    device_name="Realtek PCIe GbE Family Controller",
+                    device_class="NET",
+                    manufacturer="Realtek",
+                    driver_version="10.79.50.1003",
+                    driver_date=datetime(2025, 10, 2),
+                    age_days=10,
+                    inf_name="oem1.inf",
+                    is_signed=True,
+                    signer="Microsoft",
+                )
+            ]
+        )
+        u_older = WuaDriverUpdate(
+            update_id="w1",
+            title="Realtek - Net - 10.60.615.2022",
+            driver_class="NET",
+            driver_manufacturer="Realtek",
+            driver_model="Realtek PCIe GbE Family Controller",
+            driver_ver_date="2022-06-15",
+        )
+        u_newer = WuaDriverUpdate(
+            update_id="w2",
+            title="Realtek - Net - 10.85.10.1000",
+            driver_class="NET",
+            driver_manufacturer="Realtek",
+            driver_model="Realtek PCIe GbE Family Controller",
+            driver_ver_date="2026-04-10",
+        )
+        annotate_wua_updates_against_installed([u_older, u_newer], drv_scan)
+        self.assertTrue(u_older.is_older_than_installed)
+        self.assertEqual(u_older.installed_version, "10.79.50.1003")
+        self.assertFalse(u_newer.is_older_than_installed)
+
+    def test_catalog_dialog_wua_unchecked_and_tab_buttons_trilingual(self) -> None:
+        from ui.driver_update_dialog import CatalogLookupDialog, DriverUpdateDialog
+        from ui.drivers_tab import DriversTabWidget
+
+        app = self._app
+        assert app is not None
+        tr = Translator("en")
+        drv_scan = generate_demo_drivers()
+        hw_scan = generate_demo_hardware()
+        prof = build_system_driver_profile(hw_scan, drv_scan, [])
+
+        # 1. WUA dialog leaves older-than-installed update unchecked by default
+        wua_scan = DriverScanResult(
+            drivers=[
+                DriverRecord(
+                    device_name="Realtek PCIe GbE Family Controller",
+                    device_class="NET",
+                    manufacturer="Realtek",
+                    driver_version="10.79.50.1003",
+                    driver_date=datetime(2025, 10, 2),
+                    age_days=10,
+                    inf_name="oem1.inf",
+                    is_signed=True,
+                    signer="Microsoft",
+                )
+            ]
+        )
+        u_older = WuaDriverUpdate(
+            "w-old",
+            "Realtek - Net - 10.60.615.2022",
+            driver_class="NET",
+            driver_manufacturer="Realtek",
+            driver_model="Realtek PCIe GbE Family Controller",
+            driver_ver_date="2022-06-15",
+        )
+        u_newer = WuaDriverUpdate(
+            "w-new",
+            "Realtek - Net - 10.85.10.1000",
+            driver_class="NET",
+            driver_manufacturer="Realtek",
+            driver_model="Realtek PCIe GbE Family Controller",
+            driver_ver_date="2026-04-10",
+        )
+        upd_dlg = DriverUpdateDialog(
+            translator=tr,
+            theme="dark",
+            profile=prof,
+            initial_updates=[u_older, u_newer],
+            drv_scan=wua_scan,
+            is_demo=True,
+        )
+        try:
+            states = {
+                str(upd_dlg.table.item(r, 0).data(Qt.ItemDataRole.UserRole)): upd_dlg.table.item(r, 0).checkState()
+                for r in range(upd_dlg.table.rowCount())
+            }
+            self.assertEqual(states["w-old"], Qt.CheckState.Unchecked)
+            self.assertEqual(states["w-new"], Qt.CheckState.Checked)
+        finally:
+            upd_dlg.close()
+
+        # 2. CatalogLookupDialog in demo mode populates rows, summary banner, and filters
+        sample_drv = DriverRecord(
+            device_name="Realtek High Definition Audio",
+            device_class="MEDIA",
+            manufacturer="Realtek",
+            driver_version="6.0.9200.1",
+            driver_date=datetime(2022, 5, 1),
+            age_days=200,
+            inf_name="oem5.inf",
+            is_signed=True,
+            signer="Microsoft",
+            hardware_id=r"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_1462FA68&REV_1003",
+            hardware_vendor_hint="Realtek",
+        )
+        cat_dlg = CatalogLookupDialog(
+            driver=sample_drv,
+            translator=tr,
+            theme="dark",
+            profile=prof,
+            drv_scan=drv_scan,
+            is_demo=True,
+        )
+        try:
+            if cat_dlg._search_worker is not None:
+                cat_dlg._search_worker.wait(3000)
+            app.processEvents()
+            self.assertEqual(cat_dlg.table.rowCount(), 3)
+            self.assertFalse(cat_dlg.summary_banner.isHidden())
+            cat_dlg.chk_only_newer.setChecked(True)
+            app.processEvents()
+            self.assertEqual(cat_dlg.table.rowCount(), 1)
+        finally:
+            cat_dlg.close()
+
+        # 3. DriversTabWidget shows official vendor/OEM + in-app catalog buttons across EN/TR/ES
+        tab = DriversTabWidget(tr, theme="dark")
+        try:
+            scan_with_rtk = DriverScanResult(gpus=list(drv_scan.gpus), drivers=[sample_drv])
+            tab.set_hardware_context(hw_scan, is_demo=True)
+            tab.set_scan_result(scan_with_rtk)
+            tab.table.selectRow(0)
+            app.processEvents()
+            self.assertFalse(tab.btn_vendor_official.isHidden())
+            self.assertFalse(tab.btn_ms_catalog_inapp.isHidden())
+            for lang in ("en", "tr", "es"):
+                tr.set_language(lang)
+                tab.retranslate_ui()
+                app.processEvents()
+                self.assertTrue(tab.btn_ms_catalog_inapp.text().strip())
+                self.assertNotIn("drv.btn_ms_catalog_inapp", tab.btn_ms_catalog_inapp.text())
+        finally:
+            tab.close()
+
+    def test_drivers_tab_hide_inactive_toggle_and_notes(self) -> None:
+        tr = Translator("en")
+        tab = DriversTabWidget(tr, theme="dark")
+        try:
+            now = datetime.now()
+            old_dt = now - timedelta(days=900)
+            active_drv = DriverRecord(
+                device_name="Realtek PCIe GbE Family Controller",
+                device_class="NET",
+                manufacturer="Realtek",
+                driver_version="10.79.50.1003",
+                driver_date=now - timedelta(days=30),
+                age_days=30,
+                inf_name="oem1.inf",
+                is_signed=True,
+                signer="Microsoft",
+                health_state="healthy",
+            )
+            unused_amd_audio = DriverRecord(
+                device_name="AMD High Definition Audio Device",
+                device_class="MEDIA",
+                manufacturer="AMD",
+                driver_version="10.0.1.24",
+                driver_date=old_dt,
+                age_days=900,
+                inf_name="oem2.inf",
+                is_signed=True,
+                signer="Microsoft",
+                health_state="healthy",
+                is_unused_aux=True,
+            )
+            disabled_dev = DriverRecord(
+                device_name="Disabled Virtual Serial",
+                device_class="PORTS",
+                manufacturer="Generic",
+                driver_version="1.0.0.0",
+                driver_date=old_dt,
+                age_days=900,
+                inf_name="oem3.inf",
+                is_signed=True,
+                signer="Microsoft",
+                error_code=22,
+                health_state="healthy",
+                is_disabled=True,
+            )
+            offline_gpu = GpuDriverInfo(
+                name="AMD Radeon(TM) Graphics",
+                vendor="AMD",
+                driver_version="31.0.21912.14",
+                friendly_version="31.0.21912.14",
+                driver_date=old_dt,
+                age_days=900,
+                status="OK",
+                error_code=0,
+                health_state="healthy",
+                is_active_display=False,
+            )
+            tab.set_scan_result(
+                DriverScanResult(gpus=[offline_gpu], drivers=[active_drv, unused_amd_audio, disabled_dev])
+            )
+            tab.retranslate_ui()
+            # Default: hidden
+            self.assertTrue(tab.chk_hide_inactive.isChecked())
+            self.assertEqual(tab.table.rowCount(), 1)
+            # Uncheck: all 3 visible and explanatory note appears when selected
+            tab.chk_hide_inactive.setChecked(False)
+            self.assertEqual(tab.table.rowCount(), 3)
+            for row in range(tab.table.rowCount()):
+                if tab.table.item(row, 1).text() == "AMD High Definition Audio Device":
+                    tab.table.selectRow(row)
+                    break
+            self.assertFalse(tab.det_outdated_note.isHidden())
+            self.assertEqual(tab.det_outdated_note.text(), tr.t("drv.unused_aux_audio_note"))
         finally:
             tab.close()
 

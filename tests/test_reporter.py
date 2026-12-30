@@ -24,6 +24,7 @@ from core.i18n import Translator
 from core.reporter import (
     export_pdf_report,
     export_support_bundle,
+    generate_forum_summary,
     generate_html_report,
     generate_markdown_report,
     generate_pdf_html_report,
@@ -282,6 +283,52 @@ class TestReporter(unittest.TestCase):
             if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
                 self.assertIn(f"Sayfa {pages} / {pages}", txt)
                 self.assertIn("WhyCrash Tanı Raporu", txt)
+
+    def test_forum_summary_passive_gpu_and_ai_prompt_sync(self) -> None:
+        from core.driver_scanner import DriverRecord
+        from core.local_ai import build_system_advisor_prompt
+
+        tr = Translator("tr")
+        rep = self._build_demo_report()
+        assert rep.driver_scan is not None
+        rep.driver_scan.gpus[0].is_active_display = False
+        rep.driver_scan.gpus[0].health_state = "healthy"
+        rep.driver_scan.gpus[1].is_disabled = True
+        rep.driver_scan.drivers.append(
+            DriverRecord(
+                device_name="AMD Unused Audio Codec",
+                device_class="MEDIA",
+                manufacturer="AMD",
+                driver_version="10.0.1.0",
+                driver_date=None,
+                age_days=900,
+                inf_name="oem9.inf",
+                is_signed=False,
+                signer="",
+                error_code=22,
+                health_state="healthy",
+                is_disabled=True,
+                is_unused_aux=True,
+            )
+        )
+
+        with mock.patch("core.utils.getpass.getuser", return_value="secret_dev_user"), mock.patch(
+            "core.utils.socket.gethostname", return_value="SECRET-HOST-9911"
+        ):
+            summary = generate_forum_summary(rep, tr, anonymize=True)
+        self.assertIn("WhyCrash v", summary)
+        self.assertIn(f"{rep.health_score}/100", summary)
+        self.assertIn(tr.t("drv.gpu_state_inactive"), summary)
+        self.assertIn(tr.t("drv.gpu_state_disabled"), summary)
+        self.assertNotIn("secret_dev_user", summary)
+        self.assertNotIn("SECRET-HOST-9911", summary)
+
+        _sys_p, usr_p = build_system_advisor_prompt(
+            rep, {"os": "Windows 11", "build": "26100", "hostname": "SECRET-HOST-9911"}, language="tr", anonymize=True
+        )
+        self.assertIn("state=inactive_no_display", usr_p)
+        self.assertIn("state=disabled", usr_p)
+        self.assertNotIn("AMD Unused Audio Codec", usr_p)
 
 
 if __name__ == "__main__":

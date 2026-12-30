@@ -223,6 +223,129 @@ class TestDriverScanner(unittest.TestCase):
         self.assertEqual(rtx.health_state, "warning")
         self.assertEqual(scan.gpus[0].health_state, "warning")
 
+    def test_unused_aux_audio_disabled_and_offline_igpu(self) -> None:
+        now = datetime.now()
+        old_dt = now - timedelta(days=900)
+        active_rtx = GpuDriverInfo(
+            name="NVIDIA GeForce RTX 4070",
+            vendor="NVIDIA",
+            driver_version="32.0.15.8278",
+            friendly_version="582.78",
+            driver_date=now - timedelta(days=40),
+            age_days=40,
+            status="OK",
+            error_code=0,
+            is_active_display=True,
+        )
+        offline_amd_igpu = GpuDriverInfo(
+            name="AMD Radeon(TM) Graphics",
+            vendor="AMD",
+            driver_version="31.0.21912.14",
+            friendly_version="31.0.21912.14",
+            driver_date=old_dt,
+            age_days=900,
+            status="OK",
+            error_code=0,
+            is_active_display=False,
+        )
+        disabled_igpu = GpuDriverInfo(
+            name="Intel(R) UHD Graphics 770",
+            vendor="Intel",
+            driver_version="31.0.101.5333",
+            friendly_version="31.0.101.5333",
+            driver_date=old_dt,
+            age_days=900,
+            status="Error",
+            error_code=22,
+            is_disabled=True,
+        )
+
+        # Aux audio drivers (>730d old)
+        amd_hda_unused = _make_driver("AMD High Definition Audio Device", "MEDIA", old_dt, 900)
+        amd_streaming = _make_driver("AMD Streaming Audio Device", "MEDIA", old_dt, 900)
+        amd_coproc = _make_driver("AMD Audio CoProcessor", "MEDIA", old_dt, 900)
+        intel_disp_audio = _make_driver("Intel(R) Display Audio", "MEDIA", old_dt, 900)
+        realtek_audio = _make_driver("Realtek High Definition Audio", "MEDIA", old_dt, 900)
+        nv_hda_active = _make_driver("NVIDIA High Definition Audio", "MEDIA", old_dt, 900)
+        amd_hda_broken = _make_driver("AMD High Definition Audio Device (Broken)", "MEDIA", old_dt, 900, error_code=43)
+        disabled_usb = _make_driver("Disabled USB Controller", "USB", old_dt, 900, is_signed=False, error_code=22)
+        disconnected_bt = _make_driver("Disconnected Bluetooth Adapter", "BLUETOOTH", old_dt, 900, error_code=45)
+
+        scan = DriverScanResult(
+            gpus=[active_rtx, offline_amd_igpu, disabled_igpu],
+            drivers=[
+                amd_hda_unused,
+                amd_streaming,
+                amd_coproc,
+                intel_disp_audio,
+                realtek_audio,
+                nv_hda_active,
+                amd_hda_broken,
+                disabled_usb,
+                disconnected_bt,
+            ],
+            active_audio_endpoints=[
+                "Realtek Digital Output (Realtek High Definition Audio)",
+                "LG ULTRAGEAR (NVIDIA High Definition Audio)",
+            ],
+        )
+        cross_reference_drivers(scan, [], [])
+
+        gpu_by_name = {g.name: g for g in scan.gpus}
+        self.assertEqual(gpu_by_name["AMD Radeon(TM) Graphics"].health_state, "healthy")
+        self.assertEqual(gpu_by_name["Intel(R) UHD Graphics 770"].health_state, "healthy")
+        self.assertTrue(gpu_by_name["Intel(R) UHD Graphics 770"].is_disabled)
+
+        drv_by_name = {d.device_name: d for d in scan.drivers}
+        for name in (
+            "AMD High Definition Audio Device",
+            "AMD Streaming Audio Device",
+            "AMD Audio CoProcessor",
+            "Intel(R) Display Audio",
+        ):
+            self.assertTrue(drv_by_name[name].is_unused_aux, f"Expected {name} unused aux")
+            self.assertEqual(drv_by_name[name].health_state, "healthy", f"Expected {name} healthy")
+
+        # Realtek & actively connected NVIDIA HDMI audio remain flagged outdated
+        self.assertFalse(drv_by_name["Realtek High Definition Audio"].is_unused_aux)
+        self.assertEqual(drv_by_name["Realtek High Definition Audio"].health_state, "outdated")
+        self.assertFalse(drv_by_name["NVIDIA High Definition Audio"].is_unused_aux)
+        self.assertEqual(drv_by_name["NVIDIA High Definition Audio"].health_state, "outdated")
+
+        # Real error (Code 43) is NEVER suppressed on aux audio
+        self.assertFalse(drv_by_name["AMD High Definition Audio Device (Broken)"].is_unused_aux)
+        self.assertEqual(drv_by_name["AMD High Definition Audio Device (Broken)"].health_state, "critical")
+
+        # Disabled (22) and disconnected (45) stay healthy & non-critical
+        self.assertEqual(drv_by_name["Disabled USB Controller"].health_state, "healthy")
+        self.assertTrue(drv_by_name["Disabled USB Controller"].is_disabled)
+        self.assertEqual(drv_by_name["Disconnected Bluetooth Adapter"].health_state, "healthy")
+        self.assertFalse(drv_by_name["Disconnected Bluetooth Adapter"].is_present)
+
+    def test_cross_vendor_aux_audio_fallback_without_endpoints(self) -> None:
+        now = datetime.now()
+        old_dt = now - timedelta(days=900)
+        nv_gpu = GpuDriverInfo(
+            name="NVIDIA GeForce RTX 4080",
+            vendor="NVIDIA",
+            driver_version="32.0.15.8278",
+            friendly_version="582.78",
+            driver_date=now - timedelta(days=20),
+            age_days=20,
+            status="OK",
+            error_code=0,
+            is_active_display=True,
+        )
+        amd_hda = _make_driver("AMD High Definition Audio Device", "MEDIA", old_dt, 900)
+        nv_hda = _make_driver("NVIDIA High Definition Audio", "MEDIA", old_dt, 900)
+        scan = DriverScanResult(gpus=[nv_gpu], drivers=[amd_hda, nv_hda], active_audio_endpoints=[])
+        cross_reference_drivers(scan, [], [])
+
+        self.assertTrue(amd_hda.is_unused_aux)
+        self.assertEqual(amd_hda.health_state, "healthy")
+        self.assertFalse(nv_hda.is_unused_aux)
+        self.assertEqual(nv_hda.health_state, "outdated")
+
 
 if __name__ == "__main__":
     unittest.main()

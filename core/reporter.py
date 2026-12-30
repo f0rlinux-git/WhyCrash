@@ -334,6 +334,99 @@ def _build_hardware_json_payload(report: AnalysisReport, anonymize: bool, serial
     }
 
 
+def _gpu_state_label(gpu, translator: Translator) -> str:
+    if getattr(gpu, "is_disabled", False):
+        return translator.t("drv.gpu_state_disabled")
+    if (not getattr(gpu, "is_active_display", True)) and gpu.health_state == "healthy":
+        return translator.t("drv.gpu_state_inactive")
+    return translator.t("drv.gpu_state_" + gpu.health_state)
+
+
+def generate_forum_summary(
+    report: AnalysisReport,
+    translator: Translator,
+    anonymize: bool = True,
+) -> str:
+    """Build a concise, anonymized Markdown summary card ready for forums or Discord."""
+    anon = anonymize_text if anonymize else (lambda s: s)
+    lang = translator.language
+    lines: list[str] = [
+        f"### {translator.t('export.forum_summary_title', version=APP_VERSION)}",
+    ]
+
+    cat_parts = [f"{c.key}: {c.score}/100" for c in (report.category_scores or [])]
+    score_line = f"- **{translator.t('report.health_score')}:** {report.health_score}/100"
+    if cat_parts:
+        score_line += f" ({', '.join(cat_parts)})"
+    lines.append(score_line)
+
+    if report.hardware_scan:
+        hw = report.hardware_scan
+        s = hw.system
+        if s.cpu_name:
+            cpu_txt = f"{s.cpu_name} ({s.cpu_cores}C/{s.cpu_logical or s.cpu_cores}T)" if s.cpu_cores else s.cpu_name
+            lines.append(f"- **{translator.t('hw.cpu')}:** {anon(cpu_txt)}")
+        if s.ram_total_bytes > 0:
+            lines.append(f"- **{translator.t('hw.ram')}:** {anon(_format_ram_summary(s, translator))}")
+        board = f"{s.board_manufacturer} {s.board_product}".strip()
+        bios_txt, _bios_old = _format_bios_text(s, translator)
+        if board or bios_txt:
+            parts = [anon(board)] if board else []
+            if bios_txt:
+                parts.append(f"BIOS: {anon(bios_txt)}")
+            lines.append(f"- **{translator.t('hw.board')}:** {' | '.join(parts)}")
+        disks = hw.disks or []
+        if disks:
+            bad_disks = [
+                f"{anon(d.friendly_name)} ({d.health_status})"
+                for d in disks
+                if d.health_status.lower() not in {"healthy", "ok", "good", ""}
+            ]
+            if bad_disks:
+                lines.append(f"- **Disk SMART ({len(disks)}):** {', '.join(bad_disks[:3])}")
+            else:
+                lines.append(f"- **Disk SMART ({len(disks)}):** OK")
+
+    if report.driver_scan and report.driver_scan.gpus:
+        for g in report.driver_scan.gpus[:4]:
+            dt = g.driver_date.strftime("%Y-%m-%d") if g.driver_date else "—"
+            st_lbl = _gpu_state_label(g, translator)
+            lines.append(
+                f"- **GPU:** {anon(g.name)} — `{g.friendly_version}` ({dt}, {st_lbl}, "
+                f"{translator.t('drv.crashes')}: {g.crash_count})"
+            )
+
+    if report.incidents:
+        lines.append("")
+        lines.append(f"**{translator.t('report.incidents_section')}:**")
+        for inc in report.incidents[:3]:
+            t = str(inc.title.get(lang) or inc.title.get("en") or inc.incident_id)
+            lines.append(
+                f"- [{inc.severity.upper()}] {anon(t)} — {anon(inc.affected_hardware)} ({inc.related_event_count} events)"
+            )
+
+    if report.dump_findings:
+        lines.append("")
+        lines.append(f"**{translator.t('report.dumps_section')}:**")
+        for df in report.dump_findings[:3]:
+            d = df.dump
+            tag = "LKR" if df.is_live_kernel else ("EXT" if df.is_external else ("APP" if df.is_user_mode else "BSOD"))
+            drv_txt = d.suspected_driver or "unknown"
+            lines.append(
+                f"- [{tag}] `{anon(d.filename)}` — {d.bugcheck_code} {d.bugcheck_name} | {anon(drv_txt)}"
+            )
+
+    app_crashes = getattr(report, "app_crashes", None) or []
+    if app_crashes:
+        lines.append("")
+        lines.append(f"**{translator.t('report.wer_section')}:**")
+        for c in app_crashes[:3]:
+            mod_txt = c.faulting_module or "—"
+            lines.append(f"- {anon(c.app_name)} (`{anon(mod_txt)}`, x{c.crash_count})")
+
+    return "\n".join(lines).strip() + "\n"
+
+
 def generate_markdown_report(
     report: AnalysisReport,
     translator: Translator,
@@ -537,7 +630,7 @@ def generate_markdown_report(
             dt = g.driver_date.strftime("%Y-%m-%d") if g.driver_date else "—"
             lines.append(
                 f"- **{anon(g.name)}** ({anon(g.vendor)}) — `{g.friendly_version}` | {dt} | "
-                f"{translator.t('drv.crashes')}: {g.crash_count} | {translator.t('drv.gpu_state_' + g.health_state)}"
+                f"{translator.t('drv.crashes')}: {g.crash_count} | {_gpu_state_label(g, translator)}"
             )
 
     if report.hardware_scan:
@@ -848,7 +941,7 @@ def generate_html_report(
             f"<td><code>{esc(g.friendly_version)}</code></td>"
             f"<td>{g.driver_date.strftime('%Y-%m-%d') if g.driver_date else '—'}</td>"
             f"<td>{g.crash_count}</td>"
-            f"<td>{esc(translator.t('drv.gpu_state_' + g.health_state))}</td></tr>"
+            f"<td>{esc(_gpu_state_label(g, translator))}</td></tr>"
             for g in report.driver_scan.gpus
         )
         gpu_html = (
@@ -1192,7 +1285,7 @@ def _build_pdf_blocks(
                 f'<td width="15%" style="border-bottom:1px solid #e2e8f0;font-size:7.4pt;font-family:Consolas,monospace;color:#334155;">{esc(g.friendly_version)}</td>'
                 f'<td width="14%" style="border-bottom:1px solid #e2e8f0;font-size:7.4pt;color:#334155;">{g.driver_date.strftime("%Y-%m-%d") if g.driver_date else "—"}</td>'
                 f'<td width="14%" align="center" style="border-bottom:1px solid #e2e8f0;font-size:7.4pt;color:#0f172a;">{g.crash_count}</td>'
-                f'<td width="19%" style="border-bottom:1px solid #e2e8f0;font-size:7.4pt;color:#334155;">{esc(translator.t("drv.gpu_state_" + g.health_state))}</td>'
+                f'<td width="19%" style="border-bottom:1px solid #e2e8f0;font-size:7.4pt;color:#334155;">{esc(_gpu_state_label(g, translator))}</td>'
                 f'</tr>'
             )
         blocks.append(

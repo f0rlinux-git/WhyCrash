@@ -110,6 +110,30 @@ class TestAnalyzerAndIncidents(unittest.TestCase):
         self.assertEqual(s_ok, 100)
         self.assertLess(s_bad, s_ok)
 
+    def test_full_scan_worker_runs_parallel_and_emits_report(self) -> None:
+        from unittest.mock import patch
+        from core.analyzer import AnalysisReport, FullScanWorker
+        from core.dump_scanner import DumpScanResult
+
+        received: list[AnalysisReport] = []
+        failed: list[str] = []
+        worker = FullScanWorker(days=7)
+        worker.scan_finished.connect(received.append)
+        worker.scan_failed.connect(failed.append)
+
+        with patch("core.analyzer.fetch_events", return_value=[]), patch(
+            "core.analyzer.fetch_hotfixes", return_value=[]
+        ), patch("core.analyzer.fetch_update_history", return_value=[]), patch(
+            "core.analyzer.scan_minidumps", return_value=DumpScanResult()
+        ), patch("core.analyzer.scan_drivers", return_value=None), patch(
+            "core.analyzer.scan_hardware", return_value=None
+        ), patch("core.analyzer.scan_wer_crashes", return_value=[]):
+            worker.run()
+
+        self.assertEqual(failed, [])
+        self.assertEqual(len(received), 1)
+        self.assertIsInstance(received[0], AnalysisReport)
+
 
 if __name__ == "__main__":
     unittest.main()
