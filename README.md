@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.8.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.8.0)
+[![Version](https://img.shields.io/badge/Version-v1.8.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.8.1)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -213,6 +213,13 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🛠️ v1.8.1 Mini Güncelleme — Küçük Pencere & Kaydırılabilir Sol Menü Düzeltmesi
+
+> **Neyi düzelttim?** `v1.8.0`'da 9. sekme (**Program Kaldır**) eklendikten sonra pencereyi küçük boyuta (`1040×690` civarı) çektiğinde sol menüdeki butonlar dikeyde eziliyor, `Genel Bakış` sayfasındaki bazı kartlar ve **AI Danışmanı** başlığı da sağdan kesiliyordu.
+
+- **Kaydırılabilir Sol Menü:** `GEZİNTİ` ve `ARAÇLAR VE MODLAR` bölümü çerçevesiz `QScrollArea` içine alındı; tüm butonlara minimum yükseklik (`34 px`) tanımlandı. Üst logo ile alt tema/dil/güncelleme bölümü sabit kalır, hiçbir buton ezilmez.
+- **Esnek `Genel Bakış` Düzeni:** KPI kartları, kategori sağlık çubukları, ilişkili olay kümeleri ve **Genel Sistem AI Danışmanı** açıklaması küçük pencerelerde (`1040×690`) yatay taşma veya kesilme olmadan otomatik sığar.
 
 ### 🎉 v1.8.0 Büyük Güncelleme — Sürücüsüz Ring 0 Mini Güvenlik Denetimi & Derin Program Kaldırıcı
 
@@ -439,15 +446,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.8.0 paket içeriği (`releases/v1.8.0/`):** `WhyCrash.exe`, `WhyCrash-v1.8.0-win64.zip`, `WhyCrash-v1.8.0-win64.rar`, `SHA256SUMS.txt`
+- **v1.8.1 paket içeriği (`releases/v1.8.1/`):** `WhyCrash.exe`, `WhyCrash-v1.8.1-win64.zip`, `WhyCrash-v1.8.1-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.8.0 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.8.1 (`WhyCrash.exe`) SHA-256:**
 ```text
-95a2efd1ff37ee1e0f44c3ab886227299991d042eb5fac71554fdce08a40afa0
+85dfb85b054d711454d6622d2dce1da2de9eab9778edb4eaee4d700a5b3f0883
 ```
 
 ```powershell
@@ -474,6 +481,13 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🛠️ v1.8.1 Patch — Compact Window & Scrollable Sidebar Fix
+
+> **What I fixed:** After adding the 9th view (**App Uninstaller**) in `v1.8.0`, shrinking the window down toward `1040×690` could vertically crush sidebar buttons and clip parts of the **Overview** cards and **System AI Advisor** header on the right edge.
+
+- **Scrollable Sidebar:** Wrapped `NAVIGATION` and `TOOLS & MODES` in a frameless `QScrollArea` with minimum button heights (`34 px`) while keeping the brand header and footer controls pinned — zero button squishing at any window height.
+- **Responsive `Overview` Layout:** Made KPI cards, category breakdown bars, incident rows, and the **System AI Advisor** subtitle wrap cleanly with zero horizontal clipping at `1040×690`.
 
 ### 🎉 v1.8.0 Major Update — Driverless Ring 0 Mini Security Audit & Deep App Uninstaller
 
@@ -689,9 +703,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.8.0):**
+- **SHA-256 (`WhyCrash.exe` v1.8.1):**
 ```text
-95a2efd1ff37ee1e0f44c3ab886227299991d042eb5fac71554fdce08a40afa0
+85dfb85b054d711454d6622d2dce1da2de9eab9778edb4eaee4d700a5b3f0883
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -703,6 +717,13 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🛠️ Parche v1.8.1 — Ventana Compacta y Barra Lateral Desplazable
+
+> **Qué corregí:** Tras añadir la 9.ª vista (**Desinstalador**) en `v1.8.0`, al reducir la ventana hacia `1040×690` los botones de la barra lateral se aplastaban verticalmente y parte de **Resumen** / **Asesor IA** se recortaba a la derecha.
+
+- **Barra Lateral Desplazable:** `NAVEGACIÓN` y `HERRAMIENTAS Y MODOS` ahora viven dentro de un `QScrollArea` sin borde con altura mínima de botón (`34 px`), manteniendo fijos la cabecera y los controles inferiores.
+- **Diseño Responsivo en `Resumen`:** Tarjetas KPI, barras de categoría, incidentes y subtítulo del **Asesor IA** se adaptan sin recorte horizontal en `1040×690`.
 
 ### 🎉 Gran Actualización v1.8.0 — Mini Auditoría de Seguridad Ring 0 Sin Drivers y Desinstalador Profundo
 
@@ -918,9 +939,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.8.0):**
+- **SHA-256 (`WhyCrash.exe` v1.8.1):**
 ```text
-95a2efd1ff37ee1e0f44c3ab886227299991d042eb5fac71554fdce08a40afa0
+85dfb85b054d711454d6622d2dce1da2de9eab9778edb4eaee4d700a5b3f0883
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -984,7 +1005,7 @@ WhyCrash/
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 146-test unittest suite (17 files: core, UI, Ring 0, Uninstaller, XML, MFT, i18n)
+├── tests/                      # 147-test unittest suite (17 files: core, UI, Ring 0, Uninstaller, XML, MFT, i18n)
 ├── data/error_kb.json          # 95 audited trilingual (EN/TR/ES) diagnostic rules
 ├── locales/{en,tr,es}.json     # UI catalogs (1020 keys x 3 languages)
 ├── assets/

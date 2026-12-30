@@ -27,7 +27,7 @@ class TestV14Integration(unittest.TestCase):
         return win
 
     def test_app_version_and_demo_hardware_fields(self) -> None:
-        self.assertEqual(APP_VERSION, "1.8.0")
+        self.assertEqual(APP_VERSION, "1.8.1")
         win = self._make_window(demo=True)
         try:
             self.assertIsNotNone(win._report)
@@ -145,6 +145,25 @@ class TestV14Integration(unittest.TestCase):
             with patch.object(win.storage_tab, "on_device_change", MagicMock()) as mock_cb:
                 win._on_debounced_device_change()
                 mock_cb.assert_called_once()
+        finally:
+            win.close()
+
+    def test_compact_window_layout_no_crushing_or_horizontal_clip(self) -> None:
+        tr = Translator("tr")
+        win = MainWindow(tr, demo=True, auto_scan=False)
+        try:
+            win.resize(1040, 690)
+            win.show()
+            for _ in range(10):
+                self._app.processEvents()
+            self.assertTrue(hasattr(win, "sidebar_scroll"))
+            for btn in win._nav_buttons:
+                self.assertGreaterEqual(btn.height(), 32, f"Nav button crushed: {btn.text()} height={btn.height()}")
+            self.assertLessEqual(
+                win.overview_tab._page.width(),
+                win.overview_tab._scroll.viewport().width() + 2,
+                "Overview page overflows viewport horizontally at 1040x690",
+            )
         finally:
             win.close()
 

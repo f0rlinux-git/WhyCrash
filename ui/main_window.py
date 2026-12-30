@@ -23,6 +23,8 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QSystemTrayIcon,
     QVBoxLayout,
@@ -376,6 +378,7 @@ class MainWindow(QMainWindow):
         self.brand_sub = QLabel()
         self.brand_sub.setObjectName("brandSub")
         self.brand_sub.setWordWrap(True)
+        self.brand_sub.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         brand_text_col.addWidget(self.brand_title)
         brand_text_col.addWidget(self.brand_sub)
         brand_row.addLayout(brand_text_col, 1)
@@ -393,12 +396,27 @@ class MainWindow(QMainWindow):
         self._sidebar_dividers: list[QFrame] = []
         lay.addWidget(self._make_divider())
 
+        # Scrollable middle section prevents nav/tool buttons from crushing at compact heights
+        self.sidebar_scroll = QScrollArea()
+        self.sidebar_scroll.setWidgetResizable(True)
+        self.sidebar_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.sidebar_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.sidebar_scroll.setStyleSheet(
+            "QScrollArea { background: transparent; border: none; }"
+            "QScrollArea > QWidget > QWidget { background: transparent; }"
+        )
+        mid_container = QWidget()
+        mid_lay = QVBoxLayout(mid_container)
+        mid_lay.setContentsMargins(0, 2, 2, 4)
+        mid_lay.setSpacing(4)
+
         self.nav_section_lbl = QLabel()
         self.nav_section_lbl.setObjectName("mutedLabel")
         self.nav_section_lbl.setStyleSheet(
             "font-size: 10px; font-weight: 700; letter-spacing: 0.8px; padding: 4px 4px 2px 4px;"
         )
-        lay.addWidget(self.nav_section_lbl)
+        mid_lay.addWidget(self.nav_section_lbl)
 
         self.nav_overview_btn = self._make_nav_button(0)
         self.nav_events_btn = self._make_nav_button(1)
@@ -421,50 +439,55 @@ class MainWindow(QMainWindow):
             self.nav_uninstaller_btn,
         ]
         for btn in self._nav_buttons:
-            lay.addWidget(btn)
+            mid_lay.addWidget(btn)
 
-        lay.addSpacing(6)
-        lay.addWidget(self._make_divider())
+        mid_lay.addSpacing(4)
+        mid_lay.addWidget(self._make_divider())
 
         self.tools_section_lbl = QLabel()
         self.tools_section_lbl.setObjectName("mutedLabel")
         self.tools_section_lbl.setStyleSheet(
             "font-size: 10px; font-weight: 700; letter-spacing: 0.8px; padding: 4px 4px 2px 4px;"
         )
-        lay.addWidget(self.tools_section_lbl)
+        mid_lay.addWidget(self.tools_section_lbl)
 
         self.live_btn = QPushButton()
         self.live_btn.setCheckable(True)
         self.live_btn.setProperty("variant", "activeToggle")
         self.live_btn.setIconSize(QSize(16, 16))
+        self.live_btn.setMinimumHeight(34)
         self.live_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.live_btn.setStyleSheet("text-align: left; padding: 8px 11px;")
+        self.live_btn.setStyleSheet("text-align: left; padding: 6px 11px;")
         self.live_btn.toggled.connect(self._on_toggle_live_watch)
-        lay.addWidget(self.live_btn)
+        mid_lay.addWidget(self.live_btn)
 
         self.demo_btn = QPushButton()
         self.demo_btn.setCheckable(True)
         self.demo_btn.setProperty("variant", "activeToggle")
         self.demo_btn.setIconSize(QSize(16, 16))
+        self.demo_btn.setMinimumHeight(34)
         self.demo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.demo_btn.setStyleSheet("text-align: left; padding: 8px 11px;")
+        self.demo_btn.setStyleSheet("text-align: left; padding: 6px 11px;")
         self.demo_btn.toggled.connect(self._on_toggle_demo)
-        lay.addWidget(self.demo_btn)
+        mid_lay.addWidget(self.demo_btn)
 
         self.ai_btn = QPushButton()
         self.ai_btn.setIconSize(QSize(16, 16))
+        self.ai_btn.setMinimumHeight(34)
         self.ai_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.ai_btn.setStyleSheet("text-align: left; padding: 8px 11px;")
+        self.ai_btn.setStyleSheet("text-align: left; padding: 6px 11px;")
         self.ai_btn.clicked.connect(self._open_ai_settings)
-        lay.addWidget(self.ai_btn)
+        mid_lay.addWidget(self.ai_btn)
 
         self.sidebar_ai_model_lbl = QLabel()
         self.sidebar_ai_model_lbl.setObjectName("mutedLabel")
         self.sidebar_ai_model_lbl.setWordWrap(True)
         self.sidebar_ai_model_lbl.setContentsMargins(6, 0, 4, 2)
-        lay.addWidget(self.sidebar_ai_model_lbl)
+        mid_lay.addWidget(self.sidebar_ai_model_lbl)
 
-        lay.addStretch(1)
+        mid_lay.addStretch(1)
+        self.sidebar_scroll.setWidget(mid_container)
+        lay.addWidget(self.sidebar_scroll, 1)
 
         seg = QFrame()
         seg.setObjectName("segmentedFrame")
@@ -474,6 +497,7 @@ class MainWindow(QMainWindow):
 
         self.theme_btn = QPushButton()
         self.theme_btn.setIconSize(QSize(15, 15))
+        self.theme_btn.setMinimumHeight(30)
         self.theme_btn.setProperty("variant", "ghost")
         self.theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.theme_btn.clicked.connect(self._toggle_theme)
@@ -481,6 +505,7 @@ class MainWindow(QMainWindow):
 
         self.lang_btn = QPushButton()
         self.lang_btn.setIconSize(QSize(15, 15))
+        self.lang_btn.setMinimumHeight(30)
         self.lang_btn.setProperty("variant", "ghost")
         self.lang_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.lang_menu = QMenu(self)
@@ -498,12 +523,14 @@ class MainWindow(QMainWindow):
         self.check_update_btn = QPushButton()
         self.check_update_btn.setProperty("variant", "ghost")
         self.check_update_btn.setIconSize(QSize(14, 14))
+        self.check_update_btn.setMinimumHeight(28)
         self.check_update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.check_update_btn.clicked.connect(self._open_app_update_dialog)
         lay.addWidget(self.check_update_btn)
 
         self.dev_credit_lbl = QPushButton()
         self.dev_credit_lbl.setObjectName("devBadge")
+        self.dev_credit_lbl.setMinimumHeight(28)
         self.dev_credit_lbl.setCursor(Qt.CursorShape.PointingHandCursor)
         self.dev_credit_lbl.setToolTip(APP_AUTHOR_URL)
         self.dev_credit_lbl.clicked.connect(self._open_author_github)
@@ -524,6 +551,7 @@ class MainWindow(QMainWindow):
         btn.setProperty("role", "nav")
         btn.setProperty("active", "true" if index == 0 else "false")
         btn.setIconSize(QSize(17, 17))
+        btn.setMinimumHeight(34)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.clicked.connect(lambda _checked=False, i=index: self.switch_view(i))
         return btn
@@ -539,8 +567,11 @@ class MainWindow(QMainWindow):
         title_col.setSpacing(2)
         self.view_title_lbl = QLabel()
         self.view_title_lbl.setObjectName("viewTitle")
+        self.view_title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.view_subtitle_lbl = QLabel()
         self.view_subtitle_lbl.setObjectName("viewSubtitle")
+        self.view_subtitle_lbl.setWordWrap(True)
+        self.view_subtitle_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         title_col.addWidget(self.view_title_lbl)
         title_col.addWidget(self.view_subtitle_lbl)
         tb.addLayout(title_col, 1)

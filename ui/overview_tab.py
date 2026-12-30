@@ -54,8 +54,10 @@ class OverviewTabWidget(QWidget):
     def _make_kpi_card(self) -> tuple[QFrame, QLabel, QLabel, QLabel, QLabel]:
         card = QFrame()
         card.setProperty("card", True)
+        card.setMinimumWidth(0)
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(16, 13, 16, 13)
+        lay.setContentsMargins(14, 12, 14, 12)
         lay.setSpacing(6)
 
         top = QHBoxLayout()
@@ -65,6 +67,8 @@ class OverviewTabWidget(QWidget):
         icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title_lbl = QLabel()
         title_lbl.setObjectName("kpiLabel")
+        title_lbl.setWordWrap(True)
+        title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         top.addWidget(icon_lbl)
         top.addWidget(title_lbl, 1)
 
@@ -101,8 +105,11 @@ class OverviewTabWidget(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll = scroll
 
         page = QWidget()
+        page.setMinimumWidth(0)
+        self._page = page
         lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 0, 6, 8)
         lay.setSpacing(12)
@@ -135,7 +142,7 @@ class OverviewTabWidget(QWidget):
 
         # KPI Row
         kpi_row = QHBoxLayout()
-        kpi_row.setSpacing(12)
+        kpi_row.setSpacing(10)
         c1, self.kpi_health_icon, self.kpi_health_lbl, self.kpi_health_val, self.kpi_health_sub = self._make_kpi_card()
         c2, self.kpi_crit_icon, self.kpi_crit_lbl, self.kpi_crit_val, self.kpi_crit_sub = self._make_kpi_card()
         c3, self.kpi_act_icon, self.kpi_act_lbl, self.kpi_act_val, self.kpi_act_sub = self._make_kpi_card()
@@ -156,10 +163,11 @@ class OverviewTabWidget(QWidget):
         hb_lay.addWidget(self.health_breakdown_lbl)
 
         hb_row = QHBoxLayout()
-        hb_row.setSpacing(18)
+        hb_row.setSpacing(12)
         self._cat_widgets: dict[str, tuple[QLabel, QLabel, QProgressBar, QLabel]] = {}
         for cat_key in ("stability", "drivers", "network", "apps"):
             col_w = QWidget()
+            col_w.setMinimumWidth(0)
             cl = QVBoxLayout(col_w)
             cl.setContentsMargins(0, 0, 0, 0)
             cl.setSpacing(4)
@@ -168,6 +176,8 @@ class OverviewTabWidget(QWidget):
             top.setSpacing(6)
             name_lbl = QLabel()
             name_lbl.setStyleSheet("font-size: 12px; font-weight: 600;")
+            name_lbl.setWordWrap(True)
+            name_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             score_lbl = QLabel("—")
             score_lbl.setFont(self._mono_font)
             score_lbl.setStyleSheet("font-size: 12px; font-weight: 700;")
@@ -185,6 +195,7 @@ class OverviewTabWidget(QWidget):
 
             sub_lbl = QLabel("")
             sub_lbl.setObjectName("kpiSub")
+            sub_lbl.setWordWrap(True)
             cl.addWidget(sub_lbl)
 
             self._cat_widgets[cat_key] = (name_lbl, score_lbl, bar, sub_lbl)
@@ -195,6 +206,7 @@ class OverviewTabWidget(QWidget):
         # Correlated Incidents Card
         self.inc_card = QFrame()
         self.inc_card.setProperty("card", True)
+        self.inc_card.setMinimumWidth(0)
         self.inc_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         inc_lay = QVBoxLayout(self.inc_card)
         inc_lay.setContentsMargins(14, 10, 14, 12)
@@ -207,6 +219,8 @@ class OverviewTabWidget(QWidget):
         self.inc_section_lbl.setObjectName("sectionTitle")
         self.inc_count_lbl = QLabel("")
         self.inc_count_lbl.setObjectName("kpiSub")
+        self.inc_count_lbl.setWordWrap(True)
+        self.inc_count_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         inc_hdr.addWidget(self.inc_section_icon)
         inc_hdr.addWidget(self.inc_section_lbl)
         inc_hdr.addWidget(self.inc_count_lbl, 1)
@@ -221,6 +235,7 @@ class OverviewTabWidget(QWidget):
         # System AI Advisor Card (NEW in v1.3.0)
         advisor_card = QFrame()
         advisor_card.setProperty("card", True)
+        advisor_card.setMinimumWidth(0)
         adv_lay = QVBoxLayout(advisor_card)
         adv_lay.setContentsMargins(14, 10, 14, 12)
         adv_lay.setSpacing(8)
@@ -230,11 +245,13 @@ class OverviewTabWidget(QWidget):
         self.advisor_icon.setFixedSize(16, 16)
         self.advisor_title_lbl = QLabel()
         self.advisor_title_lbl.setObjectName("sectionTitle")
+        self.advisor_title_lbl.setWordWrap(True)
+        self.advisor_title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.advisor_sub_lbl = QLabel()
         self.advisor_sub_lbl.setObjectName("kpiSub")
+        self.advisor_sub_lbl.setWordWrap(True)
         adv_hdr.addWidget(self.advisor_icon)
-        adv_hdr.addWidget(self.advisor_title_lbl)
-        adv_hdr.addWidget(self.advisor_sub_lbl, 1)
+        adv_hdr.addWidget(self.advisor_title_lbl, 1)
 
         self.advisor_gen_btn = QPushButton()
         self.advisor_gen_btn.setProperty("variant", "primary")
@@ -255,6 +272,7 @@ class OverviewTabWidget(QWidget):
         adv_hdr.addWidget(self.advisor_cancel_btn)
         adv_hdr.addWidget(self.advisor_copy_btn)
         adv_lay.addLayout(adv_hdr)
+        adv_lay.addWidget(self.advisor_sub_lbl)
 
         self.advisor_out = QPlainTextEdit()
         self.advisor_out.setObjectName("aiOutput")
@@ -278,9 +296,11 @@ class OverviewTabWidget(QWidget):
         # Bottom Splitter: Top Actionable Issues + Recent Windows Updates
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setMinimumHeight(240)
+        splitter.setMinimumWidth(0)
 
         issues_card = QFrame()
         issues_card.setProperty("card", True)
+        issues_card.setMinimumWidth(0)
         ic_lay = QVBoxLayout(issues_card)
         ic_lay.setContentsMargins(14, 12, 14, 12)
         ic_lay.setSpacing(8)
@@ -290,11 +310,13 @@ class OverviewTabWidget(QWidget):
         self.top_issues_icon.setFixedSize(16, 16)
         self.top_issues_lbl = QLabel()
         self.top_issues_lbl.setObjectName("sectionTitle")
+        self.top_issues_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         ic_hdr.addWidget(self.top_issues_icon)
         ic_hdr.addWidget(self.top_issues_lbl, 1)
         ic_lay.addLayout(ic_hdr)
 
         self.top_issues_table = QTableWidget()
+        self.top_issues_table.setMinimumWidth(0)
         self._configure_table(self.top_issues_table, ["", "", "", "", ""], row_height=34)
         self.top_issues_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.top_issues_table.cellDoubleClicked.connect(self._on_top_issue_double_click)
@@ -302,6 +324,7 @@ class OverviewTabWidget(QWidget):
 
         upd_card = QFrame()
         upd_card.setProperty("card", True)
+        upd_card.setMinimumWidth(0)
         uc_lay = QVBoxLayout(upd_card)
         uc_lay.setContentsMargins(14, 12, 14, 12)
         uc_lay.setSpacing(8)
@@ -311,6 +334,7 @@ class OverviewTabWidget(QWidget):
         self.recent_upd_icon.setFixedSize(16, 16)
         self.recent_upd_lbl = QLabel()
         self.recent_upd_lbl.setObjectName("sectionTitle")
+        self.recent_upd_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         uc_hdr.addWidget(self.recent_upd_icon)
         uc_hdr.addWidget(self.recent_upd_lbl, 1)
         self.view_all_upd_btn = QPushButton()
@@ -322,6 +346,7 @@ class OverviewTabWidget(QWidget):
         uc_lay.addLayout(uc_hdr)
 
         self.updates_table = QTableWidget()
+        self.updates_table.setMinimumWidth(0)
         self._configure_table(self.updates_table, ["", "", ""], row_height=34)
         self.updates_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         uc_lay.addWidget(self.updates_table, 1)
@@ -621,6 +646,7 @@ class OverviewTabWidget(QWidget):
         for inc in incidents[:3]:
             row_f = QFrame()
             row_f.setMinimumHeight(52)
+            row_f.setMinimumWidth(0)
             row_f.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
             row_f.setStyleSheet(
                 f"background:{p['input_bg']}; border:1px solid {p['border']}; border-radius:8px;"
@@ -638,12 +664,15 @@ class OverviewTabWidget(QWidget):
             info_col.setSpacing(1)
             t_lbl = QLabel(str(tr.pick(inc.title)))
             t_lbl.setStyleSheet("font-size:12px; font-weight:700; border:none;")
+            t_lbl.setWordWrap(True)
+            t_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             sub_lbl = QLabel(
                 f"{inc.affected_hardware}  •  {tr.t('inc.related_events')}: {inc.related_event_count}  •  "
                 f"{tr.t('inc.probable_cause')}: {tr.pick(inc.probable_cause)}"
             )
             sub_lbl.setStyleSheet(f"color:{p['text_muted']}; font-size:11px; border:none;")
             sub_lbl.setWordWrap(True)
+            sub_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             info_col.addWidget(t_lbl)
             info_col.addWidget(sub_lbl)
             rl.addLayout(info_col, 1)
