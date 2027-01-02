@@ -636,6 +636,28 @@ def _draw_trash(p: QPainter, color: QColor) -> None:
     p.drawLine(QPointF(13.8, 10.6), QPointF(13.5, 16.6))
 
 
+def _draw_app_center(p: QPainter, color: QColor) -> None:
+    """3D package / app-center cube icon (Lucide package)."""
+    p.setPen(_make_pen(color))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    # Outer hexagon
+    hex_path = QPainterPath()
+    hex_path.moveTo(12.0, 2.8)
+    hex_path.lineTo(20.0, 7.3)
+    hex_path.lineTo(20.0, 16.7)
+    hex_path.lineTo(12.0, 21.2)
+    hex_path.lineTo(4.0, 16.7)
+    hex_path.lineTo(4.0, 7.3)
+    hex_path.closeSubpath()
+    p.drawPath(hex_path)
+    # Inner Y creases
+    p.drawLine(QPointF(4.0, 7.3), QPointF(12.0, 11.8))
+    p.drawLine(QPointF(20.0, 7.3), QPointF(12.0, 11.8))
+    p.drawLine(QPointF(12.0, 11.8), QPointF(12.0, 21.2))
+    # Subtle top-lid seam
+    p.drawLine(QPointF(8.0, 5.05), QPointF(16.0, 9.55))
+
+
 def _draw_fallback(p: QPainter, color: QColor) -> None:
     """Minimal circular indicator for unknown icon names."""
     p.setPen(_make_pen(color))
@@ -685,6 +707,7 @@ _ICON_DRAWERS: dict[str, Callable[[QPainter, QColor], None]] = {
     "zip": _draw_zip,
     "bell": _draw_bell,
     "trash": _draw_trash,
+    "app_center": _draw_app_center,
 }
 
 

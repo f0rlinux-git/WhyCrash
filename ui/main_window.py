@@ -103,7 +103,9 @@ from core.utils import (
     set_startup_enabled,
 )
 
+from core.app_center import is_app_profile_json
 from .ai_dialog import AISettingsDialog
+from .app_center_tab import AppCenterTabWidget
 from .app_update_dialog import AppUpdateDialog
 from .bsod_photo_dialog import BSODPhotoDialog
 from .bsod_tab import BsodTabWidget
@@ -119,7 +121,6 @@ from .kernel_tab import KernelDriversTabWidget
 from .overview_tab import OverviewTabWidget
 from .storage_tab import StorageAppsTabWidget
 from .styles import get_palette, get_stylesheet
-from .uninstaller_tab import UninstallerTabWidget
 from .updates_tab import UpdatesTabWidget
 
 
@@ -153,6 +154,8 @@ class MainWindow(QMainWindow):
         self._uac_dismissed = False
         self._export_anonymize = True
         self._current_view = 0
+        self._dirty_theme_tabs: set[int] = set()
+        self._dirty_report_tabs: set[int] = set()
         self._startup_bsod_checked = False
         prev_ts_raw = self._settings.value("startup/last_open_ts", "", type=str) or ""
         try:
@@ -307,7 +310,8 @@ class MainWindow(QMainWindow):
         self.storage_tab.open_in_uninstaller_requested.connect(self._jump_to_uninstaller)
         self.kernel_tab = KernelDriversTabWidget(self._tr, self._theme, self)
         self.kernel_tab.search_events_requested.connect(self._jump_to_events_search)
-        self.uninstaller_tab = UninstallerTabWidget(self._tr, self._theme, self)
+        self.app_center_tab = AppCenterTabWidget(self._tr, self._theme, self)
+        self.uninstaller_tab = self.app_center_tab.uninstaller_tab
 
         self.stack.addWidget(self.overview_tab)
         self.stack.addWidget(self.events_tab)
@@ -317,7 +321,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.hardware_tools_tab)
         self.stack.addWidget(self.storage_tab)
         self.stack.addWidget(self.kernel_tab)
-        self.stack.addWidget(self.uninstaller_tab)
+        self.stack.addWidget(self.app_center_tab)
         self.stack.currentChanged.connect(self._on_stack_changed)
         body_layout.addWidget(self.stack, 1)
 
@@ -639,8 +643,48 @@ class MainWindow(QMainWindow):
         else:
             self._on_stack_changed(clamped)
 
+    def _tab_widgets(self) -> tuple[QWidget, ...]:
+        return (
+            self.overview_tab,
+            self.events_tab,
+            self.dumps_tab,
+            self.updates_tab,
+            self.drivers_tab,
+            self.hardware_tools_tab,
+            self.storage_tab,
+            self.kernel_tab,
+            self.app_center_tab,
+        )
+
+    def _sync_tab_theme(self, index: int) -> None:
+        tabs = self._tab_widgets()
+        if not (0 <= index < len(tabs)):
+            return
+        if index in self._dirty_theme_tabs:
+            self._dirty_theme_tabs.discard(index)
+            tabs[index].apply_theme(self._theme)
+        if index in self._dirty_report_tabs and self._report is not None:
+            self._dirty_report_tabs.discard(index)
+            self._render_single_report_tab(index)
+
+    def _render_single_report_tab(self, index: int) -> None:
+        rep = self._report
+        if rep is None:
+            return
+        if index == 0:
+            self.overview_tab.render_report(
+                rep,
+                hide_noise=self.events_tab.hide_noise,
+                is_cloud=self._ai_config.is_cloud,
+            )
+        elif index == 1:
+            self.events_tab.set_report(rep, ai_notes_lookup=self._ai_note_for)
+        elif index == 2:
+            self.dumps_tab.set_report(rep, ai_notes_lookup=self._ai_note_for)
+
     def _on_stack_changed(self, index: int) -> None:
         self._current_view = index
+        self._sync_tab_theme(index)
         for i, btn in enumerate(self._nav_buttons):
             btn.setProperty("active", "true" if i == index else "false")
             btn.style().unpolish(btn)
@@ -660,7 +704,7 @@ class MainWindow(QMainWindow):
             5: ("tab.hardware_tools", "view.hardware_tools_sub"),
             6: ("page.storage_title", "page.storage_sub"),
             7: ("nav.kernel", "view.kernel_sub"),
-            8: ("nav.uninstaller", "view.uninstaller_sub"),
+            8: ("nav.app_center", "view.app_center_sub"),
         }
         title_key, sub_key = mapping.get(self._current_view, ("tab.overview", "view.overview_sub"))
         self.view_title_lbl.setText(tr.t(title_key))
@@ -691,7 +735,7 @@ class MainWindow(QMainWindow):
         self.nav_hardware_btn.setText(hw_txt)
         self.nav_storage_btn.setText(st_txt)
         self.nav_kernel_btn.setText(tr.t("nav.kernel").replace("&", "&&"))
-        self.nav_uninstaller_btn.setText(tr.t("nav.uninstaller").replace("&", "&&"))
+        self.nav_uninstaller_btn.setText(tr.t("nav.app_center").replace("&", "&&"))
 
     # ------------------------------------------------------------------
     # Theme, Icons & Live Localization
@@ -699,21 +743,22 @@ class MainWindow(QMainWindow):
     def apply_theme(self, theme: str) -> None:
         self._theme = "light" if theme == "light" else "dark"
         self._settings.setValue("ui/theme", self._theme)
-        self.setStyleSheet(get_stylesheet(self._theme))
-        self.overview_tab.apply_theme(self._theme)
-        self.events_tab.apply_theme(self._theme)
-        self.dumps_tab.apply_theme(self._theme)
-        self.updates_tab.apply_theme(self._theme)
-        self.drivers_tab.apply_theme(self._theme)
-        self.hardware_tools_tab.apply_theme(self._theme)
-        self.storage_tab.apply_theme(self._theme)
-        self.kernel_tab.apply_theme(self._theme)
-        self.uninstaller_tab.apply_theme(self._theme)
-        self._update_theme_button()
-        self._refresh_badges()
-        self._refresh_icons()
-        if self._report is not None:
-            self._render_report()
+        self.setUpdatesEnabled(False)
+        try:
+            self.setStyleSheet(get_stylesheet(self._theme))
+            tabs = self._tab_widgets()
+            self._dirty_theme_tabs = {i for i in range(len(tabs)) if i != self._current_view}
+            if 0 <= self._current_view < len(tabs):
+                tabs[self._current_view].apply_theme(self._theme)
+            if self._report is not None:
+                self._dirty_report_tabs = {0, 1, 2} - {self._current_view}
+                if self._current_view in (0, 1, 2):
+                    self._render_single_report_tab(self._current_view)
+            self._update_theme_button()
+            self._refresh_badges()
+            self._refresh_icons()
+        finally:
+            self.setUpdatesEnabled(True)
 
     def _toggle_theme(self) -> None:
         self.apply_theme("light" if self._theme == "dark" else "dark")
@@ -728,7 +773,7 @@ class MainWindow(QMainWindow):
         muted = p["text_muted"]
         text = p["text"]
 
-        nav_specs = ("overview", "events", "dumps", "update", "driver", "hardware", "disk", "shield", "trash")
+        nav_specs = ("overview", "events", "dumps", "update", "driver", "hardware", "disk", "shield", "app_center")
         for i, (btn, icon_name) in enumerate(zip(self._nav_buttons, nav_specs)):
             col = primary if i == self._current_view else muted
             btn.setIcon(make_icon(icon_name, col, 17))
@@ -818,7 +863,7 @@ class MainWindow(QMainWindow):
         self.hardware_tools_tab.retranslate_ui()
         self.storage_tab.retranslate_ui()
         self.kernel_tab.retranslate_ui()
-        self.uninstaller_tab.retranslate_ui()
+        self.app_center_tab.retranslate_ui()
         self._retranslate_tray()
 
         self._refresh_badges()
@@ -1315,7 +1360,7 @@ class MainWindow(QMainWindow):
 
     def _jump_to_uninstaller(self, app_name: str) -> None:
         self.switch_view(8)
-        self.uninstaller_tab.focus_app(str(app_name or "").strip())
+        self.app_center_tab.focus_uninstaller_app(str(app_name or "").strip())
 
     def _toggle_mute_rule(self, provider: str, event_id: int) -> None:
         key = make_ignore_key(provider, event_id)
@@ -1509,6 +1554,7 @@ class MainWindow(QMainWindow):
         rep = self._report
         if rep is None:
             return
+        self._dirty_report_tabs.clear()
         self._update_nav_labels()
         self.overview_tab.render_report(
             rep,
@@ -1523,7 +1569,7 @@ class MainWindow(QMainWindow):
         self.hardware_tools_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
         self.storage_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
         self.kernel_tab.set_demo_mode(self._demo_mode)
-        self.uninstaller_tab.set_demo_mode(self._demo_mode)
+        self.app_center_tab.set_demo_mode(self._demo_mode)
 
     def _on_noise_filter_changed(self, hide_noise: bool) -> None:
         if self._report is not None:
@@ -1950,7 +1996,7 @@ class MainWindow(QMainWindow):
             for url in mime.urls():
                 if url.isLocalFile():
                     suf = Path(url.toLocalFile()).suffix.lower()
-                    if suf in (".dmp", ".evtx") or suf in SUPPORTED_IMAGE_SUFFIXES:
+                    if suf in (".dmp", ".evtx", ".json") or suf in SUPPORTED_IMAGE_SUFFIXES:
                         return True
         return False
 
@@ -1958,12 +2004,15 @@ class MainWindow(QMainWindow):
         dmp_paths: list[Path] = []
         evtx_paths: list[Path] = []
         img_paths: list[Path] = []
+        json_paths: list[Path] = []
         for p in paths:
             suf = p.suffix.lower()
             if suf == ".dmp":
                 dmp_paths.append(p)
             elif suf == ".evtx":
                 evtx_paths.append(p)
+            elif suf == ".json":
+                json_paths.append(p)
             elif suf in SUPPORTED_IMAGE_SUFFIXES:
                 img_paths.append(p)
 
@@ -1973,6 +2022,14 @@ class MainWindow(QMainWindow):
         if evtx_paths:
             self._load_external_evtx(evtx_paths)
             return True
+        if json_paths:
+            for jp in json_paths:
+                if is_app_profile_json(jp):
+                    self.switch_view(8)
+                    self.app_center_tab.import_profile_from_path(jp)
+                    return True
+            self.status_label.setText(self._tr.t("appcenter.drop_invalid_json"))
+            return False
         if img_paths:
             self.switch_view(2)
             self._open_bsod_photo_dialog(img_paths[0])
@@ -2283,7 +2340,7 @@ class MainWindow(QMainWindow):
         self.hardware_tools_tab.shutdown()
         self.storage_tab.shutdown()
         self.kernel_tab.shutdown()
-        self.uninstaller_tab.shutdown()
+        self.app_center_tab.shutdown()
         if self._clear_logs_worker and self._clear_logs_worker.isRunning():
             self._clear_logs_worker.wait(1500)
         if self._windbg_install_worker and self._windbg_install_worker.isRunning():

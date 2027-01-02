@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.8.2-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.8.2)
+[![Version](https://img.shields.io/badge/Version-v1.9.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.9.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -35,7 +35,7 @@ Bilgisayarın aniden kapandı, oyun oynarken ekran dondu, mavi ekran verdi ya da
 | **📈 Canlı İzleyici (NVML / PDH), Açılış Süresi, Pil & SSD Ömrü** | **Oyunların anti-cheat sistemini veya antivirüsünü bozan riskli sürücüleri kurmadan** işlemci, RAM ve ekran kartını (**NVIDIA NVML** + **AMD / Intel Windows PDH**) canlı grafiklerle takip edersin. RAM **XMP/EXPO** durumuna, **TPM 2.0 / Secure Boot / VBS / HAGS** ayarlarına, BIOS yaşına, **son açılış süresine (`BIOS POST` dahil), sade açılış yorum şeridine ve en çok yavaşlatan 5 uygulamaya (`Event 100/101`)**, laptop **pil sağlığına (`%`, mWh, döngü)**, uyandıran kaynaklara ve SSD'nin **sıcaklığına, yıpranma yüzdesine (`%`), TBW değerine ve çalışma süresine** tek ekrandan bakarsın. |
 | **💾 Saniyeler İçinde "Diskim Neden Doldu?" Analizi** | `NTFS $MFT` motoruyla yüz binlerce dosyayı saniyeler içinde tarayıp **renkli grafik ve etkileşimli alan haritasıyla** en çok yer kaplayan klasörleri ve en büyük 100 dosyayı gösterir. USB bellek/harici disk takıp çıkardığında canlı kartlar anında güncellenir; **Yüklü Uygulamalar** listesi de elinin altındadır. |
 | **🛡️ Çekirdek Seviyesi (Ring 0) Mini Güvenlik Denetimi** | Ayrı **Çekirdek (Ring 0)** sekmesinde aktif çalışan **`.sys` sürücülerini** salt-okunur, sürücüsüz ve yönetici izni gerektirmeden denetlersin: **bellek–SCM çapraz görünüm kontrolü**, **çevrimdışı `WinVerifyTrust` + Windows Katalog imza doğrulaması**, **dosya yüklemeden `SHA-256` kopyalama & VirusTotal sorgu linki**, bilgilendirici **BYOVD / LOLDrivers** etiketi ve **`Uyarılar / BYOVD`** filtresi. Şüpheli/imzasız veya kayıtsız modüller en üstte vurgulanır. |
-| **🧹 Derin Program Kaldırıcı & Hayalet Kalıntı Temizleyici** | Yeni **Program Kaldır** sekmesiyle Win32/MSI, Microsoft Store ve **oyun başlatıcılarını (`Steam` / `Epic` / `Riot` / `EA` / `Ubisoft` / `GOG`)** ayrı rozetlerle listeler, **6 katmanda** (*klasörler, Registry, kırık `.lnk`, başlangıç, görev zamanlayıcı, güvenlik duvarı*) kalan artıkları bulur. İsim hatırlamasan bile **`Genel Kalıntı Keşfi`** (Steam/Epic manifest karşılaştırmalı!) ve **`Hayalet / Yetim Kalıntı Tara`** sunar. Dosyalar **Geri Dönüşüm Kutusu'na** gider, Registry önce otomatik **`.reg` yedeğine** alınır; ortak yayıncı ve oyun kayıt (`Documents` / `My Games`) klasörleri korunur. |
+| **📦 Uygulama Merkezi: Toplu Kurulum, Güncelleme & Derin Kaldırıcı** | Tek bir **Uygulama Merkezi** sekmesinde (`Kur • Güncelle • Kaldır`) format sonrası **138 doğrulanmış `winget` uygulaması**, **10 kategori**, **6 hazır profil** (*Temiz Kurulum, Oyuncu, Geliştirici, Öğrenci/Ofis, İçerik Üretici, Sistem Runtime*), canlı `winget` + Registry kurulu tespiti, **format öncesi `.json` yedek/geri yükleme** (Drag & Drop dahil), toplu `winget upgrade`, PowerShell betiği kopyalama ve 6 katmanlı derin kaldırıcı (*Geri Dönüşüm Kutusu + otomatik `.reg` yedeği*) bir arada. |
 | **🛠️ Resmi Sürücü Merkezi, Çakışan Programlar & Güvenli Onarım** | Eksik/hatalı aygıtları (`Code 28` / `Code 1`) ve **Hibrit Resmi Sürücü Komuta Merkezi** ile Microsoft imzalı WHQL güncellemelerini (BIOS salt-kontrol), hafif/tam yedeklemeyi ve `.cab`/`.zip` kurulumunu güvenle yönetirsin; arka planda birbirini bozan programları (**çift antivirüs, gerçek oyun overlay'leri, anti-cheat çakışmaları**) yakalar ve güvenli Windows bakım araçlarını (`DISM`, `sfc`, `chkdsk`, bellek testi, pil & uyku raporu) tek panelden çalıştırırsın. |
 | **🤖 İsteğe Bağlı 4 Farklı Yapay Zeka Desteği** | **Hiç yapay zeka kurmadan da %100 çalışır!** İstersen sorunlarını senin için yorumlayıp **3 adımlı sade çözüm planı** çıkarması için şu **4 seçenekten** birini bağlayabilirsin:<br>• **Kendi bilgisayarında (ücretsiz & internetsiz):** **Ollama** veya **LM Studio** — verilerin bilgisayarından hiç çıkmaz.<br>• **Bulut yapay zeka (kendi API anahtarınla):** **Google Gemini** veya **OpenRouter** *(ücretsiz modeller dahil)* — seçtiğinde bilgisayar ve kullanıcı adın otomatik gizlenir. |
 | **🔒 Gizlilik, Manuel Güncelleme Kontrolü & Raporlar** | **Reklam, üyelik, telemetri veya arka planda gizli bağlantı yok** — istersen sol alttaki **`Güncelleme Kontrol Et`** butonuyla yalnızca tıkladığında GitHub Releases'ten yeni sürüm kontrol edebilirsin. İki taramayı **Karşılaştır** diyerek farkları görebilir, **sistem tepsisinde (`--tray`) nöbetçi** çalıştırabilir ve kişisel bilgilerin gizlendiği **HTML, Markdown, PDF ve `.zip`** raporu oluşturabilirsin. |
@@ -60,7 +60,7 @@ Your PC suddenly restarted, a game froze, a blue screen flashed by, or your SSD 
 | **📈 Live Monitor (NVML / PDH), Boot Time, Battery & SSD Health** | Track live CPU, RAM & GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) graphs **without installing risky kernel drivers**. Check RAM **XMP/EXPO**, **TPM 2.0 / Secure Boot / VBS / HAGS**, BIOS age, **boot time (incl. `BIOS POST`), plain-language boot breakdown note & top 5 slowdowns (`Event 100/101`)**, laptop **battery health (`%`, mWh, cycles)**, wake sources, and real NVMe **temperature, wear (`%`), total written (`TBW`), spare (`%`), and uptime**. |
 | **💾 Fast "What's Filling My Drive?" Analyzer** | Indexes hundreds of thousands of files in seconds (`NTFS $MFT`) with a **category chart, folder tree, interactive space map, and Top 100 largest files**. Includes live USB hot-plug drive cards and a searchable **Installed Apps** list. |
 | **🛡️ Kernel-Level (Ring 0) Mini Security Audit** | Dedicated **Kernel (Ring 0)** view audits active **`.sys` drivers** read-only, driverless, and without admin: **memory-vs-SCM cross-view check**, **offline `WinVerifyTrust` + Windows Catalog signature verification**, **lazy `SHA-256` copy & hash-only VirusTotal lookup (no file upload)**, informational **BYOVD / LOLDrivers** badges, and an **`Alerts / BYOVD`** filter. Unregistered, unsigned, or anomalous modules float straight to the top. |
-| **🧹 Deep App Uninstaller & Ghost Leftover Cleaner** | New **App Uninstaller** view tags Win32/MSI, Microsoft Store, and **game launchers (`Steam` / `Epic` / `Riot` / `EA` / `Ubisoft` / `GOG`)**, removes apps via official uninstallers, and scans **6 leftover layers**. Includes **General Forgotten Leftover Discovery** (Steam/Epic manifest cross-check!) plus **Ghost / Orphan Scan** and manual search. Files move to the **Recycle Bin**, Registry is backed up to **`.reg`** first, and shared publisher/save folders stay guarded. |
+| **📦 App Center: Bulk Install, Updates & Deep Uninstaller** | One unified **App Center** (`Install • Update • Uninstall`) with **138 verified `winget` apps**, **10 categories**, **6 one-click presets** (*Fresh PC, Gaming, Developer, Student & Office, Creator, System Runtimes*), `winget` + Registry installed detection, **pre-format `.json` backup/restore** (incl. Drag & Drop), bulk `winget upgrade`, PowerShell script copy, and the embedded 6-layer Deep Uninstaller (*Recycle Bin + automatic `.reg` backups*). |
 | **🛠️ Official Driver Center, Conflicts & Safe Repair** | Spot missing/errored devices (`Code 28` / `Code 1`), install Microsoft-signed WHQL updates safely (BIOS check-only), create essential/full backups, install `.cab`/`.zip` packages with `SUBSYS` mismatch guards, catch real background conflicts (**overlapping overlays, anti-cheat, duplicate antivirus**), and run safe Windows tools (`DISM`, `sfc`, `chkdsk`, memory check, battery & sleep reports). |
 | **🤖 Optional AI Support — 4 Choices, Your Rules** | **Works 100% offline with zero AI required!** Whenever you want a friendly **3-step plain-language action plan**, connect any of these **4 options**:<br>• **On your own PC (free & offline):** **Ollama** or **LM Studio** — your data never leaves your computer.<br>• **Cloud AI (bring your own API key):** **Google Gemini** or **OpenRouter** *(including free models)* — PC name and username are automatically hidden when selected. |
 | **🔒 Privacy, Manual Update Check & Shareable Reports** | **No ads, no accounts, no telemetry, no background update pings** — click **Check for Updates** only when you want to check GitHub Releases. Compare baseline snapshots, run the quiet **System Tray Sentinel (`--tray`)**, and export anonymized **HTML, Markdown, PDF & `.zip`** reports. |
@@ -87,7 +87,7 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 | **📈 Monitor en Vivo (NVML / PDH), Arranque, Batería y SSD** | Observa gráficas en vivo de CPU, RAM y GPU (**NVIDIA NVML** + **AMD / Intel Windows PDH**) **sin instalar drivers de kernel riesgosos**. Revisa **XMP/EXPO**, **TPM 2.0 / Arranque Seguro / VBS / HAGS**, edad del BIOS, **tiempo de arranque (incl. `BIOS POST`), resumen claro de duración y los 5 mayores retrasos (`Evento 100/101`)**, **salud de batería (`%`, mWh, ciclos)**, orígenes de activación y datos reales NVMe (**temperatura, desgaste `%`, `TBW`, reserva y horas**). |
 | **💾 Analizador Rápido "¿Qué ocupa mi disco?"** | Escanea cientos de miles de archivos en segundos (`NTFS $MFT`) con **gráfico circular, árbol de carpetas, mapa visual de espacio y los 100 archivos más grandes**. Incluye tarjetas en vivo con detección USB y lista buscable de **Aplicaciones Instaladas**. |
 | **🛡️ Mini Auditoría de Seguridad Kernel (Ring 0)** | La vista dedicada **Kernel (Ring 0)** audita los **drivers `.sys` activos** en solo lectura, sin drivers ni administrador: **cruce memoria vs. SCM**, **firma digital offline `WinVerifyTrust` + Catálogo de Windows**, **copia `SHA-256` y consulta VirusTotal solo por hash (sin subir archivos)**, etiquetas informativas **BYOVD / LOLDrivers** y filtro **`Alertas / BYOVD`**. |
-| **🧹 Desinstalador Profundo y Limpiador Fantasma** | Nueva vista **Desinstalador** con detección de **lanzadores (`Steam` / `Epic` / `Riot` / `EA` / `Ubisoft` / `GOG`)**, apps Win32/MSI y Microsoft Store, escaneo de **6 capas**, **Descubrimiento General de Restos Olvidados** (cruce Steam/Epic!), **Escaneo Fantasma** y búsqueda manual. Archivos a la **Papelera**, copias automáticas **`.reg`** y protección de datos de usuario. |
+| **📦 Centro de Apps: Instalación Masiva, Actualizaciones y Desinstalador** | Un **Centro de Apps** unificado (`Instalar • Actualizar • Desinstalar`) con **138 apps verificadas de `winget`**, **10 categorías**, **6 paquetes rápidos**, detección de apps instaladas vía `winget` + Registro, **respaldo/restauración `.json` previo al formateo** (con Drag & Drop), actualizaciones masivas (`winget upgrade`), copia de script PowerShell y el Desinstalador Profundo de 6 capas integrado. |
 | **🛠️ Centro Oficial de Drivers, Conflictos y Reparación** | Detecta dispositivos sin controlador (`Code 28` / `Code 1`), instala actualizaciones WHQL oficiales (BIOS solo lectura), crea respaldos esenciales/completos, instala paquetes `.cab`/`.zip` con escudo `SUBSYS`, detecta conflictos reales (**overlays, anti-cheat, antivirus duplicados**) y ejecuta herramientas seguras (`DISM`, `sfc`, `chkdsk`, memoria, batería y suspensión). |
 | **🤖 IA Opcional — 4 Proveedores, Tú Eliges** | **Funciona al 100% sin IA ni internet.** Si deseas un **plan de acción claro en 3 pasos**, puedes conectar cualquiera de estas **4 opciones**:<br>• **En tu propio PC (gratis y sin internet):** **Ollama** o **LM Studio** — tus datos nunca salen de tu equipo.<br>• **IA en la nube (con tu propia clave API):** **Google Gemini** u **OpenRouter** *(incluye modelos gratuitos)* — oculta automáticamente tu nombre de PC y usuario. |
 | **🔒 Privacidad, Comprobación Manual e Informes** | **Sin anuncios, sin cuentas, sin telemetría ni conexiones en segundo plano** — pulsa **Buscar actualizaciones** solo cuando quieras consultar GitHub Releases. Compara escaneos anteriores, usa el **centinela en bandeja (`--tray`)** y exporta informes anónimos en **HTML, Markdown, PDF y `.zip`**. |
@@ -186,9 +186,9 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
       <sub><b>TR:</b> 4 katmanlı sürücüsüz denetim: bellek–SCM çapraz kontrol, çevrimdışı imza doğrulaması, <code>SHA-256</code> / VirusTotal hash sorgusu ve BYOVD rozeti.<br><b>EN:</b> 4-layer driverless audit: cross-view memory vs. SCM check, offline signature verification, hash-only <code>SHA-256</code> / VirusTotal lookup, and BYOVD badges.<br><b>ES:</b> Auditoría sin drivers de 4 capas: cruce memoria vs. SCM, firma offline, consulta VirusTotal solo por hash <code>SHA-256</code> e insignia BYOVD.</sub>
     </td>
     <td align="center" width="50%" valign="top">
-      <strong>Derin Program Kaldırıcı · Deep App Uninstaller · Desinstalador Profundo</strong><br><br>
-      <img src="docs/screenshots/uninstaller-dark.png" alt="WhyCrash Deep App Uninstaller" width="100%"><br>
-      <sub><b>TR:</b> Win32/MSI/Store + <code>Steam</code>/<code>Epic</code>/<code>Riot</code>/<code>Battle.net</code> etiketleri, <code>HAYALET</code> &amp; <code>KORUMALI</code> rozetleri, Yetim/Genel Kalıntı Keşfi ve isimle arama.<br><b>EN:</b> Win32/MSI/Store + <code>Steam</code>/<code>Epic</code>/<code>Riot</code>/<code>Battle.net</code> tags, <code>GHOST</code> &amp; <code>PROTECTED</code> badges, Orphan/General discovery, and custom search.<br><b>ES:</b> Etiquetas Win32/MSI/Store + <code>Steam</code>/<code>Epic</code>/<code>Riot</code>/<code>Battle.net</code>, insignias <code>FANTASMA</code> y <code>PROTEGIDA</code>, y búsqueda manual.</sub>
+      <strong>Uygulama Merkezi (Kur • Güncelle • Kaldır) · App Center · Centro de Apps</strong><br><br>
+      <img src="docs/screenshots/app-center-dark.png" alt="WhyCrash App Center (Bulk Install, Update &amp; Deep Uninstaller)" width="100%"><br>
+      <sub><b>TR:</b> 138 doğrulanmış <code>winget</code> uygulaması, 6 hazır profil, canlı kurulu tespiti (winget + Registry), format öncesi <code>.json</code> yedek/geri yükleme, toplu güncelleme ve gömülü derin kaldırıcı.<br><b>EN:</b> 138 verified <code>winget</code> apps, 6 presets, live installed detection (winget + Registry), pre-format <code>.json</code> backup/restore, bulk updates, and embedded deep uninstaller.<br><b>ES:</b> 138 apps verificadas de <code>winget</code>, 6 paquetes rápidos, detección en vivo, respaldo/restauración <code>.json</code>, actualizaciones masivas y desinstalador profundo.</sub>
     </td>
   </tr>
   <tr>
@@ -213,6 +213,14 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🎉 v1.9.0 Büyük Güncelleme — Uygulama Merkezi (Kur • Güncelle • Kaldır)
+
+- **Format Sonrası Toplu Kurulum (`Kur`):** 10 kategori ve 6 hazır profil (*Temiz Kurulum, Oyuncu, Geliştirici, Öğrenci / Ofis, İçerik Üretici, Sistem Runtime*) ile yerel `winget` kataloğu üzerinden doğrulanmış **138 resmi uygulama**; canlı `winget search` ile katalog dışı uygulama arama, iptal edilebilir sessiz kurulum kuyruğu (`AppQueueDialog`) ve PowerShell betiği kopyalama.
+- **Format Öncesi Profil Yedekleme & Geri Yükleme (`.json`):** Kurulu PC uygulamalarını kişisel veri içermeden (kullanıcı adı/hostname/yerel yol yok) `.json` olarak yedekleyin; formattan sonra dosyayı WhyCrash üzerine sürükleyip bırakarak hepsini tek seferde geri yükleyin (standart Microsoft `winget export` JSON formatıyla da uyumludur).
+- **Toplu Güncelleme (`Güncelle`) & Gömülü Derin Kaldırıcı (`Kaldır`):** `winget upgrade` ile toplu güncelleme ve mevcut 6 katmanlı `UninstallerTabWidget` aynı **Uygulama Merkezi** sekmesi altında birleştirildi (`Storage → Kurulu Uygulamalar` bağlantısı korundu).
+- **Gelişmiş Kurulu Uygulama Tespiti:** `.EXE`/`.MSI` ve dil ekli paket kimlikleri (örn. `Mozilla.Thunderbird.tr`) otomatik eşleşir; `winget` dışında kalan uygulamalar (örn. Chrome Web App olarak kurulu `Google Drive`) için sürüm-korumalı Registry fallback eklendi.
+- **Tema & Görsel İyileştirmeler:** Koyu/açık tema için `QListWidget` ve özel beyaz tikli checkbox stilleri eklendi; gizli sekmeleri lazy güncelleyen tema geçişi optimizasyonuyla arayüz donması giderildi (`170/170` test).
 
 ### 🚀 v1.8.2 Güncelleme — En Yeni Resmi Sürücü Linkleri, Uygulama İçi Catalog, Pasif Ses Filtresi & Paralel Tarama
 
@@ -455,15 +463,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.8.2 paket içeriği (`releases/v1.8.2/`):** `WhyCrash.exe`, `WhyCrash-v1.8.2-win64.zip`, `WhyCrash-v1.8.2-win64.rar`, `SHA256SUMS.txt`
+- **v1.9.0 paket içeriği (`releases/v1.9.0/`):** `WhyCrash.exe`, `WhyCrash-v1.9.0-win64.zip`, `WhyCrash-v1.9.0-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.8.2 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.9.0 (`WhyCrash.exe`) SHA-256:**
 ```text
-7bf6f4600de0ec219d2dfd8aa5d5727fb25e3fb053f9ae9339a687369df28002
+6f342eb3673f8c32b768a5666d3d0b487ffea389fea35e0113a86fa5d84a6bfd
 ```
 
 ```powershell
@@ -490,6 +498,14 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🎉 v1.9.0 Major Update — App Center (Install • Update • Uninstall)
+
+- **Post-Format Bulk Install (`Install`):** Curated catalog of **138 verified official `winget` apps** across 10 categories and 6 one-click presets (*Fresh PC, Gaming, Developer, Student & Office, Creator, System Runtimes*), live `winget search`, cancellable silent queue dialog (`AppQueueDialog`), and PowerShell batch script copy.
+- **Pre-Format Backup & Restore Profiles (`.json`):** Export installed PC apps as a privacy-safe `.json` profile (no username, hostname, or local paths) and drag-and-drop it back onto WhyCrash after reinstalling Windows (compatible with both WhyCrash v1 and standard Microsoft `winget export` JSON).
+- **Bulk Updates (`Update`) & Embedded Deep Uninstaller (`Uninstall`):** Unified `winget upgrade` scanner/runner alongside the existing 6-layer `UninstallerTabWidget` in one **App Center** view (preserving `Storage → Installed Apps` deep-link).
+- **Smarter Installed Detection:** Normalizes `.EXE`/`.MSI` and BCP-47 locale suffixes (e.g., `Mozilla.Thunderbird.tr`) plus a conservative, version-pinned Windows Registry fallback for apps absent from `winget` (e.g., `Google Drive` installed as a Chrome web app).
+- **Theme & UI Polish:** Added dark/light `QListWidget` and custom-tick checkbox styling, live-translated status counters, and lazy inactive-tab theme switching to eliminate UI freeze (`170/170` tests passing).
 
 ### 🚀 v1.8.2 Update — Newest Official Driver Links, In-App Catalog, Inactive Audio Filter & Parallel Scan
 
@@ -721,9 +737,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.8.2):**
+- **SHA-256 (`WhyCrash.exe` v1.9.0):**
 ```text
-7bf6f4600de0ec219d2dfd8aa5d5727fb25e3fb053f9ae9339a687369df28002
+6f342eb3673f8c32b768a5666d3d0b487ffea389fea35e0113a86fa5d84a6bfd
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -735,6 +751,14 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🎉 Gran Actualización v1.9.0 — Centro de Apps (Instalar • Actualizar • Desinstalar)
+
+- **Instalación Masiva Post-Formateo (`Instalar`):** Catálogo con **138 apps oficiales verificadas de `winget`**, 10 categorías y 6 paquetes rápidos (*PC Nuevo, Gaming, Desarrollador, Estudio y Oficina, Creador, Runtimes del Sistema*), búsqueda en vivo de `winget`, cola silenciosa cancelable (`AppQueueDialog`) y copia de script PowerShell.
+- **Respaldo y Restauración de Perfiles (`.json`):** Exporta tus apps instaladas sin datos personales (sin usuario, equipo ni rutas locales) y arrastra el `.json` sobre WhyCrash tras reinstalar Windows (compatible también con `winget export`).
+- **Actualizaciones Masivas (`Actualizar`) y Desinstalador Integrado (`Desinstalar`):** Escáner/actualizador `winget upgrade` junto al Desinstalador Profundo de 6 capas dentro de una sola vista **Centro de Apps**.
+- **Detección Mejorada de Apps Instaladas:** Normaliza sufijos `.EXE`/`.MSI` y de idioma (p. ej. `Mozilla.Thunderbird.tr`) con respaldo conservador en el Registro de Windows para apps fuera de `winget` (p. ej. `Google Drive`).
+- **Mejoras de Tema e Interfaz:** Estilos oscuro/claro para `QListWidget` y casillas con marca personalizada, traducción en vivo de contadores y cambio de tema diferido para pestañas ocultas (`170/170` pruebas).
 
 ### 🚀 Actualización v1.8.2 — Enlaces Oficiales Recientes, Catálogo Integrado, Filtro de Audio Inactivo y Escaneo Paralelo
 
@@ -966,9 +990,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.8.2):**
+- **SHA-256 (`WhyCrash.exe` v1.9.0):**
 ```text
-7bf6f4600de0ec219d2dfd8aa5d5727fb25e3fb053f9ae9339a687369df28002
+6f342eb3673f8c32b768a5666d3d0b487ffea389fea35e0113a86fa5d84a6bfd
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -993,6 +1017,7 @@ WhyCrash/
 │   ├── startup_scanner.py      # Startup items & tightened overlay/anti-cheat/AV conflict detector
 │   ├── kernel_scanner.py       # 4-layer Ring 0 Mini Security Audit (advapi32, psapi, WinVerifyTrust, SHA-256, BYOVD)
 │   ├── uninstaller.py          # Deep uninstaller, 6-layer leftover & ghost scanner, .reg backup & safety guards
+│   ├── app_center.py           # App Center: winget catalog, installed detection, bulk queue, upgrades & JSON profiles
 │   ├── app_updater.py          # Privacy-first manual GitHub Releases update checker
 │   ├── ntfs_mft.py             # Pure-Python read-only NTFS $MFT scanner
 │   ├── storage_scanner.py      # Live drives, hybrid disk analyzer & installed apps reader
@@ -1019,6 +1044,8 @@ WhyCrash/
 │   ├── hardware_tools_tab.py   # Live Monitor (NVML/PDH), Boot/Battery, SMART/TBW & repair toolbox
 │   ├── storage_tab.py          # Storage & Apps: drives, folder tree, treemap, large files & apps
 │   ├── kernel_tab.py           # Ring 0 inspector: 5 KPIs, 7 cols, sig/BYOVD alerts & VirusTotal hash lookup
+│   ├── app_center_tab.py       # Unified App Center: Bulk Install, Bulk Update & embedded Deep Uninstaller
+│   ├── app_queue_dialog.py     # Live sequential winget install/upgrade queue dialog with cancel & log viewer
 │   ├── uninstaller_tab.py      # Deep app uninstaller, ghost/orphan scanner & custom uninstalled search
 │   ├── leftover_review_dialog.py # Grouped leftover preview modal (Recycle Bin + .reg backup)
 │   ├── incident_dialog.py      # Correlated incident timeline, repair links & AI root-cause
@@ -1032,9 +1059,11 @@ WhyCrash/
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 149-test unittest suite (17 files: core, UI, Ring 0, Uninstaller, XML, MFT, i18n)
-├── data/error_kb.json          # 95 audited trilingual (EN/TR/ES) diagnostic rules
-├── locales/{en,tr,es}.json     # UI catalogs (1020 keys x 3 languages)
+├── tests/                      # 170-test unittest suite (18 files: core, UI, App Center, Ring 0, Uninstaller, XML, MFT, i18n)
+├── data/
+│   ├── error_kb.json           # 95 audited trilingual (EN/TR/ES) diagnostic rules
+│   └── app_catalog.json        # 138 verified official winget apps (10 categories, 6 presets, EN/TR/ES)
+├── locales/{en,tr,es}.json     # UI catalogs (1157 keys x 3 languages)
 ├── assets/
 │   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
 │   └── icon.ico                # Multi-resolution Windows app icon

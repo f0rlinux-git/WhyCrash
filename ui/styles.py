@@ -2,6 +2,41 @@
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
+_CHECKMARK_URL: str | None = None
+
+
+def _get_checkmark_icon_url() -> str:
+    """Render a crisp 14x14 white checkmark PNG once in temp dir for QSS checkbox indicators."""
+    global _CHECKMARK_URL
+    if _CHECKMARK_URL is not None:
+        return _CHECKMARK_URL
+    try:
+        from PyQt6.QtCore import QPointF, Qt
+        from PyQt6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+
+        out = Path(tempfile.gettempdir()) / "whycrash_check_white_v1.png"
+        if not out.exists() or out.stat().st_size == 0:
+            img = QImage(28, 28, QImage.Format.Format_ARGB32)
+            img.fill(Qt.GlobalColor.transparent)
+            p = QPainter(img)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            pen = QPen(QColor("#ffffff"), 3.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+            p.setPen(pen)
+            path = QPainterPath()
+            path.moveTo(QPointF(6.2, 14.8))
+            path.lineTo(QPointF(11.6, 20.2))
+            path.lineTo(QPointF(21.8, 8.2))
+            p.drawPath(path)
+            p.end()
+            img.save(str(out), "PNG")
+        _CHECKMARK_URL = out.as_posix() if out.exists() else ""
+    except Exception:
+        _CHECKMARK_URL = ""
+    return _CHECKMARK_URL
+
 DARK_PALETTE: dict[str, str] = {
     "bg": "#090d16",
     "sidebar_bg": "#0e1422",
@@ -94,6 +129,9 @@ def get_stylesheet(theme: str) -> str:
     is_light = theme == "light"
     row_hover = "rgba(79, 70, 229, 0.06)" if is_light else "rgba(99, 102, 241, 0.10)"
     primary_focus = p["accent"] if is_light else p["accent"]
+    border_strong = "#cbd5e1" if is_light else "#334155"
+    chk_url = _get_checkmark_icon_url()
+    chk_image_rule = f'image: url("{chk_url}");' if chk_url else ""
     return f"""
 /* ── Base Canvas & Typography ─────────────────────────────────────────── */
 QMainWindow, QDialog {{
@@ -506,6 +544,61 @@ QCheckBox {{
 
 QCheckBox:focus {{
     outline: none;
+}}
+
+QCheckBox::indicator, QTableWidget::indicator, QTreeView::indicator {{
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background-color: {p['input_bg']};
+    border: 1.5px solid {border_strong};
+}}
+
+QCheckBox::indicator:hover, QTableWidget::indicator:hover, QTreeView::indicator:hover {{
+    border-color: {p['primary']};
+}}
+
+QCheckBox::indicator:checked, QTableWidget::indicator:checked, QTreeView::indicator:checked {{
+    background-color: {p['primary']};
+    border: 1.5px solid {p['primary']};
+    {chk_image_rule}
+}}
+
+QCheckBox::indicator:disabled, QTableWidget::indicator:disabled, QTreeView::indicator:disabled {{
+    background-color: {p['surface']};
+    border-color: {p['border']};
+}}
+
+QListWidget {{
+    background-color: {p['card']};
+    color: {p['text']};
+    border: 1px solid {p['border']};
+    border-radius: 10px;
+    padding: 6px;
+    outline: 0;
+    font-size: 12px;
+}}
+
+QListWidget:focus {{
+    border-color: {p['primary']};
+}}
+
+QListWidget::item {{
+    padding: 7px 10px;
+    margin-bottom: 2px;
+    border-radius: 7px;
+    color: {p['text']};
+    background-color: transparent;
+}}
+
+QListWidget::item:hover {{
+    background-color: {row_hover};
+}}
+
+QListWidget::item:selected {{
+    background-color: {p['primary_soft']};
+    color: {p['primary']};
+    font-weight: 700;
 }}
 
 /* ── Tabs (storage sub-tabs & fallback) ───────────────────────────────── */

@@ -1,0 +1,356 @@
+{
+  "schema": "whycrash-app-catalog-v1",
+  "categories": [
+    {
+      "id": "browsers",
+      "icon": "globe",
+      "name": { "en": "Web Browsers", "tr": "Web Tarayıcıları", "es": "Navegadores Web" }
+    },
+    {
+      "id": "runtimes",
+      "icon": "hardware",
+      "name": { "en": "System & Runtimes", "tr": "Sistem & Runtime", "es": "Sistema y Runtimes" }
+    },
+    {
+      "id": "utilities",
+      "icon": "tool",
+      "name": { "en": "Utilities", "tr": "Araçlar & Yardımcılar", "es": "Utilidades" }
+    },
+    {
+      "id": "communications",
+      "icon": "bell",
+      "name": { "en": "Communications", "tr": "İletişim", "es": "Comunicaciones" }
+    },
+    {
+      "id": "gaming",
+      "icon": "play",
+      "name": { "en": "Gaming & Launchers", "tr": "Oyun & Başlatıcılar", "es": "Juegos y Lanzadores" }
+    },
+    {
+      "id": "development",
+      "icon": "code",
+      "name": { "en": "Development", "tr": "Geliştirme", "es": "Desarrollo" }
+    },
+    {
+      "id": "multimedia",
+      "icon": "camera",
+      "name": { "en": "Media & Creative", "tr": "Medya & Yaratıcılık", "es": "Multimedia y Creatividad" }
+    },
+    {
+      "id": "documents",
+      "icon": "events",
+      "name": { "en": "Office & Documents", "tr": "Ofis & Belgeler", "es": "Oficina y Documentos" }
+    },
+    {
+      "id": "security",
+      "icon": "shield",
+      "name": { "en": "Privacy & Security", "tr": "Gizlilik & Güvenlik", "es": "Privacidad y Seguridad" }
+    },
+    {
+      "id": "cloud",
+      "icon": "cloud",
+      "name": { "en": "Cloud & Sync", "tr": "Bulut & Senkronizasyon", "es": "Nube y Sincronización" }
+    }
+  ],
+  "presets": [
+    {
+      "id": "fresh_pc",
+      "icon": "overview",
+      "name": { "en": "Fresh PC", "tr": "Temiz Kurulum", "es": "PC Nuevo" },
+      "desc": {
+        "en": "Essential browsers, archiver, media player, utilities & runtimes for a fresh Windows install.",
+        "tr": "Temiz Windows kurulumu için temel tarayıcı, arşiv, medya oynatıcı, yardımcı araçlar ve runtime paketleri.",
+        "es": "Navegadores esenciales, compresor, reproductor, utilidades y runtimes para un Windows recién instalado."
+      },
+      "app_ids": [
+        "Mozilla.Firefox",
+        "7zip.7zip",
+        "voidtools.Everything",
+        "Notepad++.Notepad++",
+        "VideoLAN.VLC",
+        "ShareX.ShareX",
+        "Microsoft.PowerToys",
+        "Microsoft.WindowsTerminal",
+        "LocalSend.LocalSend",
+        "Bitwarden.Bitwarden",
+        "SumatraPDF.SumatraPDF",
+        "Microsoft.VCRedist.2015+.x64",
+        "Microsoft.VCRedist.2015+.x86",
+        "Microsoft.DotNet.DesktopRuntime.8"
+      ]
+    },
+    {
+      "id": "gaming",
+      "icon": "play",
+      "name": { "en": "Gaming", "tr": "Oyuncu", "es": "Gaming" },
+      "desc": {
+        "en": "Major game launchers, voice chat, hardware monitoring & required gaming runtimes.",
+        "tr": "Başlıca oyun başlatıcıları, sesli sohbet, donanım izleme ve oyun runtime paketleri.",
+        "es": "Principales lanzadores, chat de voz, monitoreo de hardware y runtimes para juegos."
+      },
+      "app_ids": [
+        "Valve.Steam",
+        "EpicGames.EpicGamesLauncher",
+        "ElectronicArts.EADesktop",
+        "Ubisoft.Connect",
+        "GOG.Galaxy",
+        "Blizzard.BattleNet",
+        "Discord.Discord",
+        "Guru3D.Afterburner",
+        "REALiX.HWiNFO",
+        "Microsoft.DirectX",
+        "Microsoft.VCRedist.2015+.x64",
+        "Microsoft.VCRedist.2015+.x86",
+        "Microsoft.VCRedist.2013.x64",
+        "Microsoft.VCRedist.2013.x86"
+      ]
+    },
+    {
+      "id": "developer",
+      "icon": "code",
+      "name": { "en": "Developer", "tr": "Geliştirici", "es": "Desarrollador" },
+      "desc": {
+        "en": "Code editors, Git, runtimes, containers, API & database clients.",
+        "tr": "Kod editörleri, Git, programlama dilleri, konteyner, API ve veritabanı araçları.",
+        "es": "Editores de código, Git, lenguajes, contenedores, clientes API y bases de datos."
+      },
+      "app_ids": [
+        "Microsoft.VisualStudioCode",
+        "Git.Git",
+        "GitHub.GitHubDesktop",
+        "GitHub.cli",
+        "Microsoft.WindowsTerminal",
+        "Microsoft.PowerShell",
+        "Python.Python.3.12",
+        "OpenJS.NodeJS.LTS",
+        "Docker.DockerDesktop",
+        "Postman.Postman",
+        "DBeaver.DBeaver.Community",
+        "7zip.7zip",
+        "Notepad++.Notepad++",
+        "WinMerge.WinMerge"
+      ]
+    },
+    {
+      "id": "student_office",
+      "icon": "events",
+      "name": { "en": "Student & Office", "tr": "Öğrenci / Ofis", "es": "Estudio y Oficina" },
+      "desc": {
+        "en": "Office suites, PDF tools, note-taking, flashcards & video conferencing.",
+        "tr": "Ofis paketleri, PDF araçları, not alma, çalışma kartları ve görüntülü görüşme uygulamaları.",
+        "es": "Suites ofimáticas, herramientas PDF, notas, tarjetas de estudio y videollamadas."
+      },
+      "app_ids": [
+        "TheDocumentFoundation.LibreOffice",
+        "SumatraPDF.SumatraPDF",
+        "geeksoftwareGmbH.PDF24Creator",
+        "Obsidian.Obsidian",
+        "Anki.Anki",
+        "DigitalScholar.Zotero",
+        "Zoom.Zoom",
+        "Microsoft.Teams",
+        "7zip.7zip",
+        "LocalSend.LocalSend",
+        "Mozilla.Thunderbird"
+      ]
+    },
+    {
+      "id": "creator",
+      "icon": "camera",
+      "name": { "en": "Creator", "tr": "İçerik Üretici", "es": "Creador" },
+      "desc": {
+        "en": "Recording, streaming, video/audio editing, 3D & graphics production stack.",
+        "tr": "Kayıt, yayın, video/ses kurgu, 3D ve grafik tasarım üretim araçları.",
+        "es": "Grabación, streaming, edición de video/audio, 3D y diseño gráfico."
+      },
+      "app_ids": [
+        "OBSProject.OBSStudio",
+        "Audacity.Audacity",
+        "HandBrake.HandBrake",
+        "Gyan.FFmpeg",
+        "GIMP.GIMP.3",
+        "Inkscape.Inkscape",
+        "KDE.Krita",
+        "BlenderFoundation.Blender",
+        "KDE.Kdenlive",
+        "dotPDN.PaintDotNet",
+        "ShareX.ShareX",
+        "VideoLAN.VLC"
+      ]
+    },
+    {
+      "id": "runtimes",
+      "icon": "hardware",
+      "name": { "en": "System Runtimes", "tr": "Sistem Runtime", "es": "Runtimes del Sistema" },
+      "desc": {
+        "en": "Core Visual C++, .NET, DirectX & debugging packages that fix missing DLL crashes.",
+        "tr": "Eksik DLL ve uygulama çökmelerini çözen Visual C++, .NET, DirectX ve hata ayıklama paketleri.",
+        "es": "Paquetes Visual C++, .NET, DirectX y depuración que corrigen errores de DLL faltantes."
+      },
+      "app_ids": [
+        "Microsoft.VCRedist.2015+.x64",
+        "Microsoft.VCRedist.2015+.x86",
+        "Microsoft.VCRedist.2013.x64",
+        "Microsoft.VCRedist.2013.x86",
+        "Microsoft.VCRedist.2010.x64",
+        "Microsoft.VCRedist.2010.x86",
+        "Microsoft.DotNet.Runtime.8",
+        "Microsoft.DotNet.DesktopRuntime.8",
+        "Microsoft.DotNet.DesktopRuntime.9",
+        "Microsoft.DirectX",
+        "Microsoft.WinDbg",
+        "Microsoft.Sysinternals.ProcessExplorer",
+        "Microsoft.Sysinternals.Autoruns"
+      ]
+    }
+  ],
+  "apps": [
+    { "id": "Mozilla.Firefox", "name": "Firefox", "publisher": "Mozilla", "category": "browsers", "popular": true, "desc": { "en": "Fast, privacy-focused open-source web browser", "tr": "Hızlı, gizlilik odaklı açık kaynak tarayıcı", "es": "Navegador rápido y de código abierto centrado en la privacidad" } },
+    { "id": "Google.Chrome", "name": "Google Chrome", "publisher": "Google", "category": "browsers", "popular": true, "desc": { "en": "Popular Chromium web browser by Google", "tr": "Google'ın yaygın Chromium tabanlı tarayıcısı", "es": "Popular navegador web Chromium de Google" } },
+    { "id": "Brave.Brave", "name": "Brave", "publisher": "Brave Software", "category": "browsers", "popular": true, "desc": { "en": "Privacy browser with built-in ad & tracker blocker", "tr": "Yerleşik reklam ve izleyici engelleyicili tarayıcı", "es": "Navegador privado con bloqueador de anuncios integrado" } },
+    { "id": "Microsoft.Edge", "name": "Microsoft Edge", "publisher": "Microsoft", "category": "browsers", "popular": false, "desc": { "en": "Chromium-based browser built for Windows", "tr": "Windows için Chromium tabanlı tarayıcı", "es": "Navegador basado en Chromium para Windows" } },
+    { "id": "Vivaldi.Vivaldi", "name": "Vivaldi", "publisher": "Vivaldi", "category": "browsers", "popular": false, "desc": { "en": "Highly customizable browser for power users", "tr": "Gelişmiş kullanıcılar için özelleştirilebilir tarayıcı", "es": "Navegador altamente personalizable" } },
+    { "id": "Opera.OperaGX", "name": "Opera GX", "publisher": "Opera", "category": "browsers", "popular": false, "desc": { "en": "Gaming browser with RAM, CPU & network limiters", "tr": "RAM, CPU ve ağ sınırlayıcılı oyuncu tarayıcısı", "es": "Navegador gamer con limitadores de RAM y CPU" } },
+    { "id": "LibreWolf.LibreWolf", "name": "LibreWolf", "publisher": "LibreWolf", "category": "browsers", "popular": false, "desc": { "en": "Hardened Firefox fork focused on privacy", "tr": "Gizlilik için güçlendirilmiş Firefox sürümü", "es": "Bifurcación endurecida de Firefox centrada en privacidad" } },
+    { "id": "TorProject.TorBrowser", "name": "Tor Browser", "publisher": "Tor Project", "category": "browsers", "popular": false, "desc": { "en": "Anonymous browsing over the Tor network", "tr": "Tor ağı üzerinden anonim web gezintisi", "es": "Navegación anónima a través de la red Tor" } },
+
+    { "id": "Microsoft.VCRedist.2015+.x64", "name": "Visual C++ 2015-2022 (x64)", "publisher": "Microsoft", "category": "runtimes", "popular": true, "desc": { "en": "Required 64-bit runtime for most Windows apps & games", "tr": "Çoğu 64-bit uygulama ve oyun için gerekli runtime", "es": "Runtime de 64 bits necesario para apps y juegos" } },
+    { "id": "Microsoft.VCRedist.2015+.x86", "name": "Visual C++ 2015-2022 (x86)", "publisher": "Microsoft", "category": "runtimes", "popular": true, "desc": { "en": "Required 32-bit runtime for Windows apps & games", "tr": "32-bit uygulama ve oyunlar için gerekli runtime", "es": "Runtime de 32 bits necesario para apps y juegos" } },
+    { "id": "Microsoft.VCRedist.2013.x64", "name": "Visual C++ 2013 (x64)", "publisher": "Microsoft", "category": "runtimes", "popular": true, "desc": { "en": "Fixes missing msvcr120.dll errors (64-bit)", "tr": "Eksik msvcr120.dll hatalarını giderir (64-bit)", "es": "Corrige errores de msvcr120.dll (64 bits)" } },
+    { "id": "Microsoft.VCRedist.2013.x86", "name": "Visual C++ 2013 (x86)", "publisher": "Microsoft", "category": "runtimes", "popular": false, "desc": { "en": "Fixes missing msvcr120.dll errors (32-bit)", "tr": "Eksik msvcr120.dll hatalarını giderir (32-bit)", "es": "Corrige errores de msvcr120.dll (32 bits)" } },
+    { "id": "Microsoft.VCRedist.2010.x64", "name": "Visual C++ 2010 (x64)", "publisher": "Microsoft", "category": "runtimes", "popular": false, "desc": { "en": "Legacy msvcr100.dll runtime (64-bit)", "tr": "Eski oyun/uygulamalar için msvcr100.dll (64-bit)", "es": "Runtime heredado msvcr100.dll (64 bits)" } },
+    { "id": "Microsoft.VCRedist.2010.x86", "name": "Visual C++ 2010 (x86)", "publisher": "Microsoft", "category": "runtimes", "popular": false, "desc": { "en": "Legacy msvcr100.dll runtime (32-bit)", "tr": "Eski oyun/uygulamalar için msvcr100.dll (32-bit)", "es": "Runtime heredado msvcr100.dll (32 bits)" } },
+    { "id": "Microsoft.DotNet.Runtime.8", "name": ".NET Runtime 8", "publisher": "Microsoft", "category": "runtimes", "popular": true, "desc": { "en": ".NET 8 core runtime for console & backend apps", "tr": "Konsol ve servis uygulamaları için .NET 8 runtime", "es": "Runtime base .NET 8 para aplicaciones" } },
+    { "id": "Microsoft.DotNet.DesktopRuntime.8", "name": ".NET Desktop Runtime 8", "publisher": "Microsoft", "category": "runtimes", "popular": true, "desc": { "en": "Required by modern Windows desktop apps (LTS)", "tr": "Modern Windows masaüstü uygulamaları için .NET 8 (LTS)", "es": "Requerido por apps modernas de escritorio (LTS)" } },
+    { "id": "Microsoft.DotNet.DesktopRuntime.9", "name": ".NET Desktop Runtime 9", "publisher": "Microsoft", "category": "runtimes", "popular": false, "desc": { "en": "Latest .NET 9 desktop runtime", "tr": "En güncel .NET 9 masaüstü çalışma ortamı", "es": "Último runtime de escritorio .NET 9" } },
+    { "id": "Microsoft.DotNet.SDK.8", "name": ".NET SDK 8", "publisher": "Microsoft", "category": "runtimes", "popular": false, "desc": { "en": "Software development kit for building .NET 8 apps", "tr": ".NET 8 uygulamaları geliştirmek için SDK", "es": "Kit de desarrollo para crear apps .NET 8" } },
+    { "id": "Microsoft.DirectX", "name": "DirectX End-User Runtime", "publisher": "Microsoft", "category": "runtimes", "popular": true, "desc": { "en": "Legacy DirectX 9/10/11 DLLs for older games", "tr": "Eski oyunlar için DirectX 9/10/11 DLL paketleri", "es": "DLLs heredadas de DirectX 9/10/11 para juegos" } },
+    { "id": "Microsoft.WinDbg", "name": "WinDbg", "publisher": "Microsoft", "category": "runtimes", "popular": true, "desc": { "en": "Official Windows debugger for BSOD minidumps", "tr": "BSOD minidump analizi için resmi hata ayıklayıcı", "es": "Depurador oficial de Windows para volcados BSOD" } },
+    { "id": "Microsoft.Sysinternals.ProcessExplorer", "name": "Process Explorer", "publisher": "Microsoft", "category": "runtimes", "popular": false, "desc": { "en": "Advanced process, handle & DLL inspector", "tr": "Gelişmiş işlem, handle ve DLL inceleme aracı", "es": "Inspector avanzado de procesos y DLLs" } },
+    { "id": "Microsoft.Sysinternals.Autoruns", "name": "Autoruns", "publisher": "Microsoft", "category": "runtimes", "popular": false, "desc": { "en": "Comprehensive Windows startup & driver entry viewer", "tr": "Detaylı başlangıç ve sürücü girişi görüntüleyici", "es": "Visor completo de inicio y controladores" } },
+    { "id": "EclipseAdoptium.Temurin.21.JDK", "name": "Eclipse Temurin JDK 21", "publisher": "Eclipse Adoptium", "category": "runtimes", "popular": false, "desc": { "en": "OpenJDK 21 LTS runtime & development kit", "tr": "OpenJDK 21 LTS çalışma ortamı ve SDK", "es": "Runtime y JDK OpenJDK 21 LTS" } },
+    { "id": "CodecGuide.K-LiteCodecPack.Standard", "name": "K-Lite Codec Pack Standard", "publisher": "Codec Guide", "category": "runtimes", "popular": false, "desc": { "en": "Audio and video codec bundle with MPC-HC", "tr": "MPC-HC içeren ses ve video kodek paketi", "es": "Paquete de códecs de audio y video con MPC-HC" } },
+
+    { "id": "7zip.7zip", "name": "7-Zip", "publisher": "Igor Pavlov", "category": "utilities", "popular": true, "desc": { "en": "Fast, lightweight open-source file archiver", "tr": "Hızlı, hafif ve açık kaynak arşivleyici", "es": "Compresor de archivos ligero y de código abierto" } },
+    { "id": "M2Team.NanaZip", "name": "NanaZip", "publisher": "M2Team", "category": "utilities", "popular": false, "desc": { "en": "Modern 7-Zip fork with Windows 11 context menu", "tr": "Windows 11 sağ tık menülü modern 7-Zip sürümü", "es": "Bifurcación moderna de 7-Zip para Windows 11" } },
+    { "id": "RARLab.WinRAR", "name": "WinRAR", "publisher": "RARLab", "category": "utilities", "popular": true, "desc": { "en": "Classic RAR & ZIP archive utility", "tr": "Klasik RAR ve ZIP arşiv programı", "es": "Utilidad clásica de archivos RAR y ZIP" } },
+    { "id": "voidtools.Everything", "name": "Everything", "publisher": "voidtools", "category": "utilities", "popular": true, "desc": { "en": "Instant NTFS filename search engine", "tr": "Anlık NTFS dosya adı arama motoru", "es": "Buscador instantáneo de archivos NTFS" } },
+    { "id": "AntibodySoftware.WizTree", "name": "WizTree", "publisher": "Antibody Software", "category": "utilities", "popular": true, "desc": { "en": "Ultra-fast disk space analyzer using NTFS MFT", "tr": "NTFS MFT ile ultra hızlı disk alanı analiz aracı", "es": "Analizador ultrarrápido de espacio en disco" } },
+    { "id": "Notepad++.Notepad++", "name": "Notepad++", "publisher": "Don Ho", "category": "utilities", "popular": true, "desc": { "en": "Lightweight text & source code editor", "tr": "Hafif metin ve kaynak kod düzenleyici", "es": "Editor ligero de texto y código fuente" } },
+    { "id": "Microsoft.PowerToys", "name": "Microsoft PowerToys", "publisher": "Microsoft", "category": "utilities", "popular": true, "desc": { "en": "FancyZones, PowerToys Run & Windows productivity tools", "tr": "FancyZones ve gelişmiş Windows üretkenlik araçları", "es": "Suite oficial de utilidades de productividad" } },
+    { "id": "Microsoft.WindowsTerminal", "name": "Windows Terminal", "publisher": "Microsoft", "category": "utilities", "popular": true, "desc": { "en": "Modern tabbed terminal for PowerShell, CMD & WSL", "tr": "PowerShell, CMD ve WSL için sekmeli modern terminal", "es": "Terminal moderno con pestañas para Windows" } },
+    { "id": "Microsoft.PowerShell", "name": "PowerShell 7", "publisher": "Microsoft", "category": "utilities", "popular": false, "desc": { "en": "Latest cross-platform PowerShell shell", "tr": "Güncel çapraz platform PowerShell sürümü", "es": "Última versión multiplataforma de PowerShell" } },
+    { "id": "ShareX.ShareX", "name": "ShareX", "publisher": "ShareX Team", "category": "utilities", "popular": true, "desc": { "en": "Open-source screenshots, screen recording & workflows", "tr": "Açık kaynak ekran görüntüsü ve kayıt aracı", "es": "Capturas de pantalla y grabación de código abierto" } },
+    { "id": "LocalSend.LocalSend", "name": "LocalSend", "publisher": "LocalSend", "category": "utilities", "popular": true, "desc": { "en": "AirDrop-like encrypted LAN file sharing", "tr": "Yerel ağda şifreli hızlı dosya paylaşımı", "es": "Envío rápido y cifrado de archivos por LAN" } },
+    { "id": "Rufus.Rufus", "name": "Rufus", "publisher": "Pete Batard", "category": "utilities", "popular": true, "desc": { "en": "Create bootable Windows & Linux USB drives", "tr": "Önyüklenebilir Windows ve Linux USB oluşturucu", "es": "Creador de unidades USB de arranque" } },
+    { "id": "Ventoy.Ventoy", "name": "Ventoy", "publisher": "Ventoy", "category": "utilities", "popular": false, "desc": { "en": "Multi-boot ISO USB drive creator", "tr": "Çoklu ISO destekli boot USB aracı", "es": "Creador de USB multi-arranque con ISOs" } },
+    { "id": "Balena.Etcher", "name": "balenaEtcher", "publisher": "Balena", "category": "utilities", "popular": false, "desc": { "en": "Simple OS image flasher for USB & SD cards", "tr": "USB ve SD kartlara kolay imaj yazdırıcı", "es": "Grabador sencillo de imágenes para USB y SD" } },
+    { "id": "qBittorrent.qBittorrent", "name": "qBittorrent", "publisher": "qBittorrent", "category": "utilities", "popular": true, "desc": { "en": "Ad-free open-source BitTorrent client", "tr": "Reklamsız açık kaynak BitTorrent istemcisi", "es": "Cliente BitTorrent de código abierto sin anuncios" } },
+    { "id": "AnyDesk.AnyDesk", "name": "AnyDesk", "publisher": "AnyDesk", "category": "utilities", "popular": false, "desc": { "en": "Fast remote desktop support tool", "tr": "Hızlı uzak masaüstü bağlantı aracı", "es": "Herramienta rápida de escritorio remoto" } },
+    { "id": "CPUID.CPU-Z", "name": "CPU-Z", "publisher": "CPUID", "category": "utilities", "popular": true, "desc": { "en": "Detailed CPU, motherboard & RAM info", "tr": "Detaylı CPU, anakart ve RAM bilgi aracı", "es": "Información detallada de CPU, placa y RAM" } },
+    { "id": "TechPowerUp.GPU-Z", "name": "GPU-Z", "publisher": "TechPowerUp", "category": "utilities", "popular": true, "desc": { "en": "Graphics card specs & sensor monitoring", "tr": "Ekran kartı özellikleri ve sensör izleyici", "es": "Especificaciones y sensores de la GPU" } },
+    { "id": "REALiX.HWiNFO", "name": "HWiNFO", "publisher": "REALiX", "category": "utilities", "popular": true, "desc": { "en": "Comprehensive hardware diagnostics & sensors", "tr": "Kapsamlı donanım tanılama ve sensör izleme", "es": "Diagnóstico completo y sensores de hardware" } },
+    { "id": "CrystalDewWorld.CrystalDiskInfo", "name": "CrystalDiskInfo", "publisher": "Crystal Dew World", "category": "utilities", "popular": true, "desc": { "en": "SSD/HDD SMART health & temperature monitor", "tr": "SSD/HDD SMART sağlığı ve sıcaklık izleyici", "es": "Monitor de salud SMART y temperatura de discos" } },
+    { "id": "CrystalDewWorld.CrystalDiskMark", "name": "CrystalDiskMark", "publisher": "Crystal Dew World", "category": "utilities", "popular": false, "desc": { "en": "Storage read/write speed benchmark", "tr": "Disk okuma/yazma hızı test aracı", "es": "Prueba de velocidad de lectura y escritura" } },
+    { "id": "Rem0o.FanControl", "name": "Fan Control", "publisher": "Rem0o", "category": "utilities", "popular": false, "desc": { "en": "Custom GPU/CPU fan curve controller", "tr": "Özelleştirilebilir fan eğrisi kontrol aracı", "es": "Controlador avanzado de curvas de ventiladores" } },
+    { "id": "AutoHotkey.AutoHotkey", "name": "AutoHotkey", "publisher": "AutoHotkey", "category": "utilities", "popular": false, "desc": { "en": "Windows automation & hotkey scripting language", "tr": "Windows otomasyon ve kısayol betik dili", "es": "Lenguaje de automatización y atajos de teclado" } },
+    { "id": "Ditto.Ditto", "name": "Ditto", "publisher": "Scott Brogden", "category": "utilities", "popular": false, "desc": { "en": "Searchable clipboard history manager", "tr": "Aranabilir pano geçmişi yöneticisi", "es": "Gestor buscable del historial del portapapeles" } },
+    { "id": "Flow-Launcher.Flow-Launcher", "name": "Flow Launcher", "publisher": "Flow Launcher", "category": "utilities", "popular": false, "desc": { "en": "Fast keyboard app launcher & plugin ecosystem", "tr": "Hızlı klavye uygulama başlatıcısı", "es": "Lanzador rápido por teclado con complementos" } },
+    { "id": "FilesCommunity.Files", "name": "Files", "publisher": "Files Community", "category": "utilities", "popular": false, "desc": { "en": "Modern tabbed Windows file manager", "tr": "Sekmeli modern Windows dosya yöneticisi", "es": "Explorador moderno con pestañas para Windows" } },
+    { "id": "BleachBit.BleachBit", "name": "BleachBit", "publisher": "BleachBit", "category": "utilities", "popular": false, "desc": { "en": "Open-source disk cleaner & privacy tool", "tr": "Açık kaynak disk temizleme ve gizlilik aracı", "es": "Limpiador de disco de código abierto" } },
+    { "id": "Henry++.MemReduct", "name": "Mem Reduct", "publisher": "Henry++", "category": "utilities", "popular": false, "desc": { "en": "Lightweight RAM usage monitor & cleaner", "tr": "Hafif RAM izleme ve temizleme aracı", "es": "Monitor ligero y limpiador de memoria RAM" } },
+
+    { "id": "Discord.Discord", "name": "Discord", "publisher": "Discord", "category": "communications", "popular": true, "desc": { "en": "Voice, video & community chat platform", "tr": "Sesli, görüntülü ve topluluk sohbet platformu", "es": "Plataforma de chat de voz, video y comunidades" } },
+    { "id": "Telegram.TelegramDesktop", "name": "Telegram Desktop", "publisher": "Telegram", "category": "communications", "popular": true, "desc": { "en": "Fast cloud-synced messaging client", "tr": "Hızlı bulut tabanlı mesajlaşma uygulaması", "es": "Cliente rápido de mensajería sincronizado" } },
+    { "id": "OpenWhisperSystems.Signal", "name": "Signal", "publisher": "Signal Foundation", "category": "communications", "popular": false, "desc": { "en": "End-to-end encrypted private messenger", "tr": "Uçtan uca şifreli gizlilik odaklı mesajlaşma", "es": "Mensajería privada con cifrado extremo a extremo" } },
+    { "id": "SlackTechnologies.Slack", "name": "Slack", "publisher": "Slack", "category": "communications", "popular": false, "desc": { "en": "Team messaging & workspace collaboration", "tr": "Ekip içi mesajlaşma ve iş birliği aracı", "es": "Mensajería y colaboración para equipos" } },
+    { "id": "Zoom.Zoom", "name": "Zoom", "publisher": "Zoom", "category": "communications", "popular": true, "desc": { "en": "Video conferencing & online meetings", "tr": "Görüntülü görüşme ve çevrimiçi toplantı", "es": "Videoconferencias y reuniones en línea" } },
+    { "id": "Microsoft.Teams", "name": "Microsoft Teams", "publisher": "Microsoft", "category": "communications", "popular": false, "desc": { "en": "Meetings, calls & team collaboration hub", "tr": "Toplantı, arama ve ekip çalışma merkezi", "es": "Reuniones, llamadas y colaboración en equipo" } },
+    { "id": "Mozilla.Thunderbird", "name": "Thunderbird", "publisher": "Mozilla", "category": "communications", "popular": true, "desc": { "en": "Open-source email, calendar & RSS client", "tr": "Açık kaynak e-posta, takvim ve RSS istemcisi", "es": "Cliente de correo, calendario y RSS de código abierto" } },
+
+    { "id": "Valve.Steam", "name": "Steam", "publisher": "Valve", "category": "gaming", "popular": true, "desc": { "en": "Largest PC gaming storefront & launcher", "tr": "En büyük PC oyun mağazası ve başlatıcısı", "es": "La mayor tienda y lanzador de juegos de PC" } },
+    { "id": "EpicGames.EpicGamesLauncher", "name": "Epic Games Launcher", "publisher": "Epic Games", "category": "gaming", "popular": true, "desc": { "en": "Epic Games Store & Unreal Engine hub", "tr": "Epic Games Store ve Unreal Engine başlatıcısı", "es": "Tienda Epic Games y centro de Unreal Engine" } },
+    { "id": "ElectronicArts.EADesktop", "name": "EA App", "publisher": "Electronic Arts", "category": "gaming", "popular": false, "desc": { "en": "Official Electronic Arts PC game launcher", "tr": "Resmi EA PC oyun başlatıcısı", "es": "Lanzador oficial de PC de Electronic Arts" } },
+    { "id": "Ubisoft.Connect", "name": "Ubisoft Connect", "publisher": "Ubisoft", "category": "gaming", "popular": false, "desc": { "en": "Official Ubisoft PC launcher & overlay", "tr": "Resmi Ubisoft PC oyun başlatıcısı", "es": "Lanzador oficial de PC de Ubisoft" } },
+    { "id": "GOG.Galaxy", "name": "GOG Galaxy", "publisher": "GOG", "category": "gaming", "popular": false, "desc": { "en": "DRM-free game store & unified library", "tr": "DRM'siz oyun mağazası ve birleşik kütüphane", "es": "Tienda sin DRM y biblioteca unificada" } },
+    { "id": "Blizzard.BattleNet", "name": "Battle.net", "publisher": "Blizzard", "category": "gaming", "popular": false, "desc": { "en": "Launcher for Blizzard & Activision titles", "tr": "Blizzard ve Activision oyun başlatıcısı", "es": "Lanzador de juegos de Blizzard y Activision" } },
+    { "id": "Playnite.Playnite", "name": "Playnite", "publisher": "Josef Nemec", "category": "gaming", "popular": false, "desc": { "en": "Open-source unified video game library manager", "tr": "Açık kaynak birleşik oyun kütüphanesi yöneticisi", "es": "Gestor unificado de biblioteca de juegos" } },
+    { "id": "HeroicGamesLauncher.HeroicGamesLauncher", "name": "Heroic Games Launcher", "publisher": "Heroic", "category": "gaming", "popular": false, "desc": { "en": "Open-source launcher for Epic, GOG & Amazon", "tr": "Epic, GOG ve Amazon için açık kaynak başlatıcı", "es": "Lanzador abierto para Epic, GOG y Amazon" } },
+    { "id": "PrismLauncher.PrismLauncher", "name": "Prism Launcher", "publisher": "Prism Launcher", "category": "gaming", "popular": false, "desc": { "en": "Custom Minecraft launcher with modpack support", "tr": "Mod paketi destekli Minecraft başlatıcısı", "es": "Lanzador de Minecraft con soporte de modpacks" } },
+    { "id": "Guru3D.Afterburner", "name": "MSI Afterburner", "publisher": "MSI / Guru3D", "category": "gaming", "popular": true, "desc": { "en": "GPU overclocking, undervolting & FPS overlay", "tr": "GPU hız aşırtma ve oyun içi FPS göstergesi", "es": "Overclock de GPU y superposición de FPS" } },
+    { "id": "MoonlightGameStreamingProject.Moonlight", "name": "Moonlight", "publisher": "Moonlight", "category": "gaming", "popular": false, "desc": { "en": "Low-latency local/remote game streaming client", "tr": "Düşük gecikmeli oyun akışı istemcisi", "es": "Cliente de streaming de juegos de baja latencia" } },
+    { "id": "Parsec.Parsec", "name": "Parsec", "publisher": "Parsec", "category": "gaming", "popular": false, "desc": { "en": "Ultra-low-latency remote desktop for gaming", "tr": "Oyun için düşük gecikmeli uzak bağlantı", "es": "Escritorio remoto de baja latencia para jugar" } },
+
+    { "id": "Microsoft.VisualStudioCode", "name": "Visual Studio Code", "publisher": "Microsoft", "category": "development", "popular": true, "desc": { "en": "Extensible code editor for every language", "tr": "Her dil için eklenti destekli kod editörü", "es": "Editor de código extensible para todo lenguaje" } },
+    { "id": "Git.Git", "name": "Git", "publisher": "Git Project", "category": "development", "popular": true, "desc": { "en": "Distributed version control system", "tr": "Dağıtık sürüm kontrol sistemi", "es": "Sistema de control de versiones distribuido" } },
+    { "id": "GitHub.GitHubDesktop", "name": "GitHub Desktop", "publisher": "GitHub", "category": "development", "popular": false, "desc": { "en": "Simple visual Git & GitHub client", "tr": "Görsel Git ve GitHub masaüstü istemcisi", "es": "Cliente visual sencillo para Git y GitHub" } },
+    { "id": "GitHub.cli", "name": "GitHub CLI", "publisher": "GitHub", "category": "development", "popular": false, "desc": { "en": "Official command-line tool for GitHub", "tr": "GitHub için resmi komut satırı aracı", "es": "Herramienta oficial de línea de comandos de GitHub" } },
+    { "id": "Python.Python.3.12", "name": "Python 3.12", "publisher": "Python Software Foundation", "category": "development", "popular": true, "desc": { "en": "Python programming language & pip", "tr": "Python programlama dili ve pip paket yöneticisi", "es": "Lenguaje de programación Python y pip" } },
+    { "id": "OpenJS.NodeJS.LTS", "name": "Node.js (LTS)", "publisher": "OpenJS", "category": "development", "popular": true, "desc": { "en": "JavaScript runtime (Long-Term Support)", "tr": "JavaScript çalışma ortamı (Uzun Süreli Destek)", "es": "Entorno de ejecución JavaScript (LTS)" } },
+    { "id": "GoLang.Go", "name": "Go", "publisher": "Google", "category": "development", "popular": false, "desc": { "en": "Go programming language toolchain", "tr": "Go programlama dili araç seti", "es": "Conjunto de herramientas del lenguaje Go" } },
+    { "id": "Rustlang.Rustup", "name": "Rustup", "publisher": "Rust Project", "category": "development", "popular": false, "desc": { "en": "Official Rust toolchain installer", "tr": "Resmi Rust araç zinciri kurucusu", "es": "Instalador oficial de la cadena de herramientas Rust" } },
+    { "id": "Docker.DockerDesktop", "name": "Docker Desktop", "publisher": "Docker", "category": "development", "popular": true, "desc": { "en": "Build, run & manage containers locally", "tr": "Yerel konteyner oluşturma ve yönetme aracı", "es": "Crea, ejecuta y gestiona contenedores localmente" } },
+    { "id": "Postman.Postman", "name": "Postman", "publisher": "Postman", "category": "development", "popular": false, "desc": { "en": "API testing, mocking & documentation client", "tr": "API test etme ve dokümantasyon istemcisi", "es": "Cliente para pruebas y documentación de APIs" } },
+    { "id": "DBeaver.DBeaver.Community", "name": "DBeaver Community", "publisher": "DBeaver", "category": "development", "popular": false, "desc": { "en": "Universal SQL & database manager", "tr": "Evrensel SQL ve veritabanı yönetim aracı", "es": "Gestor universal de SQL y bases de datos" } },
+    { "id": "DBBrowserForSQLite.DBBrowserForSQLite", "name": "DB Browser for SQLite", "publisher": "SQLite Browser", "category": "development", "popular": false, "desc": { "en": "Visual editor for SQLite database files", "tr": "SQLite veritabanları için görsel düzenleyici", "es": "Editor visual para bases de datos SQLite" } },
+    { "id": "JetBrains.Toolbox", "name": "JetBrains Toolbox", "publisher": "JetBrains", "category": "development", "popular": false, "desc": { "en": "Manage PyCharm, IntelliJ, WebStorm & Rider", "tr": "PyCharm, IntelliJ, WebStorm ve Rider yöneticisi", "es": "Gestiona PyCharm, IntelliJ, WebStorm y Rider" } },
+    { "id": "SublimeHQ.SublimeText.4", "name": "Sublime Text 4", "publisher": "Sublime HQ", "category": "development", "popular": false, "desc": { "en": "Ultra-responsive text & code editor", "tr": "Ultra hızlı metin ve kod editörü", "es": "Editor de texto y código ultrarrápido" } },
+    { "id": "Neovim.Neovim", "name": "Neovim", "publisher": "Neovim", "category": "development", "popular": false, "desc": { "en": "Modern Lua-extensible Vim editor", "tr": "Lua ile genişletilebilir modern Vim editörü", "es": "Editor Vim moderno extensible con Lua" } },
+    { "id": "WinSCP.WinSCP", "name": "WinSCP", "publisher": "Martin Prikryl", "category": "development", "popular": false, "desc": { "en": "SFTP, SCP & FTP file transfer client", "tr": "SFTP, SCP ve FTP dosya aktarım istemcisi", "es": "Cliente SFTP, SCP y FTP para Windows" } },
+    { "id": "PuTTY.PuTTY", "name": "PuTTY", "publisher": "Simon Tatham", "category": "development", "popular": false, "desc": { "en": "Classic SSH & serial terminal client", "tr": "Klasik SSH ve seri port istemcisi", "es": "Cliente clásico de SSH y terminal serie" } },
+    { "id": "WiresharkFoundation.Wireshark", "name": "Wireshark", "publisher": "Wireshark", "category": "development", "popular": false, "desc": { "en": "Network protocol & packet analyzer", "tr": "Ağ protokolü ve paket analiz aracı", "es": "Analizador de protocolos y paquetes de red" } },
+    { "id": "WinMerge.WinMerge", "name": "WinMerge", "publisher": "WinMerge", "category": "development", "popular": false, "desc": { "en": "Visual file & folder diff/merge tool", "tr": "Görsel dosya ve klasör karşılaştırma aracı", "es": "Herramienta visual de comparación y fusión" } },
+
+    { "id": "VideoLAN.VLC", "name": "VLC media player", "publisher": "VideoLAN", "category": "multimedia", "popular": true, "desc": { "en": "Universal open-source video & audio player", "tr": "Tüm formatları oynatan açık kaynak medya oynatıcı", "es": "Reproductor universal de video y audio" } },
+    { "id": "Spotify.Spotify", "name": "Spotify", "publisher": "Spotify", "category": "multimedia", "popular": true, "desc": { "en": "Music, podcasts & playlist streaming", "tr": "Müzik, podcast ve çalma listesi akışı", "es": "Streaming de música y pódcasts" } },
+    { "id": "AIMP.AIMP", "name": "AIMP", "publisher": "AIMP DevTeam", "category": "multimedia", "popular": false, "desc": { "en": "Lightweight high-fidelity audio player", "tr": "Hafif ve yüksek kaliteli müzik oynatıcı", "es": "Reproductor ligero de audio de alta fidelidad" } },
+    { "id": "OBSProject.OBSStudio", "name": "OBS Studio", "publisher": "OBS Project", "category": "multimedia", "popular": true, "desc": { "en": "Screen recording & live streaming studio", "tr": "Ekran kaydı ve canlı yayın stüdyosu", "es": "Estudio de grabación y transmisión en vivo" } },
+    { "id": "Audacity.Audacity", "name": "Audacity", "publisher": "Audacity Team", "category": "multimedia", "popular": true, "desc": { "en": "Free multi-track audio editor & recorder", "tr": "Ücretsiz çok kanallı ses kayıt ve kurgu aracı", "es": "Editor y grabador multipista de audio gratuito" } },
+    { "id": "HandBrake.HandBrake", "name": "HandBrake", "publisher": "HandBrake Team", "category": "multimedia", "popular": true, "desc": { "en": "Open-source video transcoder & compressor", "tr": "Açık kaynak video dönüştürücü ve sıkıştırıcı", "es": "Transcodificador y compresor de video abierto" } },
+    { "id": "Gyan.FFmpeg", "name": "FFmpeg", "publisher": "Gyan", "category": "multimedia", "popular": false, "desc": { "en": "CLI multimedia converter & encoding engine", "tr": "Komut satırı medya dönüştürme motoru", "es": "Motor de línea de comandos para multimedia" } },
+    { "id": "GIMP.GIMP.3", "name": "GIMP 3", "publisher": "GIMP Team", "category": "multimedia", "popular": true, "desc": { "en": "Open-source image & photo editor", "tr": "Açık kaynak görsel ve fotoğraf düzenleyici", "es": "Editor de imágenes y fotos de código abierto" } },
+    { "id": "dotPDN.PaintDotNet", "name": "Paint.NET", "publisher": "dotPDN", "category": "multimedia", "popular": true, "desc": { "en": "Fast layer-based image editor for Windows", "tr": "Windows için hızlı katmanlı resim düzenleyici", "es": "Editor rápido de imágenes con capas" } },
+    { "id": "Inkscape.Inkscape", "name": "Inkscape", "publisher": "Inkscape", "category": "multimedia", "popular": false, "desc": { "en": "Professional SVG vector graphics editor", "tr": "Profesyonel SVG vektör grafik editörü", "es": "Editor profesional de gráficos vectoriales SVG" } },
+    { "id": "KDE.Krita", "name": "Krita", "publisher": "KDE", "category": "multimedia", "popular": false, "desc": { "en": "Digital painting & illustration studio", "tr": "Dijital çizim ve illüstrasyon programı", "es": "Estudio de pintura digital e ilustración" } },
+    { "id": "BlenderFoundation.Blender", "name": "Blender", "publisher": "Blender Foundation", "category": "multimedia", "popular": false, "desc": { "en": "3D modeling, animation, VFX & rendering suite", "tr": "3D modelleme, animasyon ve render stüdyosu", "es": "Suite de modelado 3D, animación y renderizado" } },
+    { "id": "KDE.Kdenlive", "name": "Kdenlive", "publisher": "KDE", "category": "multimedia", "popular": false, "desc": { "en": "Open-source multi-track video editor", "tr": "Açık kaynak çok kanallı video düzenleyici", "es": "Editor de video multipista de código abierto" } },
+    { "id": "Meltytech.Shotcut", "name": "Shotcut", "publisher": "Meltytech", "category": "multimedia", "popular": false, "desc": { "en": "Cross-platform nonlinear video editor", "tr": "Çapraz platform video kurgu aracı", "es": "Editor de video no lineal multiplataforma" } },
+    { "id": "IrfanSkiljan.IrfanView", "name": "IrfanView", "publisher": "Irfan Skiljan", "category": "multimedia", "popular": false, "desc": { "en": "Ultra-fast classic image viewer & converter", "tr": "Ultra hızlı klasik görsel görüntüleyici", "es": "Visor y conversor clásico ultrarrápido" } },
+    { "id": "DuongDieuPhap.ImageGlass", "name": "ImageGlass", "publisher": "ImageGlass", "category": "multimedia", "popular": false, "desc": { "en": "Modern lightweight image viewer (WebP, RAW)", "tr": "Modern hafif görsel görüntüleyici (WebP, RAW)", "es": "Visor de imágenes moderno y ligero" } },
+    { "id": "FastStone.Viewer", "name": "FastStone Image Viewer", "publisher": "FastStone", "category": "multimedia", "popular": false, "desc": { "en": "Feature-rich image browser & batch editor", "tr": "Toplu düzenleme destekli resim tarayıcısı", "es": "Explorador de imágenes con edición por lotes" } },
+    { "id": "XnSoft.XnViewMP", "name": "XnView MP", "publisher": "XnSoft", "category": "multimedia", "popular": false, "desc": { "en": "Organize & convert 500+ image formats", "tr": "500+ görsel formatını yönet ve dönüştür", "es": "Organiza y convierte más de 500 formatos" } },
+
+    { "id": "TheDocumentFoundation.LibreOffice", "name": "LibreOffice", "publisher": "The Document Foundation", "category": "documents", "popular": true, "desc": { "en": "Full free Office suite (Writer, Calc, Impress)", "tr": "Ücretsiz tam ofis paketi (Writer, Calc, Impress)", "es": "Suite ofimática gratuita completa" } },
+    { "id": "ONLYOFFICE.DesktopEditors", "name": "ONLYOFFICE", "publisher": "Ascensio System", "category": "documents", "popular": false, "desc": { "en": "Modern Office suite with high DOCX compatibility", "tr": "Yüksek DOCX uyumluluğuna sahip modern ofis", "es": "Suite moderna con alta compatibilidad DOCX" } },
+    { "id": "SumatraPDF.SumatraPDF", "name": "SumatraPDF", "publisher": "Krzysztof Kowalczyk", "category": "documents", "popular": true, "desc": { "en": "Instant, featherweight PDF & ePub reader", "tr": "Anlık açılan hafif PDF ve ePub okuyucu", "es": "Lector PDF y ePub ultrarrápido y ligero" } },
+    { "id": "Adobe.Acrobat.Reader.64-bit", "name": "Adobe Acrobat Reader", "publisher": "Adobe", "category": "documents", "popular": true, "desc": { "en": "Official Adobe PDF viewer & signer (64-bit)", "tr": "Resmi Adobe PDF görüntüleyici ve imzalayıcı", "es": "Visor oficial de PDF de Adobe (64 bits)" } },
+    { "id": "Foxit.FoxitReader", "name": "Foxit PDF Reader", "publisher": "Foxit", "category": "documents", "popular": false, "desc": { "en": "Fast PDF reader with annotation tools", "tr": "Not alma destekli hızlı PDF okuyucu", "es": "Lector PDF rápido con herramientas de anotación" } },
+    { "id": "geeksoftwareGmbH.PDF24Creator", "name": "PDF24 Creator", "publisher": "geek software", "category": "documents", "popular": true, "desc": { "en": "Offline PDF merge, split, compress & OCR toolbox", "tr": "Çevrimdışı PDF birleştirme, bölme ve sıkıştırma", "es": "Caja de herramientas PDF sin conexión" } },
+    { "id": "Obsidian.Obsidian", "name": "Obsidian", "publisher": "Obsidian", "category": "documents", "popular": true, "desc": { "en": "Local-first Markdown notes & knowledge graph", "tr": "Yerel Markdown not ve bilgi grafiği uygulaması", "es": "Notas Markdown locales y grafo de conocimiento" } },
+    { "id": "Notion.Notion", "name": "Notion", "publisher": "Notion Labs", "category": "documents", "popular": false, "desc": { "en": "All-in-one docs, wikis & project workspace", "tr": "Belge, wiki ve proje çalışma alanı", "es": "Documentos, wikis y espacio de proyectos" } },
+    { "id": "Joplin.Joplin", "name": "Joplin", "publisher": "Laurent Cozic", "category": "documents", "popular": false, "desc": { "en": "Open-source encrypted note-taking app", "tr": "Açık kaynak şifreli not alma uygulaması", "es": "Aplicación abierta de notas cifradas" } },
+    { "id": "calibre.calibre", "name": "calibre", "publisher": "Kovid Goyal", "category": "documents", "popular": false, "desc": { "en": "E-book library manager & format converter", "tr": "E-kitap kütüphane yöneticisi ve dönüştürücü", "es": "Gestor y conversor de biblioteca de libros" } },
+    { "id": "Anki.Anki", "name": "Anki", "publisher": "Anki", "category": "documents", "popular": false, "desc": { "en": "Spaced-repetition study flashcards", "tr": "Aralıklı tekrar destekli çalışma kartları", "es": "Tarjetas de estudio con repetición espaciada" } },
+    { "id": "DigitalScholar.Zotero", "name": "Zotero", "publisher": "Digital Scholar", "category": "documents", "popular": false, "desc": { "en": "Research citation & reference manager", "tr": "Akademik kaynakça ve referans yöneticisi", "es": "Gestor de citas y referencias de investigación" } },
+
+    { "id": "Bitwarden.Bitwarden", "name": "Bitwarden", "publisher": "Bitwarden", "category": "security", "popular": true, "desc": { "en": "Open-source password manager & vault", "tr": "Açık kaynak parola yöneticisi ve kasa", "es": "Gestor de contraseñas de código abierto" } },
+    { "id": "KeePassXCTeam.KeePassXC", "name": "KeePassXC", "publisher": "KeePassXC Team", "category": "security", "popular": false, "desc": { "en": "Offline encrypted local password database", "tr": "Çevrimdışı şifreli yerel parola veritabanı", "es": "Base de datos local y cifrada de contraseñas" } },
+    { "id": "AgileBits.1Password", "name": "1Password", "publisher": "1Password", "category": "security", "popular": false, "desc": { "en": "Cross-platform password & passkey manager", "tr": "Çapraz platform parola ve geçiş anahtarı", "es": "Gestor multiplataforma de contraseñas" } },
+    { "id": "Cloudflare.Warp", "name": "Cloudflare WARP", "publisher": "Cloudflare", "category": "security", "popular": true, "desc": { "en": "Fast encrypted DNS & connection privacy client", "tr": "Hızlı şifreli DNS ve gizlilik istemcisi", "es": "Cliente rápido de DNS cifrado y privacidad" } },
+    { "id": "Proton.ProtonVPN", "name": "Proton VPN", "publisher": "Proton", "category": "security", "popular": true, "desc": { "en": "Privacy-first VPN with free tier", "tr": "Ücretsiz katmanlı gizlilik odaklı VPN", "es": "VPN enfocada en privacidad con plan gratuito" } },
+    { "id": "MullvadVPN.MullvadVPN", "name": "Mullvad VPN", "publisher": "Mullvad", "category": "security", "popular": false, "desc": { "en": "Anonymous no-email VPN service", "tr": "E-posta istemeyen anonim VPN istemcisi", "es": "Servicio VPN anónimo sin correo electrónico" } },
+    { "id": "Tailscale.Tailscale", "name": "Tailscale", "publisher": "Tailscale", "category": "security", "popular": false, "desc": { "en": "Zero-config WireGuard mesh VPN for devices", "tr": "Cihazlar arası kolay WireGuard mesh VPN", "es": "VPN en malla WireGuard sin configuración" } },
+    { "id": "WireGuard.WireGuard", "name": "WireGuard", "publisher": "WireGuard", "category": "security", "popular": false, "desc": { "en": "Minimal, high-speed modern VPN client", "tr": "Minimal ve yüksek hızlı modern VPN istemcisi", "es": "Cliente VPN moderno, mínimo y rápido" } },
+    { "id": "OpenVPNTechnologies.OpenVPNConnect", "name": "OpenVPN Connect", "publisher": "OpenVPN", "category": "security", "popular": false, "desc": { "en": "Official OpenVPN client for Windows", "tr": "Windows için resmi OpenVPN istemcisi", "es": "Cliente oficial OpenVPN para Windows" } },
+    { "id": "Malwarebytes.Malwarebytes", "name": "Malwarebytes", "publisher": "Malwarebytes", "category": "security", "popular": true, "desc": { "en": "On-demand malware & PUP scanner", "tr": "İsteğe bağlı zararlı yazılım ve PUP tarayıcı", "es": "Escáner bajo demanda de malware y PUP" } },
+    { "id": "IDRIX.VeraCrypt", "name": "VeraCrypt", "publisher": "IDRIX", "category": "security", "popular": false, "desc": { "en": "Open-source disk & container encryption", "tr": "Açık kaynak disk ve kasa şifreleme aracı", "es": "Cifrado de discos y contenedores abierto" } },
+    { "id": "Cryptomator.Cryptomator", "name": "Cryptomator", "publisher": "Cryptomator", "category": "security", "popular": false, "desc": { "en": "Client-side encryption for cloud folders", "tr": "Bulut klasörleri için istemci tarafı şifreleme", "es": "Cifrado en cliente para carpetas en la nube" } },
+    { "id": "Henry++.simplewall", "name": "simplewall", "publisher": "Henry++", "category": "security", "popular": false, "desc": { "en": "Lightweight Windows Filtering Platform firewall", "tr": "Hafif Windows güvenlik duvarı arayüzü", "es": "Firewall ligero basado en WFP para Windows" } },
+
+    { "id": "Google.GoogleDrive", "name": "Google Drive", "publisher": "Google", "category": "cloud", "popular": true, "desc": { "en": "Sync Google Drive files to File Explorer", "tr": "Google Drive dosyalarını Gezgin'de senkronla", "es": "Sincroniza Google Drive en el Explorador" } },
+    { "id": "Dropbox.Dropbox", "name": "Dropbox", "publisher": "Dropbox", "category": "cloud", "popular": false, "desc": { "en": "Cloud storage & file sync desktop app", "tr": "Bulut depolama ve dosya eşitleme uygulaması", "es": "Almacenamiento en la nube y sincronización" } },
+    { "id": "Microsoft.OneDrive", "name": "Microsoft OneDrive", "publisher": "Microsoft", "category": "cloud", "popular": false, "desc": { "en": "Integrated Windows cloud backup & sync", "tr": "Windows ile entegre bulut yedekleme", "es": "Copia y sincronización en la nube de Windows" } },
+    { "id": "Nextcloud.NextcloudDesktop", "name": "Nextcloud Desktop", "publisher": "Nextcloud", "category": "cloud", "popular": false, "desc": { "en": "Self-hosted open-source cloud sync client", "tr": "Kendi sunucunuz için açık kaynak bulut istemcisi", "es": "Cliente abierto de nube autoalojada" } },
+    { "id": "Rclone.Rclone", "name": "Rclone", "publisher": "Nick Craig-Wood", "category": "cloud", "popular": false, "desc": { "en": "Power-user CLI sync for 70+ cloud providers", "tr": "70+ bulut sağlayıcısı için komut satırı aracı", "es": "Sincronización CLI para más de 70 nubes" } }
+  ]
+}

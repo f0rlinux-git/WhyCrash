@@ -27,7 +27,7 @@ class TestV14Integration(unittest.TestCase):
         return win
 
     def test_app_version_and_demo_hardware_fields(self) -> None:
-        self.assertEqual(APP_VERSION, "1.8.2")
+        self.assertEqual(APP_VERSION, "1.9.0")
         win = self._make_window(demo=True)
         try:
             self.assertIsNotNone(win._report)
@@ -68,7 +68,8 @@ class TestV14Integration(unittest.TestCase):
             self.assertEqual(win.stack.count(), 9)
             self.assertIs(win.stack.widget(6), win.storage_tab)
             self.assertIs(win.stack.widget(7), win.kernel_tab)
-            self.assertIs(win.stack.widget(8), win.uninstaller_tab)
+            self.assertIs(win.stack.widget(8), win.app_center_tab)
+            self.assertIs(win.app_center_tab.uninstaller_tab, win.uninstaller_tab)
 
             for lang in ("en", "tr", "es"):
                 win._tr.set_language(lang)
