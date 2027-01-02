@@ -77,7 +77,7 @@ from core.storage_scanner import (
 )
 from core.utils import format_bytes, subprocess_flags
 from ui.icons import make_icon, make_pixmap
-from ui.styles import get_palette
+from ui.styles import FlowLayout, get_palette
 
 _CATEGORY_COLORS_DARK: dict[str, str] = {
     "games": "#8b5cf6",
@@ -727,8 +727,8 @@ class DonutChartWidget(QWidget):
         self._bg_ring = QColor("#1e293b")
         self._text_color = QColor("#f8fafc")
         self._muted_color = QColor("#94a3b8")
-        self.setMinimumSize(196, 196)
-        self.setMaximumSize(224, 224)
+        self.setMinimumSize(160, 160)
+        self.setMaximumSize(208, 208)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def set_theme_colors(self, bg_ring: str, text_color: str, muted_color: str) -> None:
@@ -810,7 +810,7 @@ class _DriveCardWidget(QFrame):
         self._theme = "dark"
         self.setObjectName("driveCard")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumWidth(205)
+        self.setMinimumWidth(180)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
         lay = QVBoxLayout(self)
@@ -953,6 +953,7 @@ class StorageAppsTabWidget(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         page = QWidget()
+        page.setMinimumWidth(0)
         lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 0, 6, 10)
         lay.setSpacing(10)
@@ -961,15 +962,15 @@ class StorageAppsTabWidget(QWidget):
         drives_card = QFrame()
         drives_card.setProperty("card", True)
         dl = QVBoxLayout(drives_card)
-        dl.setContentsMargins(16, 12, 16, 12)
+        dl.setContentsMargins(14, 10, 14, 10)
         dl.setSpacing(8)
 
-        dh = QHBoxLayout()
-        dh.setSpacing(7)
+        dh = FlowLayout(margin=0, h_spacing=7, v_spacing=6)
         self.drives_icon_lbl = QLabel()
         self.drives_icon_lbl.setFixedSize(16, 16)
         self.drives_title_lbl = QLabel()
         self.drives_title_lbl.setObjectName("sectionTitle")
+        self.drives_title_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.drives_count_badge = QLabel("0")
         self.drives_count_badge.setObjectName("badgePill")
         self.refresh_drives_btn = QPushButton()
@@ -979,12 +980,10 @@ class StorageAppsTabWidget(QWidget):
         dh.addWidget(self.drives_icon_lbl)
         dh.addWidget(self.drives_title_lbl)
         dh.addWidget(self.drives_count_badge)
-        dh.addStretch(1)
         dh.addWidget(self.refresh_drives_btn)
         dl.addLayout(dh)
 
-        self.drives_grid = QGridLayout()
-        self.drives_grid.setSpacing(10)
+        self.drives_grid = FlowLayout(margin=0, h_spacing=8, v_spacing=8)
         dl.addLayout(self.drives_grid)
 
         self.drives_empty_lbl = QLabel()
@@ -997,15 +996,15 @@ class StorageAppsTabWidget(QWidget):
         ctrl_card = QFrame()
         ctrl_card.setProperty("card", True)
         cl = QVBoxLayout(ctrl_card)
-        cl.setContentsMargins(16, 10, 16, 10)
+        cl.setContentsMargins(14, 10, 14, 10)
         cl.setSpacing(6)
 
-        sh = QHBoxLayout()
-        sh.setSpacing(8)
+        sh = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
         self.space_icon_lbl = QLabel()
         self.space_icon_lbl.setFixedSize(16, 16)
         self.space_title_lbl = QLabel()
         self.space_title_lbl.setObjectName("sectionTitle")
+        self.space_title_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.selected_drive_badge = QLabel("—")
         self.selected_drive_badge.setObjectName("badgePill")
         self.engine_badge = QLabel()
@@ -1032,7 +1031,6 @@ class StorageAppsTabWidget(QWidget):
         sh.addWidget(self.space_title_lbl)
         sh.addWidget(self.selected_drive_badge)
         sh.addWidget(self.engine_badge)
-        sh.addStretch(1)
         sh.addWidget(self.show_win_cb)
         sh.addWidget(self.analyze_btn)
         sh.addWidget(self.stop_scan_btn)
@@ -1040,6 +1038,7 @@ class StorageAppsTabWidget(QWidget):
 
         self.scan_status_lbl = QLabel()
         self.scan_status_lbl.setObjectName("mutedLabel")
+        self.scan_status_lbl.setWordWrap(True)
         cl.addWidget(self.scan_status_lbl)
         lay.addWidget(ctrl_card)
 
@@ -1062,26 +1061,27 @@ class StorageAppsTabWidget(QWidget):
         sl.setContentsMargins(16, 14, 16, 14)
         sl.setSpacing(12)
 
-        chart_row = QHBoxLayout()
-        chart_row.setSpacing(18)
+        chart_row = FlowLayout(margin=0, h_spacing=14, v_spacing=10)
         self.donut = DonutChartWidget()
-        chart_row.addWidget(self.donut, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+        chart_row.addWidget(self.donut)
 
         cats_wrap = QWidget()
+        cats_wrap.setMinimumWidth(260)
+        cats_wrap.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.cats_layout = QVBoxLayout(cats_wrap)
         self.cats_layout.setContentsMargins(0, 4, 0, 4)
         self.cats_layout.setSpacing(7)
-        chart_row.addWidget(cats_wrap, 1)
+        chart_row.addWidget(cats_wrap)
         sl.addLayout(chart_row)
 
         self.folders_title_lbl = QLabel()
         self.folders_title_lbl.setObjectName("kpiLabel")
         self.folders_hint_lbl = QLabel()
         self.folders_hint_lbl.setObjectName("mutedLabel")
+        self.folders_hint_lbl.setWordWrap(True)
         self.folders_hint_lbl.setStyleSheet("font-size: 11px;")
-        fh = QHBoxLayout()
+        fh = FlowLayout(margin=0, h_spacing=8, v_spacing=4)
         fh.addWidget(self.folders_title_lbl)
-        fh.addStretch(1)
         fh.addWidget(self.folders_hint_lbl)
         sl.addLayout(fh)
 
@@ -1115,13 +1115,14 @@ class StorageAppsTabWidget(QWidget):
         vl.setSpacing(8)
 
         splitter = QSplitter(Qt.Orientation.Vertical)
-        splitter.setMinimumHeight(520)
+        splitter.setMinimumHeight(340)
 
         # Top: lazy folder tree
         self.tree_model = StorageTreeModel(self._theme, self)
         self.pct_delegate = PercentBarDelegate(self._theme, self)
 
         self.tree_view = QTreeView()
+        self.tree_view.setMinimumWidth(0)
         self.tree_view.setModel(self.tree_model)
         self.tree_view.setItemDelegateForColumn(1, self.pct_delegate)
         self.tree_view.setAlternatingRowColors(True)
@@ -1130,7 +1131,7 @@ class StorageAppsTabWidget(QWidget):
         self.tree_view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.tree_view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.tree_view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.tree_view.setMinimumHeight(230)
+        self.tree_view.setMinimumHeight(160)
         self.tree_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree_view.customContextMenuRequested.connect(self._on_tree_context_menu)
         self.tree_view.clicked.connect(self._on_tree_clicked)
@@ -1152,20 +1153,18 @@ class StorageAppsTabWidget(QWidget):
         ml.setContentsMargins(0, 6, 0, 0)
         ml.setSpacing(6)
 
-        bc_row = QHBoxLayout()
-        bc_row.setSpacing(6)
+        bc_row = FlowLayout(margin=0, h_spacing=6, v_spacing=4)
         self.treemap_title_lbl = QLabel()
         self.treemap_title_lbl.setObjectName("kpiLabel")
         self.treemap_up_btn = QPushButton()
         self.treemap_up_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.treemap_up_btn.setFixedHeight(24)
         self.treemap_up_btn.clicked.connect(self._treemap_go_up)
-        self.breadcrumb_layout = QHBoxLayout()
-        self.breadcrumb_layout.setSpacing(4)
+        self.breadcrumb_wrap = QWidget()
+        self.breadcrumb_layout = FlowLayout(self.breadcrumb_wrap, margin=0, h_spacing=4, v_spacing=4)
         bc_row.addWidget(self.treemap_title_lbl)
         bc_row.addWidget(self.treemap_up_btn)
-        bc_row.addLayout(self.breadcrumb_layout)
-        bc_row.addStretch(1)
+        bc_row.addWidget(self.breadcrumb_wrap)
         ml.addLayout(bc_row)
 
         self.treemap = SquarifiedTreemapWidget(self._theme, self)
@@ -1187,26 +1186,26 @@ class StorageAppsTabWidget(QWidget):
         vl.setSpacing(10)
 
         splitter = QSplitter(Qt.Orientation.Vertical)
-        splitter.setMinimumHeight(500)
+        splitter.setMinimumHeight(340)
 
         # Top 100 Largest Files
         top_w = QWidget()
         tl = QVBoxLayout(top_w)
         tl.setContentsMargins(0, 0, 0, 4)
         tl.setSpacing(6)
-        fh = QHBoxLayout()
-        fh.setSpacing(8)
+        fh = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
         self.largest_title_lbl = QLabel()
         self.largest_title_lbl.setObjectName("kpiLabel")
         self.files_count_badge = QLabel("0")
         self.files_count_badge.setObjectName("badgePill")
         self.files_search_edit = QLineEdit()
+        self.files_search_edit.setMinimumWidth(140)
+        self.files_search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.files_search_edit.setClearButtonEnabled(True)
         self.files_search_edit.setMaximumWidth(320)
         self.files_search_edit.textChanged.connect(self._render_largest_files_table)
         fh.addWidget(self.largest_title_lbl)
         fh.addWidget(self.files_count_badge)
-        fh.addStretch(1)
         fh.addWidget(self.files_search_edit)
         tl.addLayout(fh)
 
@@ -1274,8 +1273,7 @@ class StorageAppsTabWidget(QWidget):
         al.setContentsMargins(16, 12, 16, 14)
         al.setSpacing(10)
 
-        ah = QHBoxLayout()
-        ah.setSpacing(8)
+        ah = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
         self.apps_icon_lbl = QLabel()
         self.apps_icon_lbl.setFixedSize(16, 16)
         self.apps_title_lbl = QLabel()
@@ -1285,16 +1283,16 @@ class StorageAppsTabWidget(QWidget):
         ah.addWidget(self.apps_icon_lbl)
         ah.addWidget(self.apps_title_lbl)
         ah.addWidget(self.apps_summary_badge)
-        ah.addStretch(1)
 
         self.apps_search_edit = QLineEdit()
         self.apps_search_edit.setClearButtonEnabled(True)
-        self.apps_search_edit.setMinimumWidth(220)
+        self.apps_search_edit.setMinimumWidth(140)
+        self.apps_search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.apps_search_edit.textChanged.connect(self._render_apps_table)
         ah.addWidget(self.apps_search_edit)
 
         self.apps_drive_combo = QComboBox()
-        self.apps_drive_combo.setMinimumWidth(115)
+        self.apps_drive_combo.setMinimumWidth(100)
         self.apps_drive_combo.currentIndexChanged.connect(self._render_apps_table)
         ah.addWidget(self.apps_drive_combo)
 
@@ -1307,6 +1305,7 @@ class StorageAppsTabWidget(QWidget):
         al.addLayout(ah)
 
         self.apps_table = QTableWidget()
+        self.apps_table.setMinimumWidth(0)
         self.apps_table.setColumnCount(5)
         self.apps_table.setAlternatingRowColors(True)
         self.apps_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -1315,15 +1314,18 @@ class StorageAppsTabWidget(QWidget):
         self.apps_table.verticalHeader().setVisible(False)
         self.apps_table.verticalHeader().setDefaultSectionSize(30)
         self.apps_table.setShowGrid(False)
-        self.apps_table.setMinimumHeight(240)
+        self.apps_table.setMinimumHeight(180)
         self.apps_table.itemSelectionChanged.connect(self._sync_uninst_button)
         ap_hdr = self.apps_table.horizontalHeader()
         ap_hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         ap_hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-        self.apps_table.setColumnWidth(1, 200)
-        ap_hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        ap_hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        ap_hdr.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        self.apps_table.setColumnWidth(1, 170)
+        ap_hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        self.apps_table.setColumnWidth(2, 95)
+        ap_hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
+        self.apps_table.setColumnWidth(3, 64)
+        ap_hdr.setSectionResizeMode(4, QHeaderView.ResizeMode.Interactive)
+        self.apps_table.setColumnWidth(4, 86)
         al.addWidget(self.apps_table, 1)
         return apps_card
 
@@ -1541,12 +1543,11 @@ class StorageAppsTabWidget(QWidget):
         if not self._volumes:
             return
 
-        cols = max(1, min(4, len(self._volumes)))
-        for idx, vol in enumerate(self._volumes):
+        for vol in self._volumes:
             card = _DriveCardWidget(vol, self._tr)
             card.apply_style(self._theme, vol.letter == self._selected_drive)
             card.clicked.connect(self._on_drive_selected)
-            self.drives_grid.addWidget(card, idx // cols, idx % cols)
+            self.drives_grid.addWidget(card)
             self._drive_cards[vol.letter] = card
 
     def _on_drive_selected(self, letter: str) -> None:
@@ -1742,7 +1743,8 @@ class StorageAppsTabWidget(QWidget):
                 dot.setFixedSize(10, 10)
                 dot.setStyleSheet(f"background:{col}; border-radius:5px; border:none;")
                 name_lbl = QLabel(tr.t(f"storage.cat_{c.key}"))
-                name_lbl.setFixedWidth(185)
+                name_lbl.setMinimumWidth(105)
+                name_lbl.setMaximumWidth(155)
                 name_lbl.setStyleSheet("font-size: 12px; font-weight: 600; border:none;")
                 bar = QProgressBar()
                 bar.setRange(0, 1000)
@@ -1755,7 +1757,8 @@ class StorageAppsTabWidget(QWidget):
                 )
                 val_lbl = QLabel(f"{format_bytes(c.bytes_used)}  ({pct:.1f}%)")
                 val_lbl.setFont(self._mono_font)
-                val_lbl.setFixedWidth(145)
+                val_lbl.setMinimumWidth(100)
+                val_lbl.setMaximumWidth(135)
                 val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 val_lbl.setStyleSheet(f"color:{p['text_muted']}; font-size:11px; border:none;")
 

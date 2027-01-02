@@ -105,6 +105,11 @@ class SystemHardwareInfo:
     tpm_version: str = ""
     secure_boot: str = "unknown"  # "enabled" | "disabled" | "legacy" | "unknown"
     vbs_enabled: bool | None = None
+    hvci_enabled: bool | None = None
+    iommu_enabled: bool | None = None
+    iommu_source: str = ""  # "DMAR" | "IVRS" | "IORT" | "DMA" | "DMAR+DMA" | "IVRS+DMA" | ""
+    dma_protection_enabled: bool | None = None
+    test_signing_enabled: bool | None = None
     fast_startup: bool | None = None
     hags_enabled: bool | None = None
     pagefile_mode: str = "unknown"  # "system_managed" | "custom" | "disabled" | "unknown"
@@ -223,6 +228,13 @@ class _TPM_DEVICE_INFO(ctypes.Structure):
     ]
 
 
+class _SYSTEM_CODEINTEGRITY_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("Length", ctypes.c_uint32),
+        ("CodeIntegrityOptions", ctypes.c_uint32),
+    ]
+
+
 def _map_smbios_ram_type(code: int | None) -> str:
     if code is None:
         return ""
@@ -310,6 +322,173 @@ def _probe_tpm_tbs() -> tuple[str, str]:
     return "unknown", ""
 
 
+def _probe_code_integrity() -> dict[str, bool | None]:
+    """Query active HVCI (Memory Integrity) and Test Signing flags via NtQuerySystemInformation."""
+    empty: dict[str, bool | None] = {"hvci_running": None, "test_signing": None}
+    if sys.platform != "win32":
+        return empty
+    try:
+        ntdll = ctypes.WinDLL("ntdll")
+        ntdll.NtQuerySystemInformation.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        ntdll.NtQuerySystemInformation.restype = ctypes.c_int32
+        sci = _SYSTEM_CODEINTEGRITY_INFORMATION(ctypes.sizeof(_SYSTEM_CODEINTEGRITY_INFORMATION), 0)
+        ret_len = ctypes.c_uint32(0)
+        # SystemCodeIntegrityInformation = 103 (0x67)
+        status = int(ntdll.NtQuerySystemInformation(103, ctypes.byref(sci), ctypes.sizeof(sci), ctypes.byref(ret_len)))
+        if status == 0:
+            opts = int(sci.CodeIntegrityOptions)
+            return {
+                "hvci_running": bool(opts & 0x00000400),  # CODEINTEGRITY_OPTION_HVCI_KMCI_ENABLED
+                "test_signing": bool(opts & 0x00000002),  # CODEINTEGRITY_OPTION_TESTSIGN
+            }
+    except Exception:
+        pass
+    return empty
+
+
+def _probe_acpi_iommu() -> tuple[bool | None, str]:
+    """Detect firmware-exposed IOMMU ACPI tables (DMAR/IVRS/IORT) without admin rights."""
+    if sys.platform != "win32":
+        return None, ""
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.EnumSystemFirmwareTables.argtypes = [ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32]
+        k32.EnumSystemFirmwareTables.restype = ctypes.c_uint32
+        acpi_provider = struct.unpack(">I", b"ACPI")[0]  # 0x41435049
+        size = int(k32.EnumSystemFirmwareTables(acpi_provider, None, 0))
+        if size == 0 or size % 4 != 0 or size > 65536:
+            return None, ""
+        buf = ctypes.create_string_buffer(size)
+        got = int(k32.EnumSystemFirmwareTables(acpi_provider, buf, size))
+        if got <= 0 or got % 4 != 0 or got > size:
+            return None, ""
+        sigs = {buf.raw[i : i + 4] for i in range(0, got, 4)}
+        for sig, label in ((b"DMAR", "DMAR"), (b"IVRS", "IVRS"), (b"IORT", "IORT")):
+            if sig in sigs:
+                return True, label
+        return False, ""
+    except Exception:
+        return None, ""
+
+
+def _to_int_set(raw: Any) -> set[int] | None:
+    """Normalize a PowerShell scalar/array integer property into a set, or None if missing."""
+    if raw is None:
+        return None
+    if isinstance(raw, (list, tuple)):
+        out: set[int] = set()
+        for item in raw:
+            iv = _to_int(item)
+            if iv is not None:
+                out.add(iv)
+        return out
+    iv = _to_int(raw)
+    return {iv} if iv is not None else None
+
+
+def _resolve_security_flags(
+    sec_reg: dict[str, Any],
+    dg_raw: Any,
+    ci_probe: dict[str, bool | None],
+    acpi_iommu: tuple[bool | None, str],
+) -> dict[str, Any]:
+    """Merge registry, Win32_DeviceGuard, NtQuerySystemInformation, and ACPI probes."""
+    dg = dg_raw if isinstance(dg_raw, dict) else None
+
+    # VBS: prefer live Win32_DeviceGuard runtime status (2 = Running, 0/1 = Not running)
+    vbs_enabled: bool | None = sec_reg.get("vbs_enabled")
+    if dg is not None:
+        vbs_status = _to_int(dg.get("VbsStatus"))
+        if vbs_status in (0, 1, 2):
+            vbs_enabled = bool(vbs_status == 2)
+
+    # HVCI (Memory Integrity): prefer live DeviceGuard ServicesRunning + NtQuery, fallback to registry
+    hvci_running = ci_probe.get("hvci_running")
+    hvci_enabled: bool | None
+    running_set = _to_int_set(dg.get("ServicesRunning")) if dg is not None else None
+    if running_set is not None:
+        hvci_enabled = bool((2 in running_set) or (hvci_running is True))
+    elif hvci_running is not None:
+        hvci_enabled = bool(hvci_running)
+    else:
+        hvci_enabled = sec_reg.get("hvci_enabled")
+
+    # Kernel DMA Protection availability from Win32_DeviceGuard.AvailableSecurityProperties (3 = DMA protection)
+    avail_set = _to_int_set(dg.get("AvailableProps")) if dg is not None else None
+    dma_protection_enabled: bool | None = (3 in avail_set) if avail_set is not None else None
+
+    # IOMMU: combine ACPI firmware table (DMAR/IVRS/IORT) with DeviceGuard DMA protection signal
+    acpi_present, acpi_tag = acpi_iommu
+    if acpi_present is True and dma_protection_enabled is True:
+        iommu_enabled: bool | None = True
+        iommu_source = f"{acpi_tag}+DMA" if acpi_tag else "DMA"
+    elif acpi_present is True:
+        iommu_enabled = True
+        iommu_source = acpi_tag
+    elif dma_protection_enabled is True:
+        iommu_enabled = True
+        iommu_source = "DMA"
+    elif acpi_present is False or dma_protection_enabled is False:
+        iommu_enabled = False
+        iommu_source = ""
+    else:
+        iommu_enabled = None
+        iommu_source = ""
+
+    return {
+        "vbs_enabled": vbs_enabled,
+        "hvci_enabled": hvci_enabled,
+        "dma_protection_enabled": dma_protection_enabled,
+        "iommu_enabled": iommu_enabled,
+        "iommu_source": iommu_source,
+        "test_signing_enabled": ci_probe.get("test_signing"),
+    }
+
+
+def evaluate_anticheat_readiness(s: SystemHardwareInfo) -> dict[str, Any]:
+    """Evaluate the 5 core anti-cheat security requirements plus Test Signing blocker."""
+    tpm_ok: bool | None
+    if s.tpm_status == "enabled":
+        tpm_ok = True if (not s.tpm_version or s.tpm_version.startswith("2")) else False
+    elif s.tpm_status == "disabled":
+        tpm_ok = False
+    else:
+        tpm_ok = None
+
+    sb_ok: bool | None
+    if s.secure_boot == "enabled":
+        sb_ok = True
+    elif s.secure_boot in ("disabled", "legacy"):
+        sb_ok = False
+    else:
+        sb_ok = None
+
+    checks: dict[str, bool | None] = {
+        "tpm": tpm_ok,
+        "secure_boot": sb_ok,
+        "vbs": s.vbs_enabled,
+        "hvci": s.hvci_enabled,
+        "iommu": s.iommu_enabled,
+    }
+    passed = sum(1 for v in checks.values() if v is True)
+    known = sum(1 for v in checks.values() if v is not None)
+    total = len(checks)
+    test_signing_blocker = s.test_signing_enabled is True
+    return {
+        "checks": checks,
+        "passed": passed,
+        "known": known,
+        "total": total,
+        "test_signing_blocker": test_signing_blocker,
+        "ready": bool(passed == total and not test_signing_blocker),
+    }
+
+
 def _read_reg_value(subkey: str, name: str) -> Any | None:
     if winreg is None:
         return None
@@ -322,7 +501,7 @@ def _read_reg_value(subkey: str, name: str) -> Any | None:
 
 
 def _read_security_stability_registry() -> dict[str, Any]:
-    """Read Secure Boot, Fast Startup, HAGS, CrashDump, Pagefile, VBS without admin."""
+    """Read Secure Boot, Fast Startup, HAGS, CrashDump, Pagefile, VBS, HVCI without admin."""
     out: dict[str, Any] = {
         "secure_boot": "unknown",
         "fast_startup": None,
@@ -330,6 +509,7 @@ def _read_security_stability_registry() -> dict[str, Any]:
         "crash_dump_mode": "unknown",
         "pagefile_mode": "unknown",
         "vbs_enabled": None,
+        "hvci_enabled": None,
     }
     if winreg is None:
         return out
@@ -370,13 +550,22 @@ def _read_security_stability_registry() -> dict[str, Any]:
     if vbs in (0, 1):
         out["vbs_enabled"] = bool(vbs == 1)
 
+    hvci = _to_int(
+        _read_reg_value(
+            r"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity",
+            "Enabled",
+        )
+    )
+    if hvci in (0, 1):
+        out["hvci_enabled"] = bool(hvci == 1)
+
     return out
 
 
 def _build_hardware_ps_script() -> str:
     return (
         "$result = @{ Cpu = $null; Ram = @(); Board = $null; CompSys = $null; Bios = $null; "
-        "Chassis = @(); Battery = $false; Disks = @(); Tpm = $null }; "
+        "Chassis = @(); Battery = $false; Disks = @(); Tpm = $null; DeviceGuard = $null }; "
         "try { "
         "  $cpu = @(Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue) | Select-Object -First 1; "
         "  if ($cpu) { $result.Cpu = @{ Name = [string]$cpu.Name; Cores = [int]$cpu.NumberOfCores; Logical = [int]$cpu.NumberOfLogicalProcessors } } "
@@ -422,6 +611,18 @@ def _build_hardware_ps_script() -> str:
         "try { "
         "  $tpm = Get-CimInstance -Namespace 'root\\cimv2\\security\\microsofttpm' -ClassName Win32_Tpm -ErrorAction SilentlyContinue | Select-Object -First 1; "
         "  if ($tpm) { $result.Tpm = @{ Enabled = [bool]$tpm.IsEnabled_InitialValue; SpecVersion = [string]$tpm.SpecVersion } } "
+        "} catch {}; "
+        "try { "
+        "  $dg = Get-CimInstance -Namespace 'root\\Microsoft\\Windows\\DeviceGuard' -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue | Select-Object -First 1; "
+        "  if ($dg) { "
+        "    $result.DeviceGuard = @{ "
+        "      VbsStatus = [int]$dg.VirtualizationBasedSecurityStatus; "
+        "      ServicesConfigured = @($dg.SecurityServicesConfigured | ForEach-Object { [int]$_ }); "
+        "      ServicesRunning = @($dg.SecurityServicesRunning | ForEach-Object { [int]$_ }); "
+        "      AvailableProps = @($dg.AvailableSecurityProperties | ForEach-Object { [int]$_ }); "
+        "      RequiredProps = @($dg.RequiredSecurityProperties | ForEach-Object { [int]$_ }); "
+        "    } "
+        "  } "
         "} catch {}; "
         "try { "
         "  $disks = @(Get-PhysicalDisk -ErrorAction SilentlyContinue); "
@@ -1044,8 +1245,16 @@ def scan_hardware(timeout: int = 25) -> HardwareScanResult:
     sys_info.tpm_version = tpm_ver
 
     sec_reg = _read_security_stability_registry()
+    ci_probe = _probe_code_integrity()
+    acpi_iommu = _probe_acpi_iommu()
+    resolved_sec = _resolve_security_flags(sec_reg, payload.get("DeviceGuard"), ci_probe, acpi_iommu)
     sys_info.secure_boot = str(sec_reg.get("secure_boot") or "unknown")
-    sys_info.vbs_enabled = sec_reg.get("vbs_enabled")
+    sys_info.vbs_enabled = resolved_sec["vbs_enabled"]
+    sys_info.hvci_enabled = resolved_sec["hvci_enabled"]
+    sys_info.iommu_enabled = resolved_sec["iommu_enabled"]
+    sys_info.iommu_source = str(resolved_sec["iommu_source"] or "")
+    sys_info.dma_protection_enabled = resolved_sec["dma_protection_enabled"]
+    sys_info.test_signing_enabled = resolved_sec["test_signing_enabled"]
     sys_info.fast_startup = sec_reg.get("fast_startup")
     sys_info.hags_enabled = sec_reg.get("hags_enabled")
     sys_info.pagefile_mode = str(sec_reg.get("pagefile_mode") or "unknown")
@@ -1251,6 +1460,15 @@ def format_hardware_summary(hw: HardwareScanResult | None, anonymize: bool = Tru
         sec_parts.append(f"SecureBoot={s.secure_boot}")
     if s.vbs_enabled is not None:
         sec_parts.append(f"VBS={'on' if s.vbs_enabled else 'off'}")
+    if s.hvci_enabled is not None:
+        sec_parts.append(f"HVCI={'on' if s.hvci_enabled else 'off'}")
+    if s.iommu_enabled is not None:
+        if s.iommu_enabled and s.iommu_source:
+            sec_parts.append(f"IOMMU=on ({s.iommu_source})")
+        else:
+            sec_parts.append(f"IOMMU={'on' if s.iommu_enabled else 'off'}")
+    if s.test_signing_enabled is True:
+        sec_parts.append("TestSigning=ON")
     if s.fast_startup is not None:
         sec_parts.append(f"FastStartup={'on' if s.fast_startup else 'off'}")
     if s.hags_enabled is not None:

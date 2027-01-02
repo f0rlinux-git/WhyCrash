@@ -5,7 +5,260 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+from PyQt6.QtCore import QPoint, QRect, QSize, Qt
+from PyQt6.QtWidgets import QFrame, QLayout, QLayoutItem, QSizePolicy, QStyle, QWidget
+
 _CHECKMARK_URL: str | None = None
+
+
+class FlowLayout(QLayout):
+    """Responsive wrapping layout: single row on wide screens, clean multi-row wrap on compact screens."""
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        margin: int = 0,
+        h_spacing: int = 8,
+        v_spacing: int = 6,
+    ) -> None:
+        super().__init__(parent)
+        self._items: list[QLayoutItem] = []
+        self._h_space = int(h_spacing)
+        self._v_space = int(v_spacing)
+        self._hfw_cache: dict[int, int] = {}
+        self._size_hint_cache: QSize | None = None
+        self._min_size_cache: QSize | None = None
+        if margin >= 0:
+            self.setContentsMargins(margin, margin, margin, margin)
+
+    def invalidate(self) -> None:
+        self._hfw_cache.clear()
+        self._size_hint_cache = None
+        self._min_size_cache = None
+        super().invalidate()
+
+    def addItem(self, item: QLayoutItem) -> None:  # noqa: N802
+        self._items.append(item)
+        self._hfw_cache.clear()
+        self._size_hint_cache = None
+        self._min_size_cache = None
+
+    def horizontalSpacing(self) -> int:  # noqa: N802
+        if self._h_space >= 0:
+            return self._h_space
+        return self._smart_spacing(QStyle.PixelMetric.PM_LayoutHorizontalSpacing)
+
+    def verticalSpacing(self) -> int:  # noqa: N802
+        if self._v_space >= 0:
+            return self._v_space
+        return self._smart_spacing(QStyle.PixelMetric.PM_LayoutVerticalSpacing)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int) -> QLayoutItem | None:  # noqa: N802
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
+
+    def takeAt(self, index: int) -> QLayoutItem | None:  # noqa: N802
+        if 0 <= index < len(self._items):
+            self._hfw_cache.clear()
+            self._size_hint_cache = None
+            self._min_size_cache = None
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self) -> Qt.Orientation:  # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        w = max(1, int(width))
+        cached = self._hfw_cache.get(w)
+        if cached is not None:
+            return cached
+        h = self._do_layout(QRect(0, 0, w, 0), test_only=True)
+        if len(self._hfw_cache) > 32:
+            self._hfw_cache.clear()
+        self._hfw_cache[w] = h
+        return h
+
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802
+        super().setGeometry(rect)
+        self._do_layout(rect, test_only=False)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        if self._size_hint_cache is not None:
+            return self._size_hint_cache
+        margins = self.contentsMargins()
+        h_sp = max(0, self.horizontalSpacing())
+        total_w = 0
+        max_h = 0
+        vis = 0
+        for item in self._items:
+            w = item.widget()
+            if w is not None and w.isHidden():
+                continue
+            if item.isEmpty():
+                continue
+            sh = item.sizeHint()
+            if vis > 0:
+                total_w += h_sp
+            total_w += max(0, sh.width())
+            max_h = max(max_h, max(0, sh.height()))
+            vis += 1
+        res = QSize(
+            total_w + margins.left() + margins.right(),
+            max_h + margins.top() + margins.bottom(),
+        )
+        self._size_hint_cache = res
+        return res
+
+    def minimumSize(self) -> QSize:  # noqa: N802
+        if self._min_size_cache is not None:
+            return self._min_size_cache
+        margins = self.contentsMargins()
+        min_w = 0
+        min_h = 0
+        for item in self._items:
+            w = item.widget()
+            if w is not None and w.isHidden():
+                continue
+            if item.isEmpty():
+                continue
+            ms = item.minimumSize()
+            sh = item.sizeHint()
+            # Keep flow containers shrinkable on compact 900x560 laptop viewports
+            item_min_w = ms.width() if ms.width() > 0 else min(sh.width(), 200)
+            min_w = max(min_w, min(item_min_w, 260))
+            min_h = max(min_h, ms.height() if ms.height() > 0 else sh.height())
+        res = QSize(
+            min_w + margins.left() + margins.right(),
+            min_h + margins.top() + margins.bottom(),
+        )
+        self._min_size_cache = res
+        return res
+
+    def _smart_spacing(self, pm: QStyle.PixelMetric) -> int:
+        parent = self.parent()
+        if parent is None:
+            return 6
+        if isinstance(parent, QWidget):
+            style = parent.style()
+            return style.pixelMetric(pm, None, parent) if style is not None else 6
+        if isinstance(parent, QLayout):
+            return parent.spacing()
+        return 6
+
+    def _do_layout(self, rect: QRect, test_only: bool) -> int:
+        left, top, right, bottom = self.getContentsMargins()
+        eff = rect.adjusted(left, top, -right, -bottom)
+        avail_w = max(1, eff.width())
+        h_sp = max(0, self.horizontalSpacing())
+        v_sp = max(0, self.verticalSpacing())
+
+        rows: list[list[tuple[QLayoutItem, int, bool]]] = []
+        cur_row: list[tuple[QLayoutItem, int, bool]] = []
+        cur_w = 0
+
+        for item in self._items:
+            w = item.widget()
+            if w is not None and w.isHidden():
+                continue
+            if item.isEmpty():
+                continue
+
+            sh = item.sizeHint()
+            ms = item.minimumSize()
+            pol = w.sizePolicy().horizontalPolicy() if w is not None else QSizePolicy.Policy.Preferred
+            is_exp = pol in (QSizePolicy.Policy.Expanding, QSizePolicy.Policy.MinimumExpanding)
+
+            if is_exp:
+                base_w = max(ms.width(), min(max(sh.width(), 120), 170))
+            else:
+                base_w = max(ms.width(), sh.width())
+            base_w = min(base_w, avail_w)
+
+            need = base_w if not cur_row else (cur_w + h_sp + base_w)
+            if cur_row and need > avail_w:
+                rows.append(cur_row)
+                cur_row = [(item, base_w, is_exp)]
+                cur_w = base_w
+            else:
+                cur_row.append((item, base_w, is_exp))
+                cur_w = need
+
+        if cur_row:
+            rows.append(cur_row)
+
+        y = eff.y()
+        for r_idx, row in enumerate(rows):
+            if r_idx > 0:
+                y += v_sp
+            used_w = sum(bw for _, bw, _ in row) + h_sp * max(0, len(row) - 1)
+            extra = max(0, avail_w - used_w)
+            exp_indices = [i for i, (_, _, ie) in enumerate(row) if ie]
+
+            alloc_widths = [bw for _, bw, _ in row]
+            if extra > 0 and exp_indices:
+                remaining = extra
+                active = list(exp_indices)
+                while remaining > 0 and active:
+                    share = max(1, remaining // len(active))
+                    next_active: list[int] = []
+                    progressed = False
+                    for idx in active:
+                        if remaining <= 0:
+                            break
+                        item = row[idx][0]
+                        max_w = item.maximumSize().width()
+                        cap = max_w - alloc_widths[idx] if 0 < max_w < 16777215 else remaining
+                        if cap <= 0:
+                            continue
+                        add = min(share, cap, remaining)
+                        alloc_widths[idx] += add
+                        remaining -= add
+                        progressed = True
+                        if alloc_widths[idx] < max_w:
+                            next_active.append(idx)
+                    if not progressed:
+                        break
+                    active = next_active
+
+            heights: list[int] = []
+            for idx, (item, _bw, _ie) in enumerate(row):
+                aw = alloc_widths[idx]
+                if item.hasHeightForWidth():
+                    ih = item.heightForWidth(aw)
+                else:
+                    ih = max(item.minimumSize().height(), item.sizeHint().height())
+                heights.append(max(1, ih))
+            row_h = max(heights) if heights else 0
+
+            if not test_only:
+                x = eff.x()
+                for idx, (item, _bw, _ie) in enumerate(row):
+                    aw = alloc_widths[idx]
+                    ih = heights[idx]
+                    w = item.widget()
+                    stretch_h = bool(
+                        w is not None
+                        and isinstance(w, QFrame)
+                        and (w.property("card") or w.objectName() in ("driveCard", "liveMetricTile"))
+                    )
+                    if stretch_h:
+                        item.setGeometry(QRect(QPoint(x, y), QSize(aw, row_h)))
+                    else:
+                        dy = max(0, (row_h - ih) // 2)
+                        item.setGeometry(QRect(QPoint(x, y + dy), QSize(aw, ih)))
+                    x += aw + h_sp
+
+            y += row_h
+
+        return y - rect.y() + bottom
 
 
 def _get_checkmark_icon_url() -> str:

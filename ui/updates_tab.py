@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -29,7 +30,7 @@ from core.i18n import Translator
 from core.update_analyzer import PendingUpdate, UpdateEntry, translate_update_title
 from core.utils import format_bytes
 from ui.icons import make_icon, make_pixmap
-from ui.styles import get_palette
+from ui.styles import FlowLayout, get_palette
 
 
 class UpdatesTabWidget(QWidget):
@@ -55,12 +56,10 @@ class UpdatesTabWidget(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
 
-        # Top KPI Summary + Actions Bar
+        # Top KPI Summary + Actions Bar (responsive wrap)
         top_card = QFrame()
         top_card.setObjectName("filterBar")
-        tl = QHBoxLayout(top_card)
-        tl.setContentsMargins(14, 10, 14, 10)
-        tl.setSpacing(10)
+        tl = FlowLayout(top_card, margin=10, h_spacing=8, v_spacing=6)
 
         self.kpi_installed_lbl = QLabel("—")
         self.kpi_security_lbl = QLabel("—")
@@ -74,8 +73,6 @@ class UpdatesTabWidget(QWidget):
         ):
             lbl.setStyleSheet("font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 8px;")
             tl.addWidget(lbl)
-
-        tl.addStretch(1)
 
         self.check_pending_btn = QPushButton()
         self.check_pending_btn.setProperty("variant", "primary")
@@ -97,48 +94,51 @@ class UpdatesTabWidget(QWidget):
         pl = QVBoxLayout(self.pending_panel)
         pl.setContentsMargins(14, 10, 14, 10)
         pl.setSpacing(6)
-        ph = QHBoxLayout()
+        ph = FlowLayout(margin=0, h_spacing=8, v_spacing=4)
         self.pending_icon = QLabel()
         self.pending_icon.setFixedSize(16, 16)
         self.pending_title_lbl = QLabel()
         self.pending_title_lbl.setObjectName("sectionTitle")
         self.pending_status_lbl = QLabel()
         self.pending_status_lbl.setObjectName("kpiSub")
+        self.pending_status_lbl.setWordWrap(True)
+        self.pending_status_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         ph.addWidget(self.pending_icon)
         ph.addWidget(self.pending_title_lbl)
-        ph.addWidget(self.pending_status_lbl, 1)
+        ph.addWidget(self.pending_status_lbl)
         pl.addLayout(ph)
 
         self.pending_list_lbl = QLabel()
         self.pending_list_lbl.setWordWrap(True)
+        self.pending_list_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.pending_list_lbl.setTextFormat(Qt.TextFormat.RichText)
         pl.addWidget(self.pending_list_lbl)
         self.pending_panel.setVisible(False)
         lay.addWidget(self.pending_panel)
 
-        # Filter Bar
+        # Filter Bar (responsive wrap)
         fbar = QFrame()
         fbar.setObjectName("filterBar")
-        fl = QHBoxLayout(fbar)
-        fl.setContentsMargins(14, 8, 14, 8)
-        fl.setSpacing(10)
+        fl = FlowLayout(fbar, margin=8, h_spacing=8, v_spacing=6)
 
         self.search_icon = QLabel()
         self.search_icon.setFixedSize(16, 16)
         fl.addWidget(self.search_icon)
 
         self.search_edit = QLineEdit()
+        self.search_edit.setMinimumWidth(140)
+        self.search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.textChanged.connect(self._apply_filters)
-        fl.addWidget(self.search_edit, 1)
+        fl.addWidget(self.search_edit)
 
         self.cat_filter = QComboBox()
-        self.cat_filter.setMinimumWidth(140)
+        self.cat_filter.setMinimumWidth(115)
         self.cat_filter.currentIndexChanged.connect(self._apply_filters)
         fl.addWidget(self.cat_filter)
 
         self.impact_filter = QComboBox()
-        self.impact_filter.setMinimumWidth(160)
+        self.impact_filter.setMinimumWidth(125)
         self.impact_filter.currentIndexChanged.connect(self._apply_filters)
         fl.addWidget(self.impact_filter)
         lay.addWidget(fbar)
@@ -147,6 +147,7 @@ class UpdatesTabWidget(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
         self.table = QTableWidget()
+        self.table.setMinimumWidth(0)
         self.table.setColumnCount(5)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -164,10 +165,12 @@ class UpdatesTabWidget(QWidget):
 
         # Impact Inspector
         scroll = QScrollArea()
+        scroll.setMinimumWidth(0)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         insp = QWidget()
+        insp.setMinimumWidth(0)
         il = QVBoxLayout(insp)
         il.setContentsMargins(6, 2, 8, 12)
         il.setSpacing(10)

@@ -6,7 +6,7 @@ import os
 import subprocess
 from typing import Any
 
-from PyQt6.QtCore import QPoint, QSize, Qt
+from PyQt6.QtCore import QPoint, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -43,7 +44,7 @@ from core.uninstaller import (
 from core.utils import is_admin
 from ui.icons import make_icon, make_pixmap
 from ui.leftover_review_dialog import LeftoverReviewDialog
-from ui.styles import get_palette
+from ui.styles import FlowLayout, get_palette
 
 _FILTER_ORDER = ("all", "games", "win32_msi", "store", "large_500mb", "ghost")
 _LARGE_BYTES = 500 * 1024 * 1024
@@ -82,6 +83,8 @@ class UninstallerTabWidget(QWidget):
         self._apps: list[UninstallableApp] = []
         self._filtered: list[UninstallableApp] = []
         self._loaded = False
+        self._refresh_scheduled = False
+        self._applied_theme: str | None = None
         self._last_cleaned_count = 0
 
         self._load_worker: InstalledAppsLoadWorker | None = None
@@ -94,8 +97,10 @@ class UninstallerTabWidget(QWidget):
         self._bold_font = QFont()
         self._bold_font.setWeight(QFont.Weight.Bold)
 
+        self._initializing = True
         self._build_ui()
         self.retranslate_ui()
+        self._initializing = False
         self.apply_theme(self._theme)
 
     def _tx(self, key: str, fallback: str, **kwargs: Any) -> str:
@@ -107,12 +112,15 @@ class UninstallerTabWidget(QWidget):
     def _build_kpi_card(self) -> tuple[QFrame, QLabel, QLabel]:
         card = QFrame()
         card.setProperty("card", True)
+        card.setMinimumWidth(130)
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setContentsMargins(12, 8, 12, 8)
         lay.setSpacing(2)
         val_lbl = QLabel("0")
         val_lbl.setStyleSheet("font-size: 20px; font-weight: 800; border: none; background: transparent;")
         lbl = QLabel()
+        lbl.setWordWrap(True)
         lbl.setStyleSheet("font-size: 11px; font-weight: 600; border: none; background: transparent;")
         lay.addWidget(val_lbl)
         lay.addWidget(lbl)
@@ -120,38 +128,38 @@ class UninstallerTabWidget(QWidget):
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 14, 16, 14)
-        root.setSpacing(12)
+        root.setContentsMargins(8, 8, 8, 8)
+        root.setSpacing(8)
 
-        # 1. KPI Summary Row (4 cards)
-        kpi_row = QHBoxLayout()
-        kpi_row.setSpacing(10)
+        # 1. KPI Summary Row (4 responsive cards)
+        kpi_row = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
         self.kpi_total_card, self.kpi_total_val, self.kpi_total_lbl = self._build_kpi_card()
         self.kpi_size_card, self.kpi_size_val, self.kpi_size_lbl = self._build_kpi_card()
         self.kpi_ghost_card, self.kpi_ghost_val, self.kpi_ghost_lbl = self._build_kpi_card()
         self.kpi_cleaned_card, self.kpi_cleaned_val, self.kpi_cleaned_lbl = self._build_kpi_card()
         for c in (self.kpi_total_card, self.kpi_size_card, self.kpi_ghost_card, self.kpi_cleaned_card):
-            kpi_row.addWidget(c, 1)
+            kpi_row.addWidget(c)
         root.addLayout(kpi_row)
 
         # 2. Main Card
         card = QFrame()
         card.setProperty("card", True)
         clay = QVBoxLayout(card)
-        clay.setContentsMargins(16, 12, 16, 12)
-        clay.setSpacing(10)
+        clay.setContentsMargins(12, 10, 12, 10)
+        clay.setSpacing(8)
 
-        # Toolbar Row 1: Search, Filter, Refresh
-        r1 = QHBoxLayout()
-        r1.setSpacing(8)
+        # Toolbar Row 1: Search, Filter, Refresh (responsive wrap)
+        r1 = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.title_icon_lbl = QLabel()
         self.title_icon_lbl.setFixedSize(16, 16)
         self.search_edit = QLineEdit()
+        self.search_edit.setMinimumWidth(140)
+        self.search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.textChanged.connect(self._apply_filters)
 
         self.filter_combo = QComboBox()
-        self.filter_combo.setMinimumWidth(165)
+        self.filter_combo.setMinimumWidth(130)
         for key in _FILTER_ORDER:
             self.filter_combo.addItem("", key)
         self.filter_combo.currentIndexChanged.connect(self._apply_filters)
@@ -163,15 +171,14 @@ class UninstallerTabWidget(QWidget):
         self.refresh_btn.clicked.connect(self.refresh)
 
         r1.addWidget(self.title_icon_lbl)
-        r1.addWidget(self.search_edit, 1)
+        r1.addWidget(self.search_edit)
         r1.addWidget(self.filter_combo)
         r1.addWidget(self.count_lbl)
         r1.addWidget(self.refresh_btn)
         clay.addLayout(r1)
 
-        # Toolbar Row 2: Ghost / Orphan & Custom Search Tools
-        r2 = QHBoxLayout()
-        r2.setSpacing(8)
+        # Toolbar Row 2: Ghost / Orphan & Custom Search Tools (responsive wrap)
+        r2 = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.ghost_scan_btn = QPushButton()
         self.ghost_scan_btn.setProperty("variant", "primary")
         self.ghost_scan_btn.setIconSize(QSize(13, 13))
@@ -194,16 +201,17 @@ class UninstallerTabWidget(QWidget):
         self.open_backups_btn.clicked.connect(self._on_open_backups)
 
         self.status_lbl = QLabel("")
+        self.status_lbl.setWordWrap(True)
         r2.addWidget(self.ghost_scan_btn)
         r2.addWidget(self.general_scan_btn)
         r2.addWidget(self.custom_search_btn)
         r2.addWidget(self.open_backups_btn)
-        r2.addStretch(1)
         r2.addWidget(self.status_lbl)
         clay.addLayout(r2)
 
         # Main Table (6 columns)
         self.apps_table = QTableWidget()
+        self.apps_table.setMinimumWidth(0)
         self.apps_table.setColumnCount(6)
         self.apps_table.setAlternatingRowColors(True)
         self.apps_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -221,30 +229,39 @@ class UninstallerTabWidget(QWidget):
         hdr = self.apps_table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-        self.apps_table.setColumnWidth(1, 180)
-        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        self.apps_table.setColumnWidth(1, 165)
+        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        self.apps_table.setColumnWidth(2, 92)
+        hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
+        self.apps_table.setColumnWidth(3, 78)
+        hdr.setSectionResizeMode(4, QHeaderView.ResizeMode.Interactive)
+        self.apps_table.setColumnWidth(4, 86)
+        hdr.setSectionResizeMode(5, QHeaderView.ResizeMode.Interactive)
+        self.apps_table.setColumnWidth(5, 92)
         clay.addWidget(self.apps_table, 1)
 
         # Bottom Detail & Action Bar
         self.detail_bar = QFrame()
         self.detail_bar.setObjectName("uninstDetailBar")
-        dlay = QHBoxLayout(self.detail_bar)
-        dlay.setContentsMargins(12, 8, 12, 8)
-        dlay.setSpacing(8)
+        dlay = QVBoxLayout(self.detail_bar)
+        dlay.setContentsMargins(10, 8, 10, 8)
+        dlay.setSpacing(6)
 
         dtext = QVBoxLayout()
         dtext.setSpacing(2)
         self.detail_title_lbl = QLabel()
+        self.detail_title_lbl.setWordWrap(True)
+        self.detail_title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.detail_path_lbl = QLabel()
         self.detail_path_lbl.setFont(self._mono_font)
+        self.detail_path_lbl.setWordWrap(True)
+        self.detail_path_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.detail_path_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         dtext.addWidget(self.detail_title_lbl)
         dtext.addWidget(self.detail_path_lbl)
-        dlay.addLayout(dtext, 1)
+        dlay.addLayout(dtext)
 
+        dbtn_flow = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.uninstall_btn = QPushButton()
         self.uninstall_btn.setProperty("variant", "primary")
         self.uninstall_btn.setIconSize(QSize(13, 13))
@@ -261,13 +278,15 @@ class UninstallerTabWidget(QWidget):
         self.open_loc_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_loc_btn.clicked.connect(self._on_open_selected_location)
 
-        dlay.addWidget(self.uninstall_btn)
-        dlay.addWidget(self.scan_leftovers_btn)
-        dlay.addWidget(self.open_loc_btn)
+        dbtn_flow.addWidget(self.uninstall_btn)
+        dbtn_flow.addWidget(self.scan_leftovers_btn)
+        dbtn_flow.addWidget(self.open_loc_btn)
+        dlay.addLayout(dbtn_flow)
         clay.addWidget(self.detail_bar)
 
         self.hint_lbl = QLabel()
         self.hint_lbl.setWordWrap(True)
+        self.hint_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         clay.addWidget(self.hint_lbl)
         root.addWidget(card, 1)
 
@@ -300,6 +319,12 @@ class UninstallerTabWidget(QWidget):
 
     def showEvent(self, event: Any) -> None:  # noqa: N802
         super().showEvent(event)
+        if not self._loaded and not self._refresh_scheduled:
+            self._refresh_scheduled = True
+            QTimer.singleShot(0, self._deferred_initial_refresh)
+
+    def _deferred_initial_refresh(self) -> None:
+        self._refresh_scheduled = False
         if not self._loaded:
             self.refresh()
 
@@ -318,7 +343,8 @@ class UninstallerTabWidget(QWidget):
     def set_apps(self, apps: list[UninstallableApp]) -> None:
         self._apps = list(apps)
         self._loaded = True
-        self._apply_filters()
+        if not self._initializing:
+            self._apply_filters()
 
     def focus_app(self, query: str) -> None:
         """Jump to this tab and pre-fill search with a specific application name."""
@@ -394,57 +420,68 @@ class UninstallerTabWidget(QWidget):
             self._tx("uninst.count_label", "{shown} / {total}", shown=len(filtered), total=len(self._apps))
         )
 
+        c_warning = QColor(p["warning"])
+        c_muted = QColor(p["text_muted"])
+        c_healthy = QColor(p["healthy"])
+        c_accent = QColor(p["accent"])
+        c_primary = QColor(p["primary"])
+        ghost_tip = self._tx("uninst.ghost_tooltip", "Ghost entry: install folder or uninstaller is missing on disk.")
+        prot_tip = self._tx("uninst.protected_tooltip", "System runtime or GPU driver — uninstall with caution.")
+
+        self.apps_table.setUpdatesEnabled(False)
         self.apps_table.setSortingEnabled(False)
-        self.apps_table.setRowCount(len(filtered))
-        for row, app in enumerate(filtered):
-            prefix = ""
-            if app.is_ghost:
-                prefix = "⚠ "
-            elif app.is_protected:
-                prefix = "🛡 "
-            name_i = QTableWidgetItem(f"{prefix}{app.name}")
-            name_i.setFont(self._bold_font)
-            name_i.setData(Qt.ItemDataRole.UserRole, app)
-            if app.is_ghost:
-                name_i.setForeground(QColor(p["warning"]))
-                name_i.setToolTip(self._tx("uninst.ghost_tooltip", "Ghost entry: install folder or uninstaller is missing on disk."))
-            elif app.is_protected:
-                name_i.setToolTip(self._tx("uninst.protected_tooltip", "System runtime or GPU driver — uninstall with caution."))
+        try:
+            self.apps_table.setRowCount(len(filtered))
+            for row, app in enumerate(filtered):
+                prefix = ""
+                if app.is_ghost:
+                    prefix = "⚠ "
+                elif app.is_protected:
+                    prefix = "🛡 "
+                name_i = QTableWidgetItem(f"{prefix}{app.name}")
+                name_i.setFont(self._bold_font)
+                name_i.setData(Qt.ItemDataRole.UserRole, app)
+                if app.is_ghost:
+                    name_i.setForeground(c_warning)
+                    name_i.setToolTip(ghost_tip)
+                elif app.is_protected:
+                    name_i.setToolTip(prot_tip)
 
-            pub_i = QTableWidgetItem(app.publisher or "—")
-            pub_i.setForeground(QColor(p["text_muted"]))
-            ver_i = QTableWidgetItem(app.version or "—")
-            ver_i.setFont(self._mono_font)
-            ver_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                pub_i = QTableWidgetItem(app.publisher or "—")
+                pub_i.setForeground(c_muted)
+                ver_i = QTableWidgetItem(app.version or "—")
+                ver_i.setFont(self._mono_font)
+                ver_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
 
-            src_i = QTableWidgetItem(self._source_label(app.source))
-            src_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            if is_game_source(app.source):
-                src_col = p["healthy"]
-            elif app.source == "store":
-                src_col = p["accent"]
-            elif app.source == "msi":
-                src_col = p["primary"]
-            else:
-                src_col = p["text_muted"]
-            src_i.setForeground(QColor(src_col))
+                src_i = QTableWidgetItem(self._source_label(app.source))
+                src_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if is_game_source(app.source):
+                    src_i.setForeground(c_healthy)
+                elif app.source == "store":
+                    src_i.setForeground(c_accent)
+                elif app.source == "msi":
+                    src_i.setForeground(c_primary)
+                else:
+                    src_i.setForeground(c_muted)
 
-            size_i = _NumericItem(_fmt_bytes(app.size_bytes), app.size_bytes)
-            size_i.setFont(self._mono_font)
-            size_i.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                size_i = _NumericItem(_fmt_bytes(app.size_bytes), app.size_bytes)
+                size_i.setFont(self._mono_font)
+                size_i.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
-            date_i = QTableWidgetItem(app.install_date or "—")
-            date_i.setFont(self._mono_font)
-            date_i.setForeground(QColor(p["text_muted"]))
-            date_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                date_i = QTableWidgetItem(app.install_date or "—")
+                date_i.setFont(self._mono_font)
+                date_i.setForeground(c_muted)
+                date_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
 
-            self.apps_table.setItem(row, 0, name_i)
-            self.apps_table.setItem(row, 1, pub_i)
-            self.apps_table.setItem(row, 2, ver_i)
-            self.apps_table.setItem(row, 3, src_i)
-            self.apps_table.setItem(row, 4, size_i)
-            self.apps_table.setItem(row, 5, date_i)
-        self.apps_table.setSortingEnabled(True)
+                self.apps_table.setItem(row, 0, name_i)
+                self.apps_table.setItem(row, 1, pub_i)
+                self.apps_table.setItem(row, 2, ver_i)
+                self.apps_table.setItem(row, 3, src_i)
+                self.apps_table.setItem(row, 4, size_i)
+                self.apps_table.setItem(row, 5, date_i)
+        finally:
+            self.apps_table.setSortingEnabled(True)
+            self.apps_table.setUpdatesEnabled(True)
         self._update_detail_bar()
 
     def _selected_app(self, row: int | None = None) -> UninstallableApp | None:
@@ -748,7 +785,11 @@ class UninstallerTabWidget(QWidget):
     # Theme & Localization
     # ------------------------------------------------------------------
     def apply_theme(self, theme: str) -> None:
-        self._theme = "light" if theme == "light" else "dark"
+        target = "light" if theme == "light" else "dark"
+        if self._applied_theme == target:
+            return
+        self._applied_theme = target
+        self._theme = target
         p = get_palette(self._theme)
         self.title_icon_lbl.setPixmap(make_pixmap("trash", p["accent"], 16))
         self.refresh_btn.setIcon(make_icon("scan", p["text"], 13))
@@ -774,7 +815,8 @@ class UninstallerTabWidget(QWidget):
         self.detail_path_lbl.setStyleSheet(
             f"color: {p['accent']}; font-size: 11px; border: none; background: transparent;"
         )
-        self._apply_filters()
+        if not self._initializing:
+            self._apply_filters()
 
     def retranslate_ui(self) -> None:
         self.kpi_total_lbl.setText(self._tx("uninst.kpi_total", "Installed Apps"))
@@ -814,7 +856,8 @@ class UninstallerTabWidget(QWidget):
                 "Files go to the Windows Recycle Bin and registry entries are automatically backed up to .reg files before deletion. Protected runtimes & shared publisher folders are guarded.",
             )
         )
-        self._apply_filters()
+        if not self._initializing:
+            self._apply_filters()
 
     def shutdown(self) -> None:
         for w in (self._load_worker, self._uninst_worker, self._scan_worker):

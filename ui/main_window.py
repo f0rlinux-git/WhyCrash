@@ -104,6 +104,10 @@ from core.utils import (
 )
 
 from core.app_center import is_app_profile_json
+from core.health_certificate import export_health_certificate_pdf, export_health_certificate_png
+from core.live_telemetry import LiveTelemetryReader
+from core.network_power_scanner import NetworkPowerReport
+from core.stutter_monitor import BlackBoxRecorder, BlackBoxSample, StutterTelemetryReader
 from .ai_dialog import AISettingsDialog
 from .app_center_tab import AppCenterTabWidget
 from .app_update_dialog import AppUpdateDialog
@@ -113,6 +117,7 @@ from .clear_logs_dialog import ClearEventLogsDialog
 from .diff_dialog import SnapshotDiffDialog
 from .drivers_tab import DriversTabWidget
 from .events_tab import EventsTabWidget
+from .guide_dialog import WhyCrashGuideDialog
 from .hardware_tools_tab import HardwareToolsTabWidget
 from .icons import make_brand_pixmap, make_icon, make_pixmap
 from .ignore_rules_dialog import IgnoreRulesDialog
@@ -120,7 +125,7 @@ from .incident_dialog import IncidentDetailDialog
 from .kernel_tab import KernelDriversTabWidget
 from .overview_tab import OverviewTabWidget
 from .storage_tab import StorageAppsTabWidget
-from .styles import get_palette, get_stylesheet
+from .styles import FlowLayout, get_palette, get_stylesheet
 from .updates_tab import UpdatesTabWidget
 
 
@@ -147,6 +152,14 @@ class MainWindow(QMainWindow):
         self._start_in_tray = bool(start_in_tray)
         self._tray_icon: QSystemTrayIcon | None = None
         self._tray_last_notif_tab = 0
+        self._tray_last_notif_key = ""
+        self._black_box = BlackBoxRecorder(max_samples=30, max_snapshots=5)
+        self._bb_telemetry_reader: LiveTelemetryReader | None = None
+        self._bb_stutter_reader: StutterTelemetryReader | None = None
+        self._blackbox_timer = QTimer(self)
+        self._blackbox_timer.setInterval(2000)
+        self._blackbox_timer.timeout.connect(self._tick_background_blackbox)
+        self._sidebar_width = 256
         self._report: AnalysisReport | None = None
         self._ai_notes: dict[tuple[str, str], str] = {}
         self._pending_updates: list[PendingUpdate] = []
@@ -188,8 +201,15 @@ class MainWindow(QMainWindow):
 
         if icon is not None:
             self.setWindowIcon(icon)
-        self.resize(1340, 840)
-        self.setMinimumSize(1040, 690)
+        self.setMinimumSize(860, 540)
+        init_w, init_h = 1340, 840
+        screen = QGuiApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            if avail.width() > 0 and avail.height() > 0:
+                init_w = min(init_w, max(860, avail.width() - 32))
+                init_h = min(init_h, max(540, avail.height() - 48))
+        self.resize(init_w, init_h)
         self.setAcceptDrops(True)
 
         self._build_ui()
@@ -232,7 +252,7 @@ class MainWindow(QMainWindow):
 
         body = QWidget()
         body_layout = QVBoxLayout(body)
-        body_layout.setContentsMargins(18, 14, 18, 12)
+        body_layout.setContentsMargins(14, 10, 14, 10)
         body_layout.setSpacing(12)
         ws_layout.addWidget(body, 1)
 
@@ -267,6 +287,9 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.overview_tab = OverviewTabWidget(self._tr, self._theme, self)
         self.overview_tab.switch_view_requested.connect(self.switch_view)
+        self.overview_tab.timeline_item_requested.connect(self._on_timeline_item_clicked)
+        self.overview_tab.export_cert_requested.connect(self._export_health_certificate)
+        self.overview_tab.open_app_center_requested.connect(self._on_open_app_center_fix)
         self.overview_tab.incident_selected.connect(self._open_incident_dialog)
         self.overview_tab.top_issue_selected.connect(self._on_top_issue_selected)
         self.overview_tab.dismiss_security_banner_requested.connect(self._dismiss_security_banner)
@@ -306,6 +329,9 @@ class MainWindow(QMainWindow):
         self.drivers_tab.drivers_changed.connect(self._on_drivers_changed)
         self.drivers_tab.wua_pending_refresh_requested.connect(self._on_check_pending_updates)
         self.hardware_tools_tab = HardwareToolsTabWidget(self._tr, self._theme, self)
+        self.hardware_tools_tab.set_black_box_recorder(self._black_box)
+        self.hardware_tools_tab.export_cert_requested.connect(self._export_health_certificate)
+        self.hardware_tools_tab.network_report_updated.connect(self._on_network_report_updated)
         self.storage_tab = StorageAppsTabWidget(self._tr, self._theme, self)
         self.storage_tab.open_in_uninstaller_requested.connect(self._jump_to_uninstaller)
         self.kernel_tab = KernelDriversTabWidget(self._tr, self._theme, self)
@@ -526,6 +552,14 @@ class MainWindow(QMainWindow):
         seg_lay.addWidget(self.lang_btn, 0)
         lay.addWidget(seg)
 
+        self.guide_btn = QPushButton()
+        self.guide_btn.setProperty("variant", "ghost")
+        self.guide_btn.setIconSize(QSize(14, 14))
+        self.guide_btn.setMinimumHeight(28)
+        self.guide_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.guide_btn.clicked.connect(self._open_guide_dialog)
+        lay.addWidget(self.guide_btn)
+
         self.check_update_btn = QPushButton()
         self.check_update_btn.setProperty("variant", "ghost")
         self.check_update_btn.setIconSize(QSize(14, 14))
@@ -565,28 +599,30 @@ class MainWindow(QMainWindow):
     def _build_top_bar(self) -> QFrame:
         bar = QFrame()
         bar.setObjectName("topBar")
-        tb = QHBoxLayout(bar)
-        tb.setContentsMargins(20, 12, 20, 12)
-        tb.setSpacing(10)
+        tb = FlowLayout(bar, margin=10, h_spacing=8, v_spacing=6)
 
-        title_col = QVBoxLayout()
+        title_wrap = QWidget()
+        title_wrap.setMinimumWidth(180)
+        title_wrap.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        title_col = QVBoxLayout(title_wrap)
+        title_col.setContentsMargins(6, 0, 6, 0)
         title_col.setSpacing(2)
         self.view_title_lbl = QLabel()
         self.view_title_lbl.setObjectName("viewTitle")
-        self.view_title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.view_title_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.view_subtitle_lbl = QLabel()
         self.view_subtitle_lbl.setObjectName("viewSubtitle")
         self.view_subtitle_lbl.setWordWrap(True)
-        self.view_subtitle_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.view_subtitle_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         title_col.addWidget(self.view_title_lbl)
         title_col.addWidget(self.view_subtitle_lbl)
-        tb.addLayout(title_col, 1)
+        tb.addWidget(title_wrap)
 
         self.days_combo = QComboBox()
         for d in (3, 7, 14, 30):
             self.days_combo.addItem(f"{d} days", d)
         self.days_combo.setCurrentIndex(1)
-        self.days_combo.setMinimumWidth(108)
+        self.days_combo.setMinimumWidth(88)
         self.days_combo.currentIndexChanged.connect(self._on_days_changed)
         tb.addWidget(self.days_combo)
 
@@ -615,6 +651,10 @@ class MainWindow(QMainWindow):
         self.export_pdf_action.triggered.connect(lambda: self._export_report("pdf"))
         self.export_zip_action = QAction(self)
         self.export_zip_action.triggered.connect(lambda: self._export_report("zip"))
+        self.export_cert_png_action = QAction(self)
+        self.export_cert_png_action.triggered.connect(lambda: self._export_health_certificate("png"))
+        self.export_cert_pdf_action = QAction(self)
+        self.export_cert_pdf_action.triggered.connect(lambda: self._export_health_certificate("pdf"))
         self.export_forum_copy_action = QAction(self)
         self.export_forum_copy_action.triggered.connect(self._copy_forum_summary)
         self.export_anon_action = QAction(self)
@@ -625,6 +665,10 @@ class MainWindow(QMainWindow):
         self.export_menu.addAction(self.export_md_action)
         self.export_menu.addAction(self.export_pdf_action)
         self.export_menu.addAction(self.export_zip_action)
+        self.export_menu.addSeparator()
+        self.export_menu.addAction(self.export_cert_png_action)
+        self.export_menu.addAction(self.export_cert_pdf_action)
+        self.export_menu.addSeparator()
         self.export_menu.addAction(self.export_forum_copy_action)
         self.export_menu.addSeparator()
         self.export_menu.addAction(self.export_anon_action)
@@ -818,6 +862,8 @@ class MainWindow(QMainWindow):
 
         self.dev_credit_lbl.setText(f"{tr.t('app.developer', author=APP_AUTHOR)}  •  v{APP_VERSION}")
         self.status_dev_lbl.setText(f"{APP_NAME} v{APP_VERSION} • {APP_AUTHOR}")
+        self.guide_btn.setText(tr.t("guide.btn_label"))
+        self.guide_btn.setIcon(make_icon("search", get_palette(self._theme)["accent"], 14))
         self.check_update_btn.setText(tr.t("upd_app.btn_sidebar"))
         self.check_update_btn.setIcon(make_icon("update", get_palette(self._theme)["accent"], 14))
 
@@ -841,6 +887,8 @@ class MainWindow(QMainWindow):
         self.export_md_action.setText(tr.t("toolbar.export_md"))
         self.export_pdf_action.setText(tr.t("toolbar.export_pdf"))
         self.export_zip_action.setText(tr.t("toolbar.export_zip"))
+        self.export_cert_png_action.setText(tr.t("toolbar.export_cert_png"))
+        self.export_cert_pdf_action.setText(tr.t("toolbar.export_cert_pdf"))
         self.export_forum_copy_action.setText(tr.t("export.copy_forum_summary"))
         self.export_anon_action.setText(tr.t("toolbar.export_anonymize"))
         self.ai_btn.setText(tr.t("toolbar.ai_settings"))
@@ -894,6 +942,14 @@ class MainWindow(QMainWindow):
 
     def _open_author_github(self) -> None:
         QDesktopServices.openUrl(QUrl(APP_AUTHOR_URL))
+
+    def _open_guide_dialog(self) -> None:
+        dlg = WhyCrashGuideDialog(
+            translator=self._tr,
+            theme=self._theme,
+            parent=self,
+        )
+        dlg.exec()
 
     def _open_app_update_dialog(self) -> None:
         dlg = AppUpdateDialog(
@@ -1041,9 +1097,22 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
+        self._sync_responsive_sidebar()
         if not self._uipi_enabled and is_admin():
             self._uipi_enabled = True
             QTimer.singleShot(0, lambda: enable_uipi_file_drop(int(self.winId())))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._sync_responsive_sidebar()
+
+    def _sync_responsive_sidebar(self) -> None:
+        if not hasattr(self, "sidebar"):
+            return
+        target_w = 224 if self.width() < 1100 else 256
+        if target_w != self._sidebar_width:
+            self._sidebar_width = target_w
+            self.sidebar.setFixedWidth(target_w)
 
     def nativeEvent(self, eventType, message):  # noqa: N802, N803
         if os.name == "nt" and eventType in (b"windows_generic_MSG", "windows_generic_MSG"):
@@ -1179,6 +1248,8 @@ class MainWindow(QMainWindow):
         if self._live_worker and self._live_worker.isRunning():
             self._live_worker.seed_seen(report.raw_events)
             self._live_worker.seed_seen_dumps([d.path for d in report.dump_result.dumps if not d.is_external])
+            if report.hardware_scan and report.hardware_scan.disks:
+                self._live_worker.seed_seen_disks(report.hardware_scan.disks)
         if not report.is_demo:
             try:
                 save_snapshot(build_snapshot(report, label="", is_baseline=False))
@@ -1250,18 +1321,24 @@ class MainWindow(QMainWindow):
         if checked:
             if self._demo_mode:
                 self.demo_btn.setChecked(False)
-            self._live_worker = LiveWatchWorker(interval_sec=5, parent=self)
+            self._live_worker = LiveWatchWorker(interval_sec=5, demo_mode=self._demo_mode, parent=self)
             if self._report:
                 self._live_worker.seed_seen(self._report.raw_events)
                 self._live_worker.seed_seen_dumps([d.path for d in self._report.dump_result.dumps if not d.is_external])
+                if self._report.hardware_scan and self._report.hardware_scan.disks:
+                    self._live_worker.seed_seen_disks(self._report.hardware_scan.disks)
             self._live_worker.new_events.connect(self._on_live_events)
             self._live_worker.new_dumps.connect(self._on_live_dumps)
+            self._live_worker.smart_alert.connect(self._on_live_smart_alert)
             self._live_worker.start()
+            if not self._blackbox_timer.isActive():
+                self._blackbox_timer.start()
             self.live_btn.setText(self._tr.t("toolbar.live_watch_on"))
             self.live_badge.setVisible(True)
             self.status_label.setText(self._tr.t("status.live_on"))
         else:
             self._stop_live_worker()
+            self._blackbox_timer.stop()
             self.live_btn.setText(self._tr.t("toolbar.live_watch"))
             self.live_badge.setVisible(False)
             self.status_label.setText(self._tr.t("status.live_off"))
@@ -1272,6 +1349,32 @@ class MainWindow(QMainWindow):
             self._live_worker.stop()
             self._live_worker.wait(2500)
         self._live_worker = None
+
+    def _tick_background_blackbox(self) -> None:
+        # Hardware tab already feeds the shared BlackBoxRecorder every 2s when visible
+        if self.isVisible() and self._current_view == 5:
+            return
+        if self._bb_telemetry_reader is None:
+            self._bb_telemetry_reader = LiveTelemetryReader(load_nvml=False)
+        if self._bb_stutter_reader is None:
+            self._bb_stutter_reader = StutterTelemetryReader()
+        try:
+            t_sample = self._bb_telemetry_reader.sample()
+            s_sample = self._bb_stutter_reader.sample(include_top_process=False)
+            self._black_box.record(
+                BlackBoxSample(
+                    timestamp=s_sample.timestamp or t_sample.timestamp,
+                    cpu_pct=t_sample.cpu_pct,
+                    ram_pct=t_sample.ram_pct,
+                    dpc_pct=s_sample.dpc_pct,
+                    interrupt_pct=s_sample.interrupt_pct,
+                    hard_page_faults_per_sec=s_sample.hard_page_faults_per_sec,
+                    timer_current_ms=s_sample.timer_current_ms,
+                )
+            )
+            self.hardware_tools_tab._render_black_box_status()
+        except Exception:
+            pass
 
     def _on_live_events(self, incoming: list[EventRecord]) -> None:
         if not incoming or self._report is None:
@@ -1293,18 +1396,49 @@ class MainWindow(QMainWindow):
         self._refresh_icons()
         self._render_report()
         self.status_label.setText(self._tr.t("status.live_new", count=len(incoming)))
+
+        whea_events = [e for e in incoming if "whea" in (e.provider or "").lower()]
         crits = [e for e in incoming if e.level == 1]
-        if crits and (not self.isVisible() or self.isMinimized()):
-            self._tray_notify(
-                self._tr.t("tray.notif_crit_title"),
-                self._tr.t(
-                    "tray.notif_crit_body",
-                    count=len(crits),
-                    provider=crits[0].provider,
-                    event_id=crits[0].event_id,
-                ),
-                tab_index=1,
+
+        if whea_events:
+            first_w = whea_events[0]
+            self._black_box.freeze_snapshot(
+                trigger_title=f"WHEA Event {first_w.event_id}",
+                trigger_module=first_w.provider,
+                detail=first_w.message[:240],
             )
+            self.hardware_tools_tab._render_black_box_status()
+            if not self.isVisible() or self.isMinimized():
+                self._tray_notify(
+                    self._tr.t("tray.notif_whea_title"),
+                    self._tr.t(
+                        "tray.notif_whea_body",
+                        count=len(whea_events),
+                        event_id=first_w.event_id,
+                    ),
+                    tab_index=1,
+                    item_key=f"evt:{first_w.provider}:{first_w.event_id}",
+                )
+        elif crits:
+            first_c = crits[0]
+            self._black_box.freeze_snapshot(
+                trigger_title=f"Critical Event {first_c.event_id}",
+                trigger_module=first_c.provider,
+                detail=first_c.message[:240],
+            )
+            self.hardware_tools_tab._render_black_box_status()
+            if not self.isVisible() or self.isMinimized():
+                self._tray_notify(
+                    self._tr.t("tray.notif_crit_title"),
+                    self._tr.t(
+                        "tray.notif_crit_body",
+                        count=len(crits),
+                        provider=first_c.provider,
+                        event_id=first_c.event_id,
+                    ),
+                    tab_index=1,
+                    item_key=f"evt:{first_c.provider}:{first_c.event_id}",
+                )
 
     def _on_live_dumps(self, incoming_dumps: list) -> None:
         if not incoming_dumps or self._report is None:
@@ -1315,17 +1449,45 @@ class MainWindow(QMainWindow):
             return
         self._report.dump_result.dumps = added + self._report.dump_result.dumps
         self._reanalyze_current()
+        first = added[0]
+        is_lkr = bool(getattr(first, "is_live_kernel", False))
+        code_txt = f"{first.bugcheck_code} {first.bugcheck_name}".strip() or ("LiveKernel" if is_lkr else "Dump")
+        self._black_box.freeze_snapshot(
+            trigger_title=f"{'GPU TDR / LKR' if is_lkr else 'BSOD'}: {first.filename}",
+            trigger_module=str(getattr(first, "suspected_driver", "") or ""),
+            detail=code_txt,
+        )
+        self.hardware_tools_tab._render_black_box_status()
+
         if not self.isVisible() or self.isMinimized():
-            first = added[0]
-            self._tray_notify(
-                self._tr.t("tray.notif_dump_title"),
-                self._tr.t(
-                    "tray.notif_dump_body",
-                    filename=first.filename,
-                    code=f"{first.bugcheck_code} {first.bugcheck_name}".strip() or "Dump",
-                ),
-                tab_index=2,
-            )
+            if is_lkr:
+                self._tray_notify(
+                    self._tr.t("tray.notif_lkr_title"),
+                    self._tr.t("tray.notif_lkr_body", filename=first.filename, code=code_txt),
+                    tab_index=2,
+                    item_key=f"dmp:lkr:{first.filename}",
+                )
+            else:
+                self._tray_notify(
+                    self._tr.t("tray.notif_dump_title"),
+                    self._tr.t("tray.notif_dump_body", filename=first.filename, code=code_txt),
+                    tab_index=2,
+                    item_key=f"dmp:{first.filename}",
+                )
+
+    def _on_live_smart_alert(self, alert: dict) -> None:
+        if not isinstance(alert, dict):
+            return
+        name = str(alert.get("name") or alert.get("device_id") or "Disk")
+        status = str(alert.get("health_status") or "warning")
+        temp = alert.get("temperature_c")
+        temp_txt = f"{temp} °C" if temp is not None else "N/A"
+        self._tray_notify(
+            self._tr.t("tray.notif_smart_title"),
+            self._tr.t("tray.notif_smart_body", name=name, status=status, temp=temp_txt),
+            tab_index=5,
+            item_key=str(alert.get("device_id") or ""),
+        )
 
     def _reanalyze_current(self) -> None:
         if self._report is None:
@@ -1498,7 +1660,9 @@ class MainWindow(QMainWindow):
         menu.addAction(self._tray_quit_act)
         tray.setContextMenu(menu)
         tray.activated.connect(self._on_tray_activated)
-        tray.messageClicked.connect(lambda: self._restore_from_tray(self._tray_last_notif_tab))
+        tray.messageClicked.connect(
+            lambda: self._restore_from_tray(self._tray_last_notif_tab, self._tray_last_notif_key)
+        )
         tray.show()
         self._tray_icon = tray
         self._retranslate_tray()
@@ -1531,16 +1695,22 @@ class MainWindow(QMainWindow):
         ):
             self._restore_from_tray()
 
-    def _restore_from_tray(self, tab_index: int | None = None) -> None:
+    def _restore_from_tray(self, tab_index: int | None = None, item_key: str = "") -> None:
         self.showNormal()
         self.raise_()
         self.activateWindow()
         if tab_index is not None:
             self.switch_view(tab_index)
+            if item_key:
+                if tab_index == 1:
+                    self.events_tab.select_finding_by_id(item_key, reset_filters=True)
+                elif tab_index == 2:
+                    self.dumps_tab.select_dump_by_id(item_key, reset_filters=True)
 
-    def _tray_notify(self, title: str, message: str, tab_index: int = 0) -> None:
+    def _tray_notify(self, title: str, message: str, tab_index: int = 0, item_key: str = "") -> None:
+        self._tray_last_notif_tab = tab_index
+        self._tray_last_notif_key = item_key
         if self._tray_icon is not None and self._tray_icon.isVisible():
-            self._tray_last_notif_tab = tab_index
             self._tray_icon.showMessage(title, message, QSystemTrayIcon.MessageIcon.Warning, 6000)
 
     def _quit_app(self) -> None:
@@ -1556,20 +1726,44 @@ class MainWindow(QMainWindow):
             return
         self._dirty_report_tabs.clear()
         self._update_nav_labels()
+        self.hardware_tools_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
+        net_rep = self.hardware_tools_tab.get_network_power_report()
+        net_resets = list(net_rep.reset_events) if net_rep is not None else []
         self.overview_tab.render_report(
             rep,
             hide_noise=self.events_tab.hide_noise,
             is_cloud=self._ai_config.is_cloud,
+            network_resets=net_resets,
         )
         self.events_tab.set_report(rep, ai_notes_lookup=self._ai_note_for)
         self.dumps_tab.set_report(rep, ai_notes_lookup=self._ai_note_for)
         self.updates_tab.set_entries(rep.update_entries)
         self.drivers_tab.set_hardware_context(rep.hardware_scan, is_demo=self._demo_mode)
         self.drivers_tab.set_scan_result(rep.driver_scan)
-        self.hardware_tools_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
         self.storage_tab.set_data(rep.hardware_scan, is_demo=self._demo_mode)
         self.kernel_tab.set_demo_mode(self._demo_mode)
         self.app_center_tab.set_demo_mode(self._demo_mode)
+
+    def _on_network_report_updated(self, rep: object) -> None:
+        if isinstance(rep, NetworkPowerReport):
+            self.overview_tab.set_network_resets(list(rep.reset_events))
+
+    def _on_timeline_item_clicked(self, target_tab: int, target_key: str) -> None:
+        self.switch_view(target_tab)
+        if not target_key:
+            return
+        if target_tab == 1:
+            if not self.events_tab.select_finding_by_id(target_key, reset_filters=True):
+                self.events_tab.search_edit.setText(target_key)
+        elif target_tab == 2:
+            self.dumps_tab.select_dump_by_id(target_key, reset_filters=True)
+
+    def _on_open_app_center_fix(self, winget_id: str) -> None:
+        self.switch_view(8)
+        if winget_id and hasattr(self.app_center_tab, "catalog_search"):
+            # Pre-fill search with concise token if available
+            token = winget_id.split(".")[1] if "." in winget_id else winget_id
+            self.app_center_tab.catalog_search.setText(token)
 
     def _on_noise_filter_changed(self, hide_noise: bool) -> None:
         if self._report is not None:
@@ -2239,6 +2433,50 @@ class MainWindow(QMainWindow):
         QGuiApplication.clipboard().setText(summary)
         self.status_label.setText(self._tr.t("export.forum_copied"))
 
+    def _export_health_certificate(self, fmt: str, output_path: str | None = None) -> Path | None:
+        if self._report is None:
+            QMessageBox.information(self, APP_NAME, self._tr.t("export.no_data"))
+            return None
+        fmt_low = (fmt or "png").lower()
+        is_pdf = fmt_low == "pdf"
+        ext = "pdf" if is_pdf else "png"
+        if output_path is None:
+            default_name = f"WhyCrash_Health_Certificate_{self._report.generated_at.strftime('%Y%m%d_%H%M')}.{ext}"
+            title_key = "cert.save_pdf_title" if is_pdf else "cert.save_png_title"
+            flt = "PDF (*.pdf)" if is_pdf else "PNG (*.png)"
+            out_path, _ = QFileDialog.getSaveFileName(self, self._tr.t(title_key), default_name, flt)
+            if not out_path:
+                return None
+        else:
+            out_path = str(output_path)
+
+        try:
+            net_power = self.hardware_tools_tab.get_network_power_report()
+            gaming_stab = self.hardware_tools_tab.get_gaming_stability()
+            if is_pdf:
+                saved = export_health_certificate_pdf(
+                    self._report,
+                    self._tr,
+                    out_path,
+                    anonymize=self._export_anonymize,
+                    net_power=net_power,
+                    gaming_stab=gaming_stab,
+                )
+            else:
+                saved = export_health_certificate_png(
+                    self._report,
+                    self._tr,
+                    out_path,
+                    anonymize=self._export_anonymize,
+                    net_power=net_power,
+                    gaming_stab=gaming_stab,
+                )
+            self.status_label.setText(self._tr.t("cert.saved_status", path=str(saved)))
+            return saved
+        except Exception as exc:
+            QMessageBox.warning(self, APP_NAME, self._tr.t("export.failed", error=str(exc)))
+            return None
+
     def _export_report(self, fmt: str) -> None:
         if self._report is None:
             QMessageBox.information(self, APP_NAME, self._tr.t("export.no_data"))
@@ -2335,6 +2573,13 @@ class MainWindow(QMainWindow):
 
         self._settings.setValue("startup/last_open_ts", datetime.now().isoformat())
         self._stop_live_worker()
+        self._blackbox_timer.stop()
+        if self._bb_telemetry_reader is not None:
+            self._bb_telemetry_reader.close()
+            self._bb_telemetry_reader = None
+        if self._bb_stutter_reader is not None:
+            self._bb_stutter_reader.close()
+            self._bb_stutter_reader = None
         self._cancel_ai()
         self._device_change_timer.stop()
         self.hardware_tools_tab.shutdown()

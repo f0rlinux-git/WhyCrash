@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -59,7 +60,7 @@ from core.update_analyzer import PendingUpdate
 from core.utils import is_admin, relaunch_as_admin
 from ui.driver_update_dialog import CatalogLookupDialog, DriverBackupDialog, DriverUpdateDialog
 from ui.icons import make_icon, make_pixmap
-from ui.styles import get_palette
+from ui.styles import FlowLayout, get_palette
 
 
 class DriversTabWidget(QWidget):
@@ -95,19 +96,28 @@ class DriversTabWidget(QWidget):
         self._build_ui()
 
     def _build_ui(self) -> None:
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        outer_scroll = QScrollArea()
+        outer_scroll.setWidgetResizable(True)
+        outer_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        page = QWidget()
+        page.setMinimumWidth(0)
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 6, 8)
         lay.setSpacing(10)
 
         # Driver Command Center Card
         self.cmd_card = QFrame()
         self.cmd_card.setProperty("card", True)
         cl = QVBoxLayout(self.cmd_card)
-        cl.setContentsMargins(14, 10, 14, 10)
+        cl.setContentsMargins(12, 10, 12, 10)
         cl.setSpacing(8)
 
-        cmd_top = QHBoxLayout()
-        cmd_top.setSpacing(8)
+        cmd_top = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
 
         self.cmd_icon_lbl = QLabel()
         self.cmd_icon_lbl.setFixedSize(16, 16)
@@ -115,9 +125,8 @@ class DriversTabWidget(QWidget):
 
         self.cmd_title_lbl = QLabel()
         self.cmd_title_lbl.setObjectName("sectionTitle")
+        self.cmd_title_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         cmd_top.addWidget(self.cmd_title_lbl)
-
-        cmd_top.addStretch(1)
 
         self.btn_reset_verified = QPushButton()
         self.btn_reset_verified.setProperty("variant", "secondary")
@@ -142,11 +151,10 @@ class DriversTabWidget(QWidget):
 
         # Row 2: System Profile + BIOS Status Pill + Official Support Page
         self.profile_row_widget = QWidget()
-        profile_row = QHBoxLayout(self.profile_row_widget)
-        profile_row.setContentsMargins(0, 0, 0, 0)
-        profile_row.setSpacing(8)
+        profile_row = FlowLayout(self.profile_row_widget, margin=0, h_spacing=8, v_spacing=6)
 
         self.profile_badge = QLabel()
+        self.profile_badge.setWordWrap(True)
         self.profile_badge.setVisible(False)
         profile_row.addWidget(self.profile_badge)
 
@@ -169,7 +177,6 @@ class DriversTabWidget(QWidget):
         self.support_btn.clicked.connect(self._open_support_page)
         profile_row.addWidget(self.support_btn)
 
-        profile_row.addStretch(1)
         self.profile_row_widget.setVisible(False)
         cl.addWidget(self.profile_row_widget)
 
@@ -178,23 +185,20 @@ class DriversTabWidget(QWidget):
         self.legacy_banner_lbl.setVisible(False)
         cl.addWidget(self.legacy_banner_lbl)
 
-        # Row 3: Official Vendor Tools
+        # Row 3: Official Vendor Tools (responsive wrap)
         self.tools_row_widget = QWidget()
-        self.tools_row = QHBoxLayout(self.tools_row_widget)
+        self.tools_row = QVBoxLayout(self.tools_row_widget)
         self.tools_row.setContentsMargins(0, 0, 0, 0)
-        self.tools_row.setSpacing(8)
+        self.tools_row.setSpacing(6)
         self.tools_label = QLabel()
         self.tools_label.setStyleSheet("font-size: 11px; font-weight: 600;")
-        self.tools_row.addWidget(self.tools_label, 0, Qt.AlignmentFlag.AlignTop)
-        self.tools_buttons_layout = QGridLayout()
-        self.tools_buttons_layout.setContentsMargins(0, 0, 0, 0)
-        self.tools_buttons_layout.setHorizontalSpacing(6)
-        self.tools_buttons_layout.setVerticalSpacing(6)
+        self.tools_row.addWidget(self.tools_label)
+        self.tools_buttons_layout = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.tools_row.addLayout(self.tools_buttons_layout)
         self.winget_status_lbl = QLabel()
+        self.winget_status_lbl.setWordWrap(True)
         self.winget_status_lbl.setVisible(False)
-        self.tools_row.addWidget(self.winget_status_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.tools_row.addStretch(1)
+        self.tools_row.addWidget(self.winget_status_lbl)
         self.tools_row_widget.setVisible(False)
         cl.addWidget(self.tools_row_widget)
 
@@ -204,10 +208,9 @@ class DriversTabWidget(QWidget):
         self.gpu_section_card = QFrame()
         self.gpu_section_card.setProperty("card", True)
         gl = QVBoxLayout(self.gpu_section_card)
-        gl.setContentsMargins(14, 10, 14, 10)
+        gl.setContentsMargins(12, 10, 12, 10)
         gl.setSpacing(8)
-        gh = QHBoxLayout()
-        gh.setSpacing(8)
+        gh = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
         self.gpu_icon_lbl = QLabel()
         self.gpu_icon_lbl.setFixedSize(16, 16)
         self.gpu_section_lbl = QLabel()
@@ -216,38 +219,36 @@ class DriversTabWidget(QWidget):
         self.gpu_wu_badge.setVisible(False)
         gh.addWidget(self.gpu_icon_lbl)
         gh.addWidget(self.gpu_section_lbl)
-        gh.addWidget(self.gpu_wu_badge, 0, Qt.AlignmentFlag.AlignLeft)
-        gh.addStretch(1)
+        gh.addWidget(self.gpu_wu_badge)
         gl.addLayout(gh)
 
-        self.gpu_cards_row = QHBoxLayout()
-        self.gpu_cards_row.setSpacing(12)
+        self.gpu_cards_row = FlowLayout(margin=0, h_spacing=10, v_spacing=8)
         gl.addLayout(self.gpu_cards_row)
         lay.addWidget(self.gpu_section_card)
 
-        # Summary Pills + Filter Bar
+        # Summary Pills + Filter Bar (responsive wrap)
         bar = QFrame()
         bar.setObjectName("filterBar")
-        bl = QHBoxLayout(bar)
-        bl.setContentsMargins(14, 8, 14, 8)
-        bl.setSpacing(10)
+        bl = FlowLayout(bar, margin=8, h_spacing=8, v_spacing=6)
 
         self.search_icon = QLabel()
         self.search_icon.setFixedSize(16, 16)
         bl.addWidget(self.search_icon)
 
         self.search_edit = QLineEdit()
+        self.search_edit.setMinimumWidth(140)
+        self.search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.textChanged.connect(self._apply_filters)
-        bl.addWidget(self.search_edit, 1)
+        bl.addWidget(self.search_edit)
 
         self.status_filter = QComboBox()
-        self.status_filter.setMinimumWidth(145)
+        self.status_filter.setMinimumWidth(115)
         self.status_filter.currentIndexChanged.connect(self._apply_filters)
         bl.addWidget(self.status_filter)
 
         self.class_filter = QComboBox()
-        self.class_filter.setMinimumWidth(140)
+        self.class_filter.setMinimumWidth(115)
         self.class_filter.currentIndexChanged.connect(self._apply_filters)
         bl.addWidget(self.class_filter)
 
@@ -267,8 +268,10 @@ class DriversTabWidget(QWidget):
 
         # Drivers Table + Detail Inspector
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setMinimumHeight(250)
 
         self.table = QTableWidget()
+        self.table.setMinimumWidth(0)
         self.table.setColumnCount(7)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -285,9 +288,12 @@ class DriversTabWidget(QWidget):
         splitter.addWidget(self.table)
 
         scroll = QScrollArea()
+        scroll.setMinimumWidth(0)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         insp = QWidget()
+        insp.setMinimumWidth(0)
         il = QVBoxLayout(insp)
         il.setContentsMargins(6, 2, 8, 12)
         il.setSpacing(10)
@@ -366,6 +372,9 @@ class DriversTabWidget(QWidget):
         splitter.addWidget(scroll)
         splitter.setSizes([720, 340])
         lay.addWidget(splitter, 1)
+
+        outer_scroll.setWidget(page)
+        outer.addWidget(outer_scroll)
 
     def _active_verified_keys(self) -> set[str]:
         return self._demo_verified_keys if self._is_demo else self._verified_keys
@@ -626,8 +635,7 @@ class DriversTabWidget(QWidget):
         if tools:
             self.tools_label.setText(tr.t("drv.tools_label"))
             self.tools_label.setStyleSheet(f"color:{p['text_muted']}; font-size:11px; font-weight:600;")
-            max_cols = 2 if len(tools) >= 4 else max(1, len(tools))
-            for idx, tool in enumerate(tools):
+            for tool in tools:
                 btn = QPushButton()
                 btn.setProperty("variant", "chip")
                 btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -649,7 +657,7 @@ class DriversTabWidget(QWidget):
                     btn.clicked.connect(
                         lambda _=False, url=tool.download_url: QDesktopServices.openUrl(QUrl(url))
                     )
-                self.tools_buttons_layout.addWidget(btn, idx // max_cols, idx % max_cols)
+                self.tools_buttons_layout.addWidget(btn)
             self.tools_row_widget.setVisible(True)
         else:
             self.tools_row_widget.setVisible(False)
@@ -803,6 +811,9 @@ class DriversTabWidget(QWidget):
         vendor_colors = {"NVIDIA": "#22c55e", "AMD": "#ef4444", "Intel": "#38bdf8"}
         for gpu in gpus:
             card = QFrame()
+            card.setProperty("card", True)
+            card.setMinimumWidth(220)
+            card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             card.setStyleSheet(
                 f"background:{p['input_bg']}; border:1px solid {p['border']}; border-radius:10px;"
             )
@@ -864,8 +875,7 @@ class DriversTabWidget(QWidget):
             cl.addWidget(info_lbl)
 
             if gpu.download_url or can_ver:
-                act_row = QHBoxLayout()
-                act_row.setSpacing(6)
+                act_row = FlowLayout(margin=0, h_spacing=6, v_spacing=4)
                 if gpu.download_url:
                     btn = QPushButton(tr.t("drv.official_page"))
                     btn.setIcon(make_icon("external_link", p["accent"], 13))
@@ -882,10 +892,9 @@ class DriversTabWidget(QWidget):
                     vbtn.setCursor(Qt.CursorShape.PointingHandCursor)
                     vbtn.clicked.connect(lambda _=False, g=gpu: self._toggle_gpu_verified(g))
                     act_row.addWidget(vbtn)
-                act_row.addStretch(1)
                 cl.addLayout(act_row)
 
-            self.gpu_cards_row.addWidget(card, 1)
+            self.gpu_cards_row.addWidget(card)
 
     def _refresh_stats(self) -> None:
         p = get_palette(self._theme)

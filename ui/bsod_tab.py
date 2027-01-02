@@ -34,7 +34,7 @@ from core.i18n import Translator
 from core.repair_runner import get_repair_action, recommend_actions_for_dump
 from core.utils import format_bytes
 from ui.icons import make_icon, make_pixmap
-from ui.styles import get_palette
+from ui.styles import FlowLayout, get_palette
 
 
 class BsodTabWidget(QWidget):
@@ -90,13 +90,21 @@ class BsodTabWidget(QWidget):
 
         hdr = QFrame()
         hdr.setObjectName("filterBar")
-        hl = QHBoxLayout(hdr)
-        hl.setContentsMargins(14, 10, 14, 10)
-        hl.setSpacing(10)
+        hl = FlowLayout(hdr, margin=10, h_spacing=8, v_spacing=6)
+        hdr_info_w = QWidget()
+        hdr_info_w.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        hdr_info_w.setMinimumWidth(180)
+        hi_lay = QHBoxLayout(hdr_info_w)
+        hi_lay.setContentsMargins(0, 0, 0, 0)
+        hi_lay.setSpacing(8)
         self.dumps_hdr_icon = QLabel()
         self.dumps_hdr_icon.setFixedSize(16, 16)
         self.dumps_hdr_lbl = QLabel()
         self.dumps_hdr_lbl.setObjectName("mutedLabel")
+        self._make_wrappable(self.dumps_hdr_lbl)
+        hi_lay.addWidget(self.dumps_hdr_icon, 0, Qt.AlignmentFlag.AlignTop)
+        hi_lay.addWidget(self.dumps_hdr_lbl, 1)
+
         self.cleanup_old_btn = QPushButton()
         self.cleanup_old_btn.setIconSize(QSize(15, 15))
         self.cleanup_old_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -110,8 +118,7 @@ class BsodTabWidget(QWidget):
         self.inspect_dmp_btn.setIconSize(QSize(15, 15))
         self.inspect_dmp_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.inspect_dmp_btn.clicked.connect(self.inspect_dump_requested.emit)
-        hl.addWidget(self.dumps_hdr_icon)
-        hl.addWidget(self.dumps_hdr_lbl, 1)
+        hl.addWidget(hdr_info_w)
         hl.addWidget(self.cleanup_old_btn)
         hl.addWidget(self.photo_bsod_btn)
         hl.addWidget(self.inspect_dmp_btn)
@@ -119,26 +126,26 @@ class BsodTabWidget(QWidget):
 
         dmp_bar = QFrame()
         dmp_bar.setObjectName("filterBar")
-        dbl = QHBoxLayout(dmp_bar)
-        dbl.setContentsMargins(14, 8, 14, 8)
-        dbl.setSpacing(10)
+        dbl = FlowLayout(dmp_bar, margin=8, h_spacing=8, v_spacing=6)
 
         self.dmp_search_icon = QLabel()
         self.dmp_search_icon.setFixedSize(16, 16)
         dbl.addWidget(self.dmp_search_icon)
 
         self.dmp_search_edit = QLineEdit()
+        self.dmp_search_edit.setMinimumWidth(140)
+        self.dmp_search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.dmp_search_edit.setClearButtonEnabled(True)
         self.dmp_search_edit.textChanged.connect(self.render_table)
-        dbl.addWidget(self.dmp_search_edit, 1)
+        dbl.addWidget(self.dmp_search_edit)
 
         self.dmp_type_filter = QComboBox()
-        self.dmp_type_filter.setMinimumWidth(155)
+        self.dmp_type_filter.setMinimumWidth(120)
         self.dmp_type_filter.currentIndexChanged.connect(self.render_table)
         dbl.addWidget(self.dmp_type_filter)
 
         self.dmp_date_filter = QComboBox()
-        self.dmp_date_filter.setMinimumWidth(138)
+        self.dmp_date_filter.setMinimumWidth(115)
         self.dmp_date_filter.currentIndexChanged.connect(self._on_date_filter_changed)
         dbl.addWidget(self.dmp_date_filter)
 
@@ -167,7 +174,7 @@ class BsodTabWidget(QWidget):
         self.access_icon_lbl = QLabel()
         self.access_icon_lbl.setFixedSize(18, 18)
         self.access_banner_lbl = QLabel()
-        self.access_banner_lbl.setWordWrap(True)
+        self._make_wrappable(self.access_banner_lbl)
         self.access_relaunch_btn = QPushButton()
         self.access_relaunch_btn.setProperty("variant", "primary")
         self.access_relaunch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -181,6 +188,7 @@ class BsodTabWidget(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
         self.dumps_table = QTableWidget()
+        self.dumps_table.setMinimumWidth(0)
         self._configure_table(self.dumps_table, ["", "", "", "", ""], row_height=34)
         self.dumps_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.dumps_table.itemSelectionChanged.connect(self._on_dump_selected)
@@ -194,6 +202,7 @@ class BsodTabWidget(QWidget):
         splitter.addWidget(self.dumps_table)
 
         scroll = QScrollArea()
+        scroll.setMinimumWidth(0)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -294,8 +303,8 @@ class BsodTabWidget(QWidget):
         self.dmp_meta_table.setWordWrap(False)
         self.dmp_meta_table.horizontalHeader().setVisible(False)
         self.dmp_meta_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.dmp_meta_table.setMinimumHeight(254)
-        self.dmp_meta_table.setMaximumHeight(280)
+        self.dmp_meta_table.setMinimumHeight(180)
+        self.dmp_meta_table.setMaximumHeight(260)
         mc_lay.addWidget(self.dmp_meta_hdr)
         mc_lay.addWidget(self.dmp_meta_table)
         il.addWidget(meta_card)
@@ -334,11 +343,11 @@ class BsodTabWidget(QWidget):
         wd_lay = QVBoxLayout(windbg_card)
         wd_lay.setContentsMargins(16, 14, 16, 14)
         wd_lay.setSpacing(8)
-        wd_hdr_row = QHBoxLayout()
-        wd_hdr_row.setSpacing(8)
+        wd_hdr_row = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.dmp_windbg_hdr = QLabel()
         self.dmp_windbg_hdr.setObjectName("sectionTitle")
-        self._make_wrappable(self.dmp_windbg_hdr)
+        self.dmp_windbg_hdr.setWordWrap(True)
+        self.dmp_windbg_hdr.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.dmp_windbg_install_btn = QPushButton()
         self.dmp_windbg_install_btn.setProperty("variant", "primary")
         self.dmp_windbg_install_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -349,7 +358,7 @@ class BsodTabWidget(QWidget):
         self.dmp_windbg_btn.clicked.connect(
             lambda: self.run_windbg_requested.emit(self._selected_dump) if self._selected_dump else None
         )
-        wd_hdr_row.addWidget(self.dmp_windbg_hdr, 1)
+        wd_hdr_row.addWidget(self.dmp_windbg_hdr)
         wd_hdr_row.addWidget(self.dmp_windbg_install_btn)
         wd_hdr_row.addWidget(self.dmp_windbg_btn)
         wd_lay.addLayout(wd_hdr_row)
@@ -378,8 +387,7 @@ class BsodTabWidget(QWidget):
         ai_hdr.addWidget(self.dmp_ai_hdr, 1)
         dac_lay.addLayout(ai_hdr)
 
-        dmp_ai_btns = QHBoxLayout()
-        dmp_ai_btns.setSpacing(8)
+        dmp_ai_btns = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.dmp_ai_ask_btn = QPushButton()
         self.dmp_ai_ask_btn.setProperty("variant", "primary")
         self.dmp_ai_ask_btn.setIconSize(QSize(15, 15))
@@ -398,7 +406,6 @@ class BsodTabWidget(QWidget):
         dmp_ai_btns.addWidget(self.dmp_ai_ask_btn)
         dmp_ai_btns.addWidget(self.dmp_ai_cancel_btn)
         dmp_ai_btns.addWidget(self.dmp_ai_copy_btn)
-        dmp_ai_btns.addStretch(1)
         dac_lay.addLayout(dmp_ai_btns)
 
         self.dmp_ai_out = QTextEdit()

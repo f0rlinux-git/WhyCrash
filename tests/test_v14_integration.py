@@ -27,7 +27,7 @@ class TestV14Integration(unittest.TestCase):
         return win
 
     def test_app_version_and_demo_hardware_fields(self) -> None:
-        self.assertEqual(APP_VERSION, "1.9.1")
+        self.assertEqual(APP_VERSION, "2.0.0")
         win = self._make_window(demo=True)
         try:
             self.assertIsNotNone(win._report)
@@ -42,11 +42,16 @@ class TestV14Integration(unittest.TestCase):
             self.assertEqual(hw.tpm_version, "2.0")
             self.assertEqual(hw.secure_boot, "enabled")
             self.assertTrue(hw.vbs_enabled)
+            self.assertTrue(hw.hvci_enabled)
+            self.assertTrue(hw.iommu_enabled)
+            self.assertEqual(hw.iommu_source, "IVRS+DMA")
+            self.assertFalse(hw.test_signing_enabled)
             self.assertFalse(hw.fast_startup)
             self.assertTrue(hw.hags_enabled)
             self.assertEqual(hw.pagefile_mode, "system_managed")
             self.assertEqual(hw.crash_dump_mode, "minidump")
             tab = win.hardware_tools_tab
+            self.assertIn("5/5", tab.ac_ready_badge.text())
             dt = tab.disk_table
             self.assertEqual(dt.columnCount(), 9)
             self.assertEqual(dt.item(0, 6).text(), "24.8 TB")

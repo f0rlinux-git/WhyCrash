@@ -44,6 +44,7 @@ from core.i18n import Translator
 from core.local_ai import AIConfig, LocalAIWorker, build_bsod_photo_prompt
 from core.utils import enable_uipi_file_drop, extract_wm_dropfiles, is_admin
 from ui.icons import make_icon, make_pixmap
+from ui.styles import FlowLayout
 
 
 class BSODPhotoDialog(QDialog):
@@ -71,8 +72,8 @@ class BSODPhotoDialog(QDialog):
         self._temp_images: list[Path] = []
         self._uipi_enabled = False
 
-        self.setMinimumSize(940, 650)
-        self.resize(1040, 700)
+        self.setMinimumSize(700, 480)
+        self.resize(960, 640)
         self.setAcceptDrops(True)
         self._build_ui()
         self._update_ai_header()
@@ -138,6 +139,7 @@ class BSODPhotoDialog(QDialog):
         # Left preview panel
         left_card = QFrame()
         left_card.setObjectName("inspectorCard")
+        left_card.setMinimumWidth(0)
         left_lay = QVBoxLayout(left_card)
         left_lay.setContentsMargins(14, 14, 14, 14)
         left_lay.setSpacing(8)
@@ -145,7 +147,7 @@ class BSODPhotoDialog(QDialog):
         self.preview_lbl = QLabel(tr.t("photo.drop_hint"))
         self.preview_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview_lbl.setWordWrap(True)
-        self.preview_lbl.setMinimumSize(320, 260)
+        self.preview_lbl.setMinimumSize(200, 180)
         self.preview_lbl.setCursor(Qt.CursorShape.PointingHandCursor)
         self.preview_lbl.installEventFilter(self)
         self._set_drop_highlight(False)
@@ -165,11 +167,13 @@ class BSODPhotoDialog(QDialog):
 
         # Right scrollable results panel
         scroll = QScrollArea()
+        scroll.setMinimumWidth(0)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         right_wrap = QWidget()
+        right_wrap.setMinimumWidth(0)
         rl = QVBoxLayout(right_wrap)
         rl.setContentsMargins(6, 0, 4, 8)
         rl.setSpacing(10)
@@ -249,8 +253,7 @@ class BSODPhotoDialog(QDialog):
         ai_hdr_row.addWidget(self.ai_hdr_lbl, 1)
         al.addLayout(ai_hdr_row)
 
-        ai_btns = QHBoxLayout()
-        ai_btns.setSpacing(8)
+        ai_btns = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.ai_ask_btn = QPushButton(tr.t("photo.ask_ai_btn"))
         self.ai_ask_btn.setProperty("variant", "primary")
         self.ai_ask_btn.setIcon(make_icon("ai", "#ffffff", 15))
@@ -271,7 +274,6 @@ class BSODPhotoDialog(QDialog):
         ai_btns.addWidget(self.ai_ask_btn)
         ai_btns.addWidget(self.ai_cancel_btn)
         ai_btns.addWidget(self.ai_copy_btn)
-        ai_btns.addStretch(1)
         al.addLayout(ai_btns)
 
         self.ai_out = QTextEdit()

@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QSize, Qt, QUrl
-from PyQt6.QtGui import QColor, QDesktopServices, QFont
+from PyQt6.QtCore import QSize, Qt, QTimer, QUrl
+from PyQt6.QtGui import QColor, QDesktopServices, QFont, QIcon
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -35,6 +36,7 @@ from core.app_center import (
     CatalogApp,
     CatalogCategory,
     CatalogPreset,
+    InstalledLookupIndex,
     QueueResultItem,
     WingetEnvScanWorker,
     WingetSearchWorker,
@@ -42,6 +44,7 @@ from core.app_center import (
     WingetStatus,
     WingetUpgradeItem,
     WingetUpgradeScanWorker,
+    build_installed_lookup,
     build_powershell_install_script,
     export_app_profile,
     export_installed_pc_profile,
@@ -53,7 +56,7 @@ from core.app_center import (
 from core.i18n import Translator
 from ui.app_queue_dialog import AppQueueDialog
 from ui.icons import make_icon
-from ui.styles import get_palette
+from ui.styles import FlowLayout, get_palette
 from ui.uninstaller_tab import UninstallerTabWidget
 
 _CAT_ALL = "__all__"
@@ -78,11 +81,14 @@ class AppCenterTabWidget(QWidget):
         self._selected_ids: set[str] = set()
         self._installed_map: dict[str, str] = {}
         self._reg_apps: list[Any] = []
+        self._installed_index: InstalledLookupIndex = build_installed_lookup({}, [])
         self._winget_status = WingetStatus(available=True, version="")
         self._active_category = _CAT_ALL
         self._visible_apps: list[CatalogApp] = []
         self._env_scanned = False
+        self._env_scan_scheduled = False
         self._last_upgrade_err = ""
+        self._applied_theme: str | None = None
         self._uninstaller_theme_dirty = False
         self._update_theme_dirty = False
         self._install_theme_dirty = False
@@ -92,6 +98,7 @@ class AppCenterTabWidget(QWidget):
         self._filtered_upgrades: list[WingetUpgradeItem] = []
         self._selected_upgrade_ids: set[str] = set()
         self._upgrades_scanned = False
+        self._upgrade_scan_scheduled = False
         self._upgraded_session_count = 0
 
         # Background workers
@@ -101,13 +108,25 @@ class AppCenterTabWidget(QWidget):
         self._upgrade_worker: WingetUpgradeScanWorker | None = None
 
         self._preset_buttons: dict[str, QPushButton] = {}
+        self._preset_checked_cache: dict[str, bool] = {}
+        self._icon_cache: dict[tuple[str, str, int], QIcon] = {}
         self._bold_font = QFont()
         self._bold_font.setWeight(QFont.Weight.Bold)
         self._mono_font = QFont("Consolas", 9)
 
+        self._initializing = True
         self._build_ui()
         self.retranslate_ui()
+        self._initializing = False
         self.apply_theme(self._theme)
+
+    def _icon(self, name: str, color: str, size: int) -> QIcon:
+        key = (name, color, int(size))
+        cached = self._icon_cache.get(key)
+        if cached is None:
+            cached = make_icon(name, color, size)
+            self._icon_cache[key] = cached
+        return cached
 
     def _tx(self, key: str, fallback: str, **kwargs: Any) -> str:
         val = self._tr.t(key, **kwargs)
@@ -127,12 +146,15 @@ class AppCenterTabWidget(QWidget):
     def _build_kpi_card(self) -> tuple[QFrame, QLabel, QLabel]:
         card = QFrame()
         card.setProperty("card", True)
+        card.setMinimumWidth(135)
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setContentsMargins(12, 8, 12, 8)
         lay.setSpacing(2)
         val_lbl = QLabel("0")
         val_lbl.setStyleSheet("font-size: 20px; font-weight: 800; border: none; background: transparent;")
         lbl = QLabel()
+        lbl.setWordWrap(True)
         lbl.setStyleSheet("font-size: 11px; font-weight: 600; border: none; background: transparent;")
         lay.addWidget(val_lbl)
         lay.addWidget(lbl)
@@ -170,12 +192,11 @@ class AppCenterTabWidget(QWidget):
         # Winget missing/warning banner
         self.winget_banner = QFrame()
         self.winget_banner.setProperty("card", True)
-        wb_lay = QHBoxLayout(self.winget_banner)
-        wb_lay.setContentsMargins(12, 8, 12, 8)
-        wb_lay.setSpacing(8)
+        wb_lay = FlowLayout(self.winget_banner, margin=10, h_spacing=8, v_spacing=6)
         self.winget_banner_lbl = QLabel()
         self.winget_banner_lbl.setWordWrap(True)
-        wb_lay.addWidget(self.winget_banner_lbl, 1)
+        self.winget_banner_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        wb_lay.addWidget(self.winget_banner_lbl)
         self.refresh_src_btn = QPushButton()
         self.refresh_src_btn.setProperty("variant", "secondary")
         self.refresh_src_btn.clicked.connect(self._on_refresh_sources)
@@ -190,9 +211,7 @@ class AppCenterTabWidget(QWidget):
         # Quick-pick presets bar
         preset_frame = QFrame()
         preset_frame.setProperty("card", True)
-        pf_lay = QHBoxLayout(preset_frame)
-        pf_lay.setContentsMargins(12, 8, 12, 8)
-        pf_lay.setSpacing(8)
+        pf_lay = FlowLayout(preset_frame, margin=8, h_spacing=6, v_spacing=6)
         self.presets_lbl = QLabel()
         self.presets_lbl.setStyleSheet("font-size: 11px; font-weight: 700; border: none; background: transparent;")
         pf_lay.addWidget(self.presets_lbl)
@@ -205,17 +224,16 @@ class AppCenterTabWidget(QWidget):
             btn.clicked.connect(lambda _chk=False, pid=preset.id: self._on_preset_clicked(pid))
             self._preset_buttons[preset.id] = btn
             pf_lay.addWidget(btn)
-        pf_lay.addStretch(1)
         lay.addWidget(preset_frame)
 
-        # Toolbar row
-        tb = QHBoxLayout()
-        tb.setSpacing(8)
+        # Toolbar row (wraps cleanly on compact laptop viewports)
+        tb = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.search_edit = QLineEdit()
-        self.search_edit.setMinimumWidth(220)
+        self.search_edit.setMinimumWidth(150)
+        self.search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search_edit.textChanged.connect(self._apply_catalog_filters)
         self.search_edit.returnPressed.connect(self._on_live_winget_search)
-        tb.addWidget(self.search_edit, 1)
+        tb.addWidget(self.search_edit)
 
         self.live_search_btn = QPushButton()
         self.live_search_btn.setProperty("variant", "secondary")
@@ -265,27 +283,34 @@ class AppCenterTabWidget(QWidget):
         # Main splitter: Category sidebar + App table
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self.category_list = QListWidget()
-        self.category_list.setMinimumWidth(190)
-        self.category_list.setMaximumWidth(250)
+        self.category_list.setMinimumWidth(145)
+        self.category_list.setMaximumWidth(235)
         self.category_list.setIconSize(QSize(15, 15))
         self.category_list.currentItemChanged.connect(self._on_category_changed)
         splitter.addWidget(self.category_list)
 
         self.catalog_table = QTableWidget(0, 6)
+        self.catalog_table.setMinimumWidth(0)
         self.catalog_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.catalog_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.catalog_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.catalog_table.setAlternatingRowColors(True)
+        self.catalog_table.setWordWrap(False)
+        self.catalog_table.setShowGrid(False)
         self.catalog_table.verticalHeader().setVisible(False)
+        self.catalog_table.verticalHeader().setDefaultSectionSize(30)
         ch = self.catalog_table.horizontalHeader()
         ch.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.catalog_table.setColumnWidth(0, 38)
+        self.catalog_table.setColumnWidth(0, 36)
         ch.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-        self.catalog_table.setColumnWidth(1, 210)
-        ch.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.catalog_table.setColumnWidth(1, 200)
+        ch.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        self.catalog_table.setColumnWidth(2, 118)
         ch.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        ch.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-        ch.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        ch.setSectionResizeMode(4, QHeaderView.ResizeMode.Interactive)
+        self.catalog_table.setColumnWidth(4, 175)
+        ch.setSectionResizeMode(5, QHeaderView.ResizeMode.Interactive)
+        self.catalog_table.setColumnWidth(5, 120)
         self.catalog_table.cellClicked.connect(self._on_catalog_cell_clicked)
         self.catalog_table.itemChanged.connect(self._on_catalog_item_changed)
         splitter.addWidget(self.catalog_table)
@@ -296,9 +321,7 @@ class AppCenterTabWidget(QWidget):
         # Sticky bottom action bar
         action_bar = QFrame()
         action_bar.setProperty("card", True)
-        ab_lay = QHBoxLayout(action_bar)
-        ab_lay.setContentsMargins(14, 10, 14, 10)
-        ab_lay.setSpacing(10)
+        ab_lay = FlowLayout(action_bar, margin=10, h_spacing=8, v_spacing=6)
 
         self.sel_summary_lbl = QLabel()
         self.sel_summary_lbl.setStyleSheet("font-size: 13px; font-weight: 700; border: none; background: transparent;")
@@ -308,10 +331,10 @@ class AppCenterTabWidget(QWidget):
         self.winget_ver_lbl.setObjectName("mutedLabel")
         self.winget_ver_lbl.setStyleSheet("font-size: 11px; border: none; background: transparent;")
         ab_lay.addWidget(self.winget_ver_lbl)
-        ab_lay.addStretch(1)
 
         self.install_status_lbl = QLabel()
         self.install_status_lbl.setObjectName("mutedLabel")
+        self.install_status_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.install_status_lbl.setStyleSheet("font-size: 11px; border: none; background: transparent;")
         ab_lay.addWidget(self.install_status_lbl)
 
@@ -324,31 +347,28 @@ class AppCenterTabWidget(QWidget):
         self.install_btn = QPushButton()
         self.install_btn.setProperty("variant", "primary")
         self.install_btn.setIconSize(QSize(15, 15))
-        self.install_btn.setMinimumHeight(34)
+        self.install_btn.setMinimumHeight(32)
         self.install_btn.clicked.connect(self._on_install_selected)
         ab_lay.addWidget(self.install_btn)
         lay.addWidget(action_bar)
 
     def _build_update_page(self, page: QWidget) -> None:
         lay = QVBoxLayout(page)
-        lay.setContentsMargins(2, 10, 2, 2)
-        lay.setSpacing(10)
+        lay.setContentsMargins(2, 8, 2, 2)
+        lay.setSpacing(8)
 
-        # KPI cards
-        kpi_row = QHBoxLayout()
-        kpi_row.setSpacing(10)
+        # KPI cards (wrap cleanly on compact screens)
+        kpi_row = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
         c1, self.upd_kpi_avail_val, self.upd_kpi_avail_lbl = self._build_kpi_card()
         c2, self.upd_kpi_sel_val, self.upd_kpi_sel_lbl = self._build_kpi_card()
         c3, self.upd_kpi_done_val, self.upd_kpi_done_lbl = self._build_kpi_card()
         kpi_row.addWidget(c1)
         kpi_row.addWidget(c2)
         kpi_row.addWidget(c3)
-        kpi_row.addStretch(1)
         lay.addLayout(kpi_row)
 
         # Toolbar
-        tb = QHBoxLayout()
-        tb.setSpacing(8)
+        tb = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.upd_scan_btn = QPushButton()
         self.upd_scan_btn.setProperty("variant", "secondary")
         self.upd_scan_btn.setIconSize(QSize(14, 14))
@@ -356,8 +376,10 @@ class AppCenterTabWidget(QWidget):
         tb.addWidget(self.upd_scan_btn)
 
         self.upd_search_edit = QLineEdit()
+        self.upd_search_edit.setMinimumWidth(140)
+        self.upd_search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.upd_search_edit.textChanged.connect(self._apply_upgrade_filters)
-        tb.addWidget(self.upd_search_edit, 1)
+        tb.addWidget(self.upd_search_edit)
 
         self.upd_sel_all_btn = QPushButton()
         self.upd_sel_all_btn.setProperty("variant", "ghost")
@@ -382,23 +404,32 @@ class AppCenterTabWidget(QWidget):
 
         self.upd_status_lbl = QLabel()
         self.upd_status_lbl.setObjectName("mutedLabel")
+        self.upd_status_lbl.setWordWrap(True)
         self.upd_status_lbl.setStyleSheet("font-size: 12px; padding: 2px 4px;")
         lay.addWidget(self.upd_status_lbl)
 
         self.upd_table = QTableWidget(0, 6)
+        self.upd_table.setMinimumWidth(0)
         self.upd_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.upd_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.upd_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.upd_table.setAlternatingRowColors(True)
+        self.upd_table.setWordWrap(False)
+        self.upd_table.setShowGrid(False)
         self.upd_table.verticalHeader().setVisible(False)
+        self.upd_table.verticalHeader().setDefaultSectionSize(30)
         uh = self.upd_table.horizontalHeader()
         uh.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.upd_table.setColumnWidth(0, 38)
+        self.upd_table.setColumnWidth(0, 36)
         uh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        uh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        uh.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        uh.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-        uh.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        uh.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        self.upd_table.setColumnWidth(2, 185)
+        uh.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
+        self.upd_table.setColumnWidth(3, 95)
+        uh.setSectionResizeMode(4, QHeaderView.ResizeMode.Interactive)
+        self.upd_table.setColumnWidth(4, 95)
+        uh.setSectionResizeMode(5, QHeaderView.ResizeMode.Interactive)
+        self.upd_table.setColumnWidth(5, 76)
         self.upd_table.cellClicked.connect(self._on_upgrade_cell_clicked)
         self.upd_table.itemChanged.connect(self._on_upgrade_item_changed)
         lay.addWidget(self.upd_table, 1)
@@ -408,20 +439,32 @@ class AppCenterTabWidget(QWidget):
     # ------------------------------------------------------------------
     def showEvent(self, event: Any) -> None:  # noqa: N802
         super().showEvent(event)
+        if not self._env_scanned and not self._env_scan_scheduled:
+            self._env_scan_scheduled = True
+            QTimer.singleShot(0, self._deferred_initial_env_scan)
+
+    def _deferred_initial_env_scan(self) -> None:
+        self._env_scan_scheduled = False
         if not self._env_scanned:
             self._start_env_scan()
+
+    def _deferred_initial_upgrade_scan(self) -> None:
+        self._upgrade_scan_scheduled = False
+        if not self._upgrades_scanned:
+            self._start_upgrade_scan()
 
     def _on_subtab_changed(self, index: int) -> None:
         if index == 0 and self._install_theme_dirty:
             self._install_theme_dirty = False
             self._rebuild_category_list()
-            self._apply_catalog_filters()
+            self._recolor_catalog_table()
         elif index == 1:
             if self._update_theme_dirty:
                 self._update_theme_dirty = False
-                self._apply_upgrade_filters()
-            if not self._upgrades_scanned:
-                self._start_upgrade_scan()
+                self._recolor_upgrade_table()
+            if not self._upgrades_scanned and not self._upgrade_scan_scheduled:
+                self._upgrade_scan_scheduled = True
+                QTimer.singleShot(0, self._deferred_initial_upgrade_scan)
         elif index == 2 and self._uninstaller_theme_dirty:
             self._uninstaller_theme_dirty = False
             self.uninstaller_tab.apply_theme(self._theme)
@@ -484,27 +527,94 @@ class AppCenterTabWidget(QWidget):
                 self._tx("appcenter.upd_found_count", "{n} application update(s) available.", n=len(self._upgrades))
             )
 
-    def apply_theme(self, theme: str) -> None:
-        self._theme = "light" if theme == "light" else "dark"
+    def _recolor_catalog_table(self) -> None:
+        """Fast in-place foreground refresh on theme change without recreating QTableWidgetItems."""
+        if self.catalog_table.rowCount() != len(self._visible_apps):
+            self._apply_catalog_filters()
+            return
         p = get_palette(self._theme)
+        c_healthy = QColor(p["healthy"])
+        c_accent = QColor(p["accent"])
+        c_primary = QColor(p["primary"])
+        c_muted = QColor(p["text_muted"])
+        self.catalog_table.setUpdatesEnabled(False)
+        self.catalog_table.blockSignals(True)
+        try:
+            for row, app in enumerate(self._visible_apps):
+                st_item = self.catalog_table.item(row, 5)
+                if st_item is None:
+                    continue
+                if app.is_installed:
+                    st_item.setForeground(c_healthy)
+                elif app.is_custom:
+                    st_item.setForeground(c_accent)
+                elif app.popular:
+                    st_item.setForeground(c_primary)
+                else:
+                    st_item.setForeground(c_muted)
+        finally:
+            self.catalog_table.blockSignals(False)
+            self.catalog_table.setUpdatesEnabled(True)
+
+    def _recolor_upgrade_table(self) -> None:
+        if self.upd_table.rowCount() != len(self._filtered_upgrades):
+            self._apply_upgrade_filters()
+            return
+        p = get_palette(self._theme)
+        c_healthy = QColor(p["healthy"])
+        self.upd_table.setUpdatesEnabled(False)
+        self.upd_table.blockSignals(True)
+        try:
+            for row in range(self.upd_table.rowCount()):
+                av_it = self.upd_table.item(row, 4)
+                if av_it is not None:
+                    av_it.setForeground(c_healthy)
+        finally:
+            self.upd_table.blockSignals(False)
+            self.upd_table.setUpdatesEnabled(True)
+
+    def apply_theme(self, theme: str) -> None:
+        target = "light" if theme == "light" else "dark"
         cur = self.tabs.currentIndex()
+        same_theme = self._applied_theme == target
+        self._theme = target
 
-        self.live_search_btn.setIcon(make_icon("search", p["text"], 14))
-        self.export_profile_btn.setIcon(make_icon("export", p["text"], 14))
-        self.import_profile_btn.setIcon(make_icon("folder", p["text"], 14))
-        self.rescan_env_btn.setIcon(make_icon("scan", p["text_muted"], 14))
-        self.copy_ps_btn.setIcon(make_icon("copy", p["text"], 14))
-        self.install_btn.setIcon(make_icon("export", "#ffffff", 15))
-        self.upd_scan_btn.setIcon(make_icon("scan", p["text"], 14))
+        if same_theme:
+            # Skip redundant full rebuilds when MainWindow's initial dirty-tab sync fires
+            if cur == 0 and self._install_theme_dirty:
+                self._install_theme_dirty = False
+                self._rebuild_category_list()
+                self._recolor_catalog_table()
+            elif cur == 1 and self._update_theme_dirty:
+                self._update_theme_dirty = False
+                self._recolor_upgrade_table()
+            elif cur == 2 and self._uninstaller_theme_dirty:
+                self._uninstaller_theme_dirty = False
+                self.uninstaller_tab.apply_theme(self._theme)
+            return
 
-        self.tabs.setTabIcon(0, make_icon("app_center", p["primary"], 15))
-        self.tabs.setTabIcon(1, make_icon("update", p["accent"], 15))
-        self.tabs.setTabIcon(2, make_icon("trash", p["text_muted"], 15))
+        self._applied_theme = target
+        p = get_palette(self._theme)
 
+        self.live_search_btn.setIcon(self._icon("search", p["text"], 14))
+        self.export_profile_btn.setIcon(self._icon("export", p["text"], 14))
+        self.import_profile_btn.setIcon(self._icon("folder", p["text"], 14))
+        self.rescan_env_btn.setIcon(self._icon("scan", p["text_muted"], 14))
+        self.copy_ps_btn.setIcon(self._icon("copy", p["text"], 14))
+        self.install_btn.setIcon(self._icon("export", "#ffffff", 15))
+        self.upd_scan_btn.setIcon(self._icon("scan", p["text"], 14))
+
+        self.tabs.setTabIcon(0, self._icon("app_center", p["primary"], 15))
+        self.tabs.setTabIcon(1, self._icon("update", p["accent"], 15))
+        self.tabs.setTabIcon(2, self._icon("trash", p["text_muted"], 15))
+
+        self._preset_checked_cache.clear()
         for preset in self._presets:
             btn = self._preset_buttons.get(preset.id)
             if btn is not None:
-                btn.setIcon(make_icon(preset.icon, p["primary"] if btn.isChecked() else p["text_muted"], 14))
+                checked = btn.isChecked()
+                self._preset_checked_cache[preset.id] = checked
+                btn.setIcon(self._icon(preset.icon, p["primary"] if checked else p["text_muted"], 14))
 
         self.winget_banner.setStyleSheet(
             f"QFrame {{ background-color: {p['banner_bg']}; border: 1px solid {p['banner_border']}; border-radius: 10px; }}"
@@ -520,9 +630,12 @@ class AppCenterTabWidget(QWidget):
 
         if cur == 0:
             self._rebuild_category_list()
-            self._apply_catalog_filters()
+            if self.catalog_table.rowCount() == 0 and self._all_apps():
+                self._apply_catalog_filters()
+            else:
+                self._recolor_catalog_table()
         elif cur == 1:
-            self._apply_upgrade_filters()
+            self._recolor_upgrade_table()
         elif cur == 2:
             self.uninstaller_tab.apply_theme(self._theme)
 
@@ -594,14 +707,15 @@ class AppCenterTabWidget(QWidget):
             self._tx("appcenter.col_source", "Source"),
         ])
 
-        self._rebuild_category_list()
-        self._apply_catalog_filters()
+        if not self._initializing:
+            self._rebuild_category_list()
+            self._apply_catalog_filters()
+            self._apply_upgrade_filters()
+            self.uninstaller_tab.retranslate_ui()
         self._update_selection_summary()
         self._refresh_env_status_label()
         self._update_upgrade_kpis()
-        self._apply_upgrade_filters()
         self._refresh_upgrade_status_label()
-        self.uninstaller_tab.retranslate_ui()
 
     # ------------------------------------------------------------------
     # Install Sub-tab Logic
@@ -616,10 +730,7 @@ class AppCenterTabWidget(QWidget):
         self._env_worker.start()
 
     def _check_app_installed(self, app: CatalogApp) -> tuple[bool, str]:
-        found, ver = is_catalog_app_installed(app.id, self._installed_map)
-        if not found and self._reg_apps:
-            found, ver = match_registry_installed(app, self._reg_apps)
-        return found, ver
+        return self._installed_index.match_app(app)
 
     def _on_env_scan_finished(
         self,
@@ -632,6 +743,7 @@ class AppCenterTabWidget(QWidget):
         self._winget_status = status
         self._installed_map = dict(installed)
         self._reg_apps = list(reg_apps or [])
+        self._installed_index = build_installed_lookup(self._installed_map, self._reg_apps)
         self.rescan_env_btn.setEnabled(True)
 
         self.winget_banner.setVisible(not status.available)
@@ -641,7 +753,7 @@ class AppCenterTabWidget(QWidget):
             self.winget_ver_lbl.setText("winget N/A")
 
         for app in self._all_apps():
-            found, ver = self._check_app_installed(app)
+            found, ver = self._installed_index.match_app(app)
             app.is_installed = found
             app.installed_version = ver
 
@@ -678,32 +790,79 @@ class AppCenterTabWidget(QWidget):
             if a.id in self._selected_ids:
                 sel_counts[cat] = sel_counts.get(cat, 0) + 1
 
+        self.category_list.setUpdatesEnabled(False)
         self.category_list.blockSignals(True)
-        self.category_list.clear()
+        try:
+            self.category_list.clear()
 
-        def _add(cat_id: str, count: int, sel: int) -> None:
-            label = f"{self._category_label(cat_id)} ({count})"
-            if sel > 0:
-                label += f"  [{sel}]"
-            item = QListWidgetItem(make_icon(self._category_icon(cat_id), p["primary"] if cat_id == self._active_category else p["text_muted"], 15), label)
-            item.setData(Qt.ItemDataRole.UserRole, cat_id)
-            self.category_list.addItem(item)
-            if cat_id == self._active_category:
-                self.category_list.setCurrentItem(item)
+            def _add(cat_id: str, count: int, sel: int) -> None:
+                label = f"{self._category_label(cat_id)} ({count})"
+                if sel > 0:
+                    label += f"  [{sel}]"
+                icon_col = p["primary"] if cat_id == self._active_category else p["text_muted"]
+                item = QListWidgetItem(self._icon(self._category_icon(cat_id), icon_col, 15), label)
+                item.setData(Qt.ItemDataRole.UserRole, cat_id)
+                self.category_list.addItem(item)
+                if cat_id == self._active_category:
+                    self.category_list.setCurrentItem(item)
 
-        _add(_CAT_ALL, len(all_apps), len(self._selected_ids))
-        if self._custom_apps:
-            _add(_CAT_CUSTOM, len(self._custom_apps), sel_counts.get(_CAT_CUSTOM, 0))
-        for c in self._categories:
-            _add(c.id, counts.get(c.id, 0), sel_counts.get(c.id, 0))
+            _add(_CAT_ALL, len(all_apps), len(self._selected_ids))
+            if self._custom_apps:
+                _add(_CAT_CUSTOM, len(self._custom_apps), sel_counts.get(_CAT_CUSTOM, 0))
+            for c in self._categories:
+                _add(c.id, counts.get(c.id, 0), sel_counts.get(c.id, 0))
+        finally:
+            self.category_list.blockSignals(False)
+            self.category_list.setUpdatesEnabled(True)
 
-        self.category_list.blockSignals(False)
+    def _update_category_counts_inplace(self) -> None:
+        """Fast in-place label update for category selection counts without clearing the list."""
+        expected_rows = 1 + (1 if self._custom_apps else 0) + len(self._categories)
+        if self.category_list.count() != expected_rows:
+            self._rebuild_category_list()
+            return
+        all_apps = self._all_apps()
+        counts: dict[str, int] = {}
+        sel_counts: dict[str, int] = {}
+        for a in all_apps:
+            cat = _CAT_CUSTOM if a.is_custom else a.category
+            counts[cat] = counts.get(cat, 0) + 1
+            if a.id in self._selected_ids:
+                sel_counts[cat] = sel_counts.get(cat, 0) + 1
+
+        self.category_list.blockSignals(True)
+        try:
+            for row in range(self.category_list.count()):
+                item = self.category_list.item(row)
+                if item is None:
+                    continue
+                cat_id = str(item.data(Qt.ItemDataRole.UserRole) or _CAT_ALL)
+                if cat_id == _CAT_ALL:
+                    cnt, sel = len(all_apps), len(self._selected_ids)
+                elif cat_id == _CAT_CUSTOM:
+                    cnt, sel = len(self._custom_apps), sel_counts.get(_CAT_CUSTOM, 0)
+                else:
+                    cnt, sel = counts.get(cat_id, 0), sel_counts.get(cat_id, 0)
+                label = f"{self._category_label(cat_id)} ({cnt})"
+                if sel > 0:
+                    label += f"  [{sel}]"
+                if item.text() != label:
+                    item.setText(label)
+        finally:
+            self.category_list.blockSignals(False)
 
     def _on_category_changed(self, current: QListWidgetItem | None, _prev: QListWidgetItem | None) -> None:
         if current is None:
             return
         cat_id = str(current.data(Qt.ItemDataRole.UserRole) or _CAT_ALL)
+        if cat_id == self._active_category:
+            return
         self._active_category = cat_id
+        p = get_palette(self._theme)
+        if _prev is not None:
+            prev_id = str(_prev.data(Qt.ItemDataRole.UserRole) or _CAT_ALL)
+            _prev.setIcon(self._icon(self._category_icon(prev_id), p["text_muted"], 15))
+        current.setIcon(self._icon(self._category_icon(cat_id), p["primary"], 15))
         self._apply_catalog_filters()
 
     def _apply_catalog_filters(self) -> None:
@@ -727,54 +886,65 @@ class AppCenterTabWidget(QWidget):
             filtered.append(a)
 
         self._visible_apps = filtered
+        c_healthy = QColor(p["healthy"])
+        c_accent = QColor(p["accent"])
+        c_primary = QColor(p["primary"])
+        c_muted = QColor(p["text_muted"])
+        badge_inst = self._tx("appcenter.badge_installed", "Installed")
+        badge_custom = self._tx("appcenter.badge_custom", "Custom")
+        badge_pop = self._tx("appcenter.badge_popular", "Popular")
+        cat_labels = {_CAT_CUSTOM: self._category_label(_CAT_CUSTOM)}
+        for c in self._categories:
+            cat_labels[c.id] = c.label(lang)
+        chk_flags = Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+
+        self.catalog_table.setUpdatesEnabled(False)
         self.catalog_table.blockSignals(True)
-        self.catalog_table.setRowCount(len(filtered))
+        try:
+            self.catalog_table.setRowCount(len(filtered))
+            for row, app in enumerate(filtered):
+                chk_item = QTableWidgetItem()
+                chk_item.setFlags(chk_flags)
+                chk_item.setCheckState(Qt.CheckState.Checked if app.id in self._selected_ids else Qt.CheckState.Unchecked)
+                chk_item.setData(Qt.ItemDataRole.UserRole, app.id)
+                self.catalog_table.setItem(row, 0, chk_item)
 
-        for row, app in enumerate(filtered):
-            chk_item = QTableWidgetItem()
-            chk_item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            chk_item.setCheckState(Qt.CheckState.Checked if app.id in self._selected_ids else Qt.CheckState.Unchecked)
-            chk_item.setData(Qt.ItemDataRole.UserRole, app.id)
-            self.catalog_table.setItem(row, 0, chk_item)
+                name_item = QTableWidgetItem(f"{app.name}  —  {app.publisher}" if app.publisher else app.name)
+                name_item.setFont(self._bold_font)
+                name_item.setToolTip(f"{app.name}\n{app.publisher}\n{app.id}")
+                self.catalog_table.setItem(row, 1, name_item)
 
-            name_text = app.name
-            if app.publisher:
-                name_item = QTableWidgetItem(f"{name_text}  —  {app.publisher}")
-            else:
-                name_item = QTableWidgetItem(name_text)
-            name_item.setFont(self._bold_font)
-            name_item.setToolTip(f"{app.name}\n{app.publisher}\n{app.id}")
-            self.catalog_table.setItem(row, 1, name_item)
+                cat_key = _CAT_CUSTOM if app.is_custom else app.category
+                self.catalog_table.setItem(row, 2, QTableWidgetItem(cat_labels.get(cat_key, cat_key)))
 
-            cat_txt = self._category_label(_CAT_CUSTOM if app.is_custom else app.category)
-            self.catalog_table.setItem(row, 2, QTableWidgetItem(cat_txt))
+                desc_txt = app.description(lang)
+                desc_item = QTableWidgetItem(desc_txt)
+                desc_item.setToolTip(desc_txt)
+                self.catalog_table.setItem(row, 3, desc_item)
 
-            desc_item = QTableWidgetItem(app.description(lang))
-            desc_item.setToolTip(app.description(lang))
-            self.catalog_table.setItem(row, 3, desc_item)
+                id_item = QTableWidgetItem(app.id)
+                id_item.setFont(self._mono_font)
+                self.catalog_table.setItem(row, 4, id_item)
 
-            id_item = QTableWidgetItem(app.id)
-            id_item.setFont(self._mono_font)
-            self.catalog_table.setItem(row, 4, id_item)
-
-            if app.is_installed:
-                st_txt = self._tx("appcenter.badge_installed", "Installed")
-                if app.installed_version and app.installed_version != "Installed":
-                    st_txt = f"{st_txt} ({app.installed_version})"
-                st_item = QTableWidgetItem(st_txt)
-                st_item.setForeground(QColor(p["healthy"]))
-            elif app.is_custom:
-                st_item = QTableWidgetItem(self._tx("appcenter.badge_custom", "Custom"))
-                st_item.setForeground(QColor(p["accent"]))
-            elif app.popular:
-                st_item = QTableWidgetItem(self._tx("appcenter.badge_popular", "Popular"))
-                st_item.setForeground(QColor(p["primary"]))
-            else:
-                st_item = QTableWidgetItem("—")
-                st_item.setForeground(QColor(p["text_muted"]))
-            self.catalog_table.setItem(row, 5, st_item)
-
-        self.catalog_table.blockSignals(False)
+                if app.is_installed:
+                    st_txt = badge_inst
+                    if app.installed_version and app.installed_version != "Installed":
+                        st_txt = f"{badge_inst} ({app.installed_version})"
+                    st_item = QTableWidgetItem(st_txt)
+                    st_item.setForeground(c_healthy)
+                elif app.is_custom:
+                    st_item = QTableWidgetItem(badge_custom)
+                    st_item.setForeground(c_accent)
+                elif app.popular:
+                    st_item = QTableWidgetItem(badge_pop)
+                    st_item.setForeground(c_primary)
+                else:
+                    st_item = QTableWidgetItem("—")
+                    st_item.setForeground(c_muted)
+                self.catalog_table.setItem(row, 5, st_item)
+        finally:
+            self.catalog_table.blockSignals(False)
+            self.catalog_table.setUpdatesEnabled(True)
         self._sync_preset_chip_states()
 
     def _on_catalog_cell_clicked(self, row: int, col: int) -> None:
@@ -797,7 +967,7 @@ class AppCenterTabWidget(QWidget):
         else:
             self._selected_ids.discard(aid)
         self._update_selection_summary()
-        self._rebuild_category_list()
+        self._update_category_counts_inplace()
         self._sync_preset_chip_states()
 
     def _sync_preset_chip_states(self) -> None:
@@ -807,9 +977,12 @@ class AppCenterTabWidget(QWidget):
             if btn is None:
                 continue
             all_in = bool(preset.app_ids) and all(aid in self._selected_ids for aid in preset.app_ids)
+            if self._preset_checked_cache.get(preset.id) == all_in:
+                continue
+            self._preset_checked_cache[preset.id] = all_in
             btn.blockSignals(True)
             btn.setChecked(all_in)
-            btn.setIcon(make_icon(preset.icon, p["primary"] if all_in else p["text_muted"], 14))
+            btn.setIcon(self._icon(preset.icon, p["primary"] if all_in else p["text_muted"], 14))
             btn.blockSignals(False)
 
     def _on_preset_clicked(self, preset_id: str) -> None:
@@ -1129,32 +1302,38 @@ class AppCenterTabWidget(QWidget):
             rows.append(u)
         self._filtered_upgrades = rows
 
+        c_healthy = QColor(p["healthy"])
+        chk_flags = Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+        self.upd_table.setUpdatesEnabled(False)
         self.upd_table.blockSignals(True)
-        self.upd_table.setRowCount(len(rows))
-        for r, u in enumerate(rows):
-            chk = QTableWidgetItem()
-            chk.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            chk.setCheckState(Qt.CheckState.Checked if u.id in self._selected_upgrade_ids else Qt.CheckState.Unchecked)
-            chk.setData(Qt.ItemDataRole.UserRole, u.id)
-            self.upd_table.setItem(r, 0, chk)
+        try:
+            self.upd_table.setRowCount(len(rows))
+            for r, u in enumerate(rows):
+                chk = QTableWidgetItem()
+                chk.setFlags(chk_flags)
+                chk.setCheckState(Qt.CheckState.Checked if u.id in self._selected_upgrade_ids else Qt.CheckState.Unchecked)
+                chk.setData(Qt.ItemDataRole.UserRole, u.id)
+                self.upd_table.setItem(r, 0, chk)
 
-            name_it = QTableWidgetItem(u.name)
-            name_it.setFont(self._bold_font)
-            self.upd_table.setItem(r, 1, name_it)
+                name_it = QTableWidgetItem(u.name)
+                name_it.setFont(self._bold_font)
+                self.upd_table.setItem(r, 1, name_it)
 
-            id_it = QTableWidgetItem(u.id)
-            id_it.setFont(self._mono_font)
-            self.upd_table.setItem(r, 2, id_it)
+                id_it = QTableWidgetItem(u.id)
+                id_it.setFont(self._mono_font)
+                self.upd_table.setItem(r, 2, id_it)
 
-            self.upd_table.setItem(r, 3, QTableWidgetItem(u.installed_version))
+                self.upd_table.setItem(r, 3, QTableWidgetItem(u.installed_version))
 
-            av_it = QTableWidgetItem(u.available_version)
-            av_it.setForeground(QColor(p["healthy"]))
-            av_it.setFont(self._bold_font)
-            self.upd_table.setItem(r, 4, av_it)
+                av_it = QTableWidgetItem(u.available_version)
+                av_it.setForeground(c_healthy)
+                av_it.setFont(self._bold_font)
+                self.upd_table.setItem(r, 4, av_it)
 
-            self.upd_table.setItem(r, 5, QTableWidgetItem(u.source))
-        self.upd_table.blockSignals(False)
+                self.upd_table.setItem(r, 5, QTableWidgetItem(u.source))
+        finally:
+            self.upd_table.blockSignals(False)
+            self.upd_table.setUpdatesEnabled(True)
 
     def _on_upgrade_cell_clicked(self, row: int, col: int) -> None:
         if col == 0:

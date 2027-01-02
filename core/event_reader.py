@@ -374,19 +374,29 @@ def fetch_events_from_evtx(
 
 
 class LiveWatchWorker(QThread):
-    """Background polling worker that streams newly arrived Event Log entries and crash dumps."""
+    """Background polling worker that streams newly arrived Event Log entries, crash dumps, and disk SMART alerts."""
 
     new_events = pyqtSignal(list)
     new_dumps = pyqtSignal(list)
+    smart_alert = pyqtSignal(dict)
     status_changed = pyqtSignal(str)
     error_occurred = pyqtSignal(str)
 
-    def __init__(self, interval_sec: int = 5, parent=None) -> None:
+    def __init__(
+        self,
+        interval_sec: int = 5,
+        smart_check_every: int = 6,
+        demo_mode: bool = False,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.interval_sec = max(2, interval_sec)
+        self._smart_check_every = max(1, int(smart_check_every))
+        self._demo_mode = bool(demo_mode)
         self._running = True
         self._seen: set[tuple[str, int]] = set()
         self._seen_dumps: set[str] = set()
+        self._disk_states: dict[str, tuple[str, bool]] = {}
         self._last_poll = datetime.now() - timedelta(seconds=10)
         self._poll_counter = 0
 
@@ -400,8 +410,47 @@ class LiveWatchWorker(QThread):
             if p:
                 self._seen_dumps.add(str(p).lower())
 
+    def seed_seen_disks(self, disks: Iterable) -> None:
+        for dk in disks:
+            dev_id = str(getattr(dk, "device_id", "") or getattr(dk, "friendly_name", "")).strip()
+            if not dev_id:
+                continue
+            status = str(getattr(dk, "health_status", "unknown") or "unknown").lower()
+            temp = getattr(dk, "temperature_c", None)
+            is_hot = temp is not None and int(temp) >= 60
+            self._disk_states[dev_id] = (status, is_hot)
+
     def stop(self) -> None:
         self._running = False
+
+    def _scan_smart_alerts(self) -> list[dict]:
+        from .hardware_scanner import scan_disks_only
+
+        alerts: list[dict] = []
+        disks = scan_disks_only()
+        for dk in disks:
+            dev_id = str(dk.device_id or dk.friendly_name or "").strip()
+            if not dev_id:
+                continue
+            status = str(dk.health_status or "unknown").lower()
+            temp = dk.temperature_c
+            is_hot = temp is not None and int(temp) >= 60
+            prev_status, prev_hot = self._disk_states.get(dev_id, ("healthy", False))
+            health_degraded = status in ("warning", "unhealthy") and status != prev_status
+            temp_crossed = is_hot and not prev_hot
+            self._disk_states[dev_id] = (status, is_hot)
+            if health_degraded or temp_crossed:
+                alerts.append(
+                    {
+                        "device_id": dev_id,
+                        "name": dk.friendly_name or dev_id,
+                        "health_status": status,
+                        "temperature_c": temp,
+                        "wear_pct": dk.wear_pct,
+                        "reason": "health" if health_degraded else "temp",
+                    }
+                )
+        return alerts
 
     def _scan_new_dumps(self) -> list:
         from .dump_scanner import parse_minidump
@@ -464,6 +513,14 @@ class LiveWatchWorker(QThread):
                     fresh_dumps = self._scan_new_dumps()
                     if fresh_dumps and self._running:
                         self.new_dumps.emit(fresh_dumps)
+                except Exception:
+                    pass
+
+            if self._running and not self._demo_mode and self._poll_counter % self._smart_check_every == 0:
+                try:
+                    for alert in self._scan_smart_alerts():
+                        if self._running:
+                            self.smart_alert.emit(alert)
                 except Exception:
                     pass
 

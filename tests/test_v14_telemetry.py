@@ -16,8 +16,12 @@ from core.hardware_scanner import (
     _map_smbios_ram_type,
     _parse_crash_dump_mode,
     _parse_pagefile_mode,
+    _probe_acpi_iommu,
+    _probe_code_integrity,
     _probe_tpm_tbs,
     _read_security_stability_registry,
+    _resolve_security_flags,
+    evaluate_anticheat_readiness,
     format_disk_tbw,
     format_hardware_summary,
     parse_ata_smart_data,
@@ -243,6 +247,10 @@ class TestExtendedHardwareScanner(unittest.TestCase):
             (r"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled"): 3,
             (r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "PagingFiles"): [r"?:\pagefile.sys"],
             (r"SYSTEM\CurrentControlSet\Control\DeviceGuard", "EnableVirtualizationBasedSecurity"): 1,
+            (
+                r"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity",
+                "Enabled",
+            ): 1,
         }
         with patch("core.hardware_scanner._read_reg_value", side_effect=lambda k, n: fake_map.get((k, n))):
             res = _read_security_stability_registry()
@@ -252,6 +260,118 @@ class TestExtendedHardwareScanner(unittest.TestCase):
         self.assertEqual(res["crash_dump_mode"], "minidump")
         self.assertEqual(res["pagefile_mode"], "system_managed")
         self.assertIs(res["vbs_enabled"], True)
+        self.assertIs(res["hvci_enabled"], True)
+
+    def test_probe_code_integrity_and_acpi_iommu_run_safely(self) -> None:
+        ci = _probe_code_integrity()
+        self.assertIn("hvci_running", ci)
+        self.assertIn("test_signing", ci)
+        self.assertIn(ci["hvci_running"], (True, False, None))
+        self.assertIn(ci["test_signing"], (True, False, None))
+
+        iommu_ok, iommu_src = _probe_acpi_iommu()
+        self.assertIn(iommu_ok, (True, False, None))
+        self.assertIsInstance(iommu_src, str)
+
+    def test_resolve_security_flags_precedence_and_iommu(self) -> None:
+        # DeviceGuard VbsStatus=0 overrides stale registry VBS=1
+        r1 = _resolve_security_flags(
+            sec_reg={"vbs_enabled": True, "hvci_enabled": True},
+            dg_raw={"VbsStatus": 0, "ServicesRunning": [0], "AvailableProps": [1, 5, 7]},
+            ci_probe={"hvci_running": False, "test_signing": False},
+            acpi_iommu=(False, ""),
+        )
+        self.assertIs(r1["vbs_enabled"], False)
+        self.assertIs(r1["hvci_enabled"], False)
+        self.assertIs(r1["dma_protection_enabled"], False)
+        self.assertIs(r1["iommu_enabled"], False)
+        self.assertEqual(r1["iommu_source"], "")
+        self.assertIs(r1["test_signing_enabled"], False)
+
+        # DeviceGuard VbsStatus=2 + ServicesRunning=[2] + AvailableProps=[3] + DMAR
+        r2 = _resolve_security_flags(
+            sec_reg={"vbs_enabled": None, "hvci_enabled": None},
+            dg_raw={"VbsStatus": 2, "ServicesRunning": 2, "AvailableProps": 3},
+            ci_probe={"hvci_running": True, "test_signing": True},
+            acpi_iommu=(True, "DMAR"),
+        )
+        self.assertIs(r2["vbs_enabled"], True)
+        self.assertIs(r2["hvci_enabled"], True)
+        self.assertIs(r2["dma_protection_enabled"], True)
+        self.assertIs(r2["iommu_enabled"], True)
+        self.assertEqual(r2["iommu_source"], "DMAR+DMA")
+        self.assertIs(r2["test_signing_enabled"], True)
+
+        # IVRS only (no DMA prop reported)
+        r3 = _resolve_security_flags(
+            sec_reg={"vbs_enabled": None, "hvci_enabled": True},
+            dg_raw=None,
+            ci_probe={"hvci_running": None, "test_signing": None},
+            acpi_iommu=(True, "IVRS"),
+        )
+        self.assertIs(r3["hvci_enabled"], True)
+        self.assertIs(r3["iommu_enabled"], True)
+        self.assertEqual(r3["iommu_source"], "IVRS")
+
+    def test_evaluate_anticheat_readiness_matrix(self) -> None:
+        all_ok = SystemHardwareInfo(
+            tpm_status="enabled",
+            tpm_version="2.0",
+            secure_boot="enabled",
+            vbs_enabled=True,
+            hvci_enabled=True,
+            iommu_enabled=True,
+            test_signing_enabled=False,
+        )
+        res_ok = evaluate_anticheat_readiness(all_ok)
+        self.assertEqual(res_ok["passed"], 5)
+        self.assertEqual(res_ok["known"], 5)
+        self.assertTrue(res_ok["ready"])
+        self.assertFalse(res_ok["test_signing_blocker"])
+
+        # TPM 1.2 fails TPM 2.0 requirement
+        tpm12 = SystemHardwareInfo(
+            tpm_status="enabled",
+            tpm_version="1.2",
+            secure_boot="enabled",
+            vbs_enabled=True,
+            hvci_enabled=True,
+            iommu_enabled=True,
+            test_signing_enabled=False,
+        )
+        res_12 = evaluate_anticheat_readiness(tpm12)
+        self.assertEqual(res_12["passed"], 4)
+        self.assertFalse(res_12["checks"]["tpm"])
+        self.assertFalse(res_12["ready"])
+
+        # Test Signing blocks readiness even with 5/5
+        ts_on = SystemHardwareInfo(
+            tpm_status="enabled",
+            tpm_version="2.0",
+            secure_boot="enabled",
+            vbs_enabled=True,
+            hvci_enabled=True,
+            iommu_enabled=True,
+            test_signing_enabled=True,
+        )
+        res_ts = evaluate_anticheat_readiness(ts_on)
+        self.assertEqual(res_ts["passed"], 5)
+        self.assertTrue(res_ts["test_signing_blocker"])
+        self.assertFalse(res_ts["ready"])
+
+        # Partial
+        part = SystemHardwareInfo(
+            tpm_status="enabled",
+            tpm_version="2.0",
+            secure_boot="disabled",
+            vbs_enabled=False,
+            hvci_enabled=None,
+            iommu_enabled=False,
+        )
+        res_p = evaluate_anticheat_readiness(part)
+        self.assertEqual(res_p["passed"], 1)
+        self.assertEqual(res_p["known"], 4)
+        self.assertFalse(res_p["ready"])
 
     def test_probe_tpm_tbs_runs_safely(self) -> None:
         status, ver = _probe_tpm_tbs()
@@ -274,6 +394,10 @@ class TestExtendedHardwareScanner(unittest.TestCase):
                 tpm_status="enabled",
                 tpm_version="2.0",
                 secure_boot="enabled",
+                hvci_enabled=True,
+                iommu_enabled=True,
+                iommu_source="DMAR+DMA",
+                test_signing_enabled=True,
                 pagefile_mode="disabled",
                 crash_dump_mode="minidump",
             )
@@ -283,6 +407,9 @@ class TestExtendedHardwareScanner(unittest.TestCase):
         self.assertIn("6000 MHz", txt)
         self.assertIn("XMP/EXPO=active", txt)
         self.assertIn("TPM=v2.0", txt)
+        self.assertIn("HVCI=on", txt)
+        self.assertIn("IOMMU=on (DMAR+DMA)", txt)
+        self.assertIn("TestSigning=ON", txt)
         self.assertIn("Pagefile=disabled", txt)
 
 
@@ -335,6 +462,18 @@ class TestHardwareToolsTabUI(unittest.TestCase):
         self.assertIn("Disabled", tab._sec_badges["pagefile"].text())
         self.assertIn("Disabled", tab._sec_badges["crash_dump"].text())
         self.assertIn("v2.0", tab._sec_badges["tpm"].text())
+        self.assertIn("On", tab._sec_badges["hvci"].text())
+        self.assertIn("On", tab._sec_badges["iommu"].text())
+        self.assertFalse(tab.ac_ready_badge.isHidden())
+        self.assertIn("5/5", tab.ac_ready_badge.text())
+        self.assertTrue(tab._test_signing_badge.isHidden())
+
+        # Toggle Test Signing ON and verify blocker badge appears
+        hw.system.test_signing_enabled = True
+        tab.set_data(hw, is_demo=True)
+        app.processEvents()
+        self.assertFalse(tab._test_signing_badge.isHidden())
+        self.assertIn("Test Signing", tab._test_signing_badge.text())
 
         # Startup & Conflict Detector populated in demo mode
         self.assertGreaterEqual(tab.startup_table.rowCount(), 4)

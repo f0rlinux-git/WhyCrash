@@ -188,6 +188,22 @@ def _format_security_flags(s: SystemHardwareInfo, translator: Translator) -> lis
     elif s.vbs_enabled is False:
         flags.append((translator.t("hw.sec_vbs"), translator.t("hw.sec_disabled"), "neutral"))
 
+    if s.hvci_enabled is True:
+        flags.append((translator.t("hw.sec_hvci"), translator.t("hw.sec_enabled"), "good"))
+    elif s.hvci_enabled is False:
+        flags.append((translator.t("hw.sec_hvci"), translator.t("hw.sec_disabled"), "warn"))
+
+    if s.iommu_enabled is True:
+        iommu_val = translator.t("hw.sec_enabled")
+        if s.iommu_source:
+            iommu_val = f"{iommu_val} ({s.iommu_source})"
+        flags.append((translator.t("hw.sec_iommu"), iommu_val, "good"))
+    elif s.iommu_enabled is False:
+        flags.append((translator.t("hw.sec_iommu"), translator.t("hw.sec_disabled"), "warn"))
+
+    if s.test_signing_enabled is True:
+        flags.append((translator.t("hw.sec_test_signing"), translator.t("hw.sec_enabled"), "bad"))
+
     if s.hags_enabled is True:
         flags.append((translator.t("hw.sec_hags"), translator.t("hw.sec_enabled"), "neutral"))
     elif s.hags_enabled is False:
@@ -325,6 +341,11 @@ def _build_hardware_json_payload(report: AnalysisReport, anonymize: bool, serial
             "tpm_version": s.tpm_version,
             "secure_boot": s.secure_boot,
             "vbs_enabled": s.vbs_enabled,
+            "hvci_enabled": s.hvci_enabled,
+            "iommu_enabled": s.iommu_enabled,
+            "iommu_source": s.iommu_source,
+            "dma_protection_enabled": s.dma_protection_enabled,
+            "test_signing_enabled": s.test_signing_enabled,
             "hags_enabled": s.hags_enabled,
             "fast_startup": s.fast_startup,
             "pagefile_mode": s.pagefile_mode,

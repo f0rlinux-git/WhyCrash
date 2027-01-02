@@ -35,7 +35,7 @@ from core.i18n import Translator
 from core.precision_diagnostics import analyze_finding_precision
 from core.repair_runner import get_repair_action, recommend_actions_for_finding
 from ui.icons import make_icon, make_pixmap
-from ui.styles import get_palette
+from ui.styles import FlowLayout, get_palette
 
 
 class EventsTabWidget(QWidget):
@@ -90,31 +90,31 @@ class EventsTabWidget(QWidget):
 
         bar = QFrame()
         bar.setObjectName("filterBar")
-        bl = QHBoxLayout(bar)
-        bl.setContentsMargins(14, 10, 14, 10)
-        bl.setSpacing(10)
+        bl = FlowLayout(bar, margin=10, h_spacing=8, v_spacing=6)
 
         self.search_icon_lbl = QLabel()
         self.search_icon_lbl.setFixedSize(16, 16)
         bl.addWidget(self.search_icon_lbl)
 
         self.search_edit = QLineEdit()
+        self.search_edit.setMinimumWidth(140)
+        self.search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.textChanged.connect(self.apply_filters)
-        bl.addWidget(self.search_edit, 1)
+        bl.addWidget(self.search_edit)
 
         self.sev_filter = QComboBox()
-        self.sev_filter.setMinimumWidth(140)
+        self.sev_filter.setMinimumWidth(115)
         self.sev_filter.currentIndexChanged.connect(self.apply_filters)
         bl.addWidget(self.sev_filter)
 
         self.log_filter = QComboBox()
-        self.log_filter.setMinimumWidth(124)
+        self.log_filter.setMinimumWidth(100)
         self.log_filter.currentIndexChanged.connect(self.apply_filters)
         bl.addWidget(self.log_filter)
 
         self.evt_date_filter = QComboBox()
-        self.evt_date_filter.setMinimumWidth(132)
+        self.evt_date_filter.setMinimumWidth(110)
         self.evt_date_filter.currentIndexChanged.connect(self._on_date_filter_changed)
         bl.addWidget(self.evt_date_filter)
 
@@ -160,12 +160,14 @@ class EventsTabWidget(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
         self.events_table = QTableWidget()
+        self.events_table.setMinimumWidth(0)
         self._configure_table(self.events_table, ["", "", "", "", "", ""], row_height=34)
         self.events_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.events_table.itemSelectionChanged.connect(self._on_event_selected)
         splitter.addWidget(self.events_table)
 
         scroll = QScrollArea()
+        scroll.setMinimumWidth(0)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -329,8 +331,7 @@ class EventsTabWidget(QWidget):
         ai_hdr.addWidget(self.evt_ai_hdr, 1)
         ac_lay.addLayout(ai_hdr)
 
-        ai_btn_row = QHBoxLayout()
-        ai_btn_row.setSpacing(8)
+        ai_btn_row = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.evt_ai_ask_btn = QPushButton()
         self.evt_ai_ask_btn.setProperty("variant", "primary")
         self.evt_ai_ask_btn.setIconSize(QSize(15, 15))
@@ -349,7 +350,6 @@ class EventsTabWidget(QWidget):
         ai_btn_row.addWidget(self.evt_ai_ask_btn)
         ai_btn_row.addWidget(self.evt_ai_cancel_btn)
         ai_btn_row.addWidget(self.evt_ai_copy_btn)
-        ai_btn_row.addStretch(1)
         ac_lay.addLayout(ai_btn_row)
 
         self.evt_ai_out = QTextEdit()
@@ -367,12 +367,12 @@ class EventsTabWidget(QWidget):
         rc_lay.setContentsMargins(16, 14, 16, 14)
         rc_lay.setSpacing(8)
 
-        raw_hdr = QHBoxLayout()
-        raw_hdr.setSpacing(7)
+        raw_hdr = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.evt_raw_icon = QLabel()
         self.evt_raw_icon.setFixedSize(16, 16)
         self.evt_raw_hdr = QLabel()
         self.evt_raw_hdr.setObjectName("sectionTitle")
+        self.evt_raw_hdr.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.evt_raw_lang_lbl = QLabel()
         self.evt_raw_lang_lbl.setObjectName("mutedLabel")
         self.evt_raw_lang_lbl.setStyleSheet("font-size: 11px;")
@@ -389,7 +389,7 @@ class EventsTabWidget(QWidget):
             lambda: self.copy_anonymized_requested.emit(self._selected_finding) if self._selected_finding else None
         )
         raw_hdr.addWidget(self.evt_raw_icon)
-        raw_hdr.addWidget(self.evt_raw_hdr, 1)
+        raw_hdr.addWidget(self.evt_raw_hdr)
         raw_hdr.addWidget(self.evt_raw_lang_lbl)
         raw_hdr.addWidget(self.evt_raw_orig_btn)
         raw_hdr.addWidget(self.evt_copy_anon_btn)

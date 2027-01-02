@@ -110,6 +110,8 @@ class TestReporter(unittest.TestCase):
             self.assertIn("TPM", doc)
             self.assertIn("Secure Boot", doc)
             self.assertIn("VBS", doc)
+            self.assertIn("HVCI", doc)
+            self.assertIn("IOMMU", doc)
             self.assertIn("HAGS", doc)
             # LKR + AI + redaction
             self.assertIn("[LKR]", doc)

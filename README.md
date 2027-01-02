@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.9.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.9.1)
+[![Version](https://img.shields.io/badge/Version-v2.0.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v2.0.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -193,6 +193,30 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
+      <strong>Ağ / Lag Radarı, LatencyMon-Lite &amp; Kara Kutu · Network Radar &amp; Black Box · Radar de Red y Caja Negra</strong><br><br>
+      <img src="docs/screenshots/network-stutter-blackbox.png" alt="WhyCrash Network/Lag Culprit Radar, Stutter Monitor &amp; Black Box" width="100%"><br>
+      <sub><b>TR:</b> Çift hatlı canlı ping (modem vs. <code>1.1.1.1</code>), EEE/Modern Standby/ASPM, sürücüsüz DPC/Interrupt/Timer, RAM/MPO/TDR ve 60 sn Kara Kutu.<br><b>EN:</b> Dual-line live ping (gateway vs. <code>1.1.1.1</code>), EEE/Modern Standby/ASPM, driverless DPC/Interrupt/Timer, RAM/MPO/TDR &amp; 60s Black Box.<br><b>ES:</b> Ping de doble línea (puerta de enlace vs. <code>1.1.1.1</code>), EEE/Modern Standby/ASPM, DPC/Interrupciones/Timer, RAM/MPO/TDR y Caja Negra de 60 s.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>Birleşik Çökme Zaman Çizelgesi · Unified Crash Timeline · Línea de Tiempo Unificada</strong><br><br>
+      <img src="docs/screenshots/overview-timeline-dark.png" alt="WhyCrash Unified Crash Timeline" width="100%"><br>
+      <sub><b>TR:</b> Güncellemeler, sürücüler, BSOD, <code>LiveKernelReports</code>, WHEA ve ağ kopmalarını 7g/30g çift şeritte birleştirip 48 sa. neden-sonuç ilişkisi çıkarır.<br><b>EN:</b> Merges updates, drivers, BSODs, <code>LiveKernelReports</code>, WHEA &amp; network resets into a 7d/30d dual-lane chart with 48h causality hints.<br><b>ES:</b> Une actualizaciones, drivers, BSOD, <code>LiveKernelReports</code>, WHEA y reinicios de red en 7d/30d con pistas de causalidad de 48 h.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <strong>PC Sağlık Sertifikası (PNG / PDF) · PC Health Certificate · Certificado de Salud del PC</strong><br><br>
+      <img src="docs/screenshots/health-certificate.png" alt="WhyCrash Anonymized PC Health Certificate" width="100%"><br>
+      <sub><b>TR:</b> Anonimleştirilmiş tek sayfalık ekspertiz kartı: Sağlık puanı, <b>Sistem Güvenliği 5/5</b>, Dual-Channel/XMP, SMART/TBW ve 30g sayaçlar.<br><b>EN:</b> Anonymized single-page report card: Health Score, <b>System Security 5/5</b>, Dual-Channel/XMP, SMART/TBW &amp; 30d stability counters.<br><b>ES:</b> Tarjeta anónima de una página: puntuación, <b>Seguridad del Sistema 5/5</b>, Dual-Channel/XMP, SMART/TBW y contadores de 30 d.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <strong>Uygulama İçi Rehber (EN / TR / ES) · In-App Guide · Guía Integrada</strong><br><br>
+      <img src="docs/screenshots/guide-dialog.png" alt="WhyCrash Trilingual In-App Guide Dialog" width="100%"><br>
+      <sub><b>TR:</b> Aranabilir, 6 kategorili ve 20 konulu sade sözlük — TPM, Secure Boot, VBS, DPC, MPO, S0/S3 ve tüm WhyCrash özellikleri.<br><b>EN:</b> Searchable 6-category, 20-topic plain-language glossary covering TPM, Secure Boot, VBS, DPC, MPO, S0/S3 &amp; all WhyCrash features.<br><b>ES:</b> Glosario buscable de 6 categorías y 20 temas: TPM, Arranque Seguro, VBS, DPC, MPO, S0/S3 y funciones de WhyCrash.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
       <strong>Kalıntı Önizleme &amp; Güvenli Temizlik · Leftover Review Modal · Revisión de Restos</strong><br><br>
       <img src="docs/screenshots/uninstaller-leftovers.png" alt="WhyCrash Leftover Review Dialog" width="100%"><br>
       <sub><b>TR:</b> 6 katmanlı kategorili ağaç önizleme: kaldırılmış Steam/Epic oyunları, <code>My Games</code> dikkat uyarısı (işaretsiz), Geri Dönüşüm Kutusu ve otomatik <code>.reg</code> yedeği.<br><b>EN:</b> 6-layer grouped review modal: uninstalled Steam/Epic folders, unchecked <code>My Games</code> caution, Recycle Bin safety, and automatic <code>.reg</code> backup.<br><b>ES:</b> Vista agrupada de 6 capas: juegos Steam/Epic desinstalados, aviso en <code>My Games</code> desmarcado, Papelera y copia automática <code>.reg</code>.</sub>
@@ -213,6 +237,16 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🚀 v2.0.0 Büyük Güncelleme — Ağ Radarı, LatencyMon-Lite, Kara Kutu, Zaman Çizelgesi, Sağlık Sertifikası, Rehber & Hızlı/Duyarlı Arayüz
+
+- **🌐 Ağ / Lag Suçlusu Radarı & Güç Yönetimi:** Aktif adaptör hızı, ağ geçidi, **EEE** ve güç tasarrufu bayrakları, 7/30 günlük **`Event 27 / 5002 / 5005 / 10400`** kopmaları; sıfır alt süreçli **`IcmpSendEcho` çift hatlı canlı ping** (modem vs. `1.1.1.1`, jitter/kayıp % ve yerel ağ vs. ISS teşhisi); **Modern Standby (`S0`) vs. `S3`**, aktif güç planı, **PCIe ASPM** ve **USB Selective Suspend**.
+- **⚡ Sürücüsüz LatencyMon-Lite & Oyun Kararlılığı:** Çekirdek sürücüsü kurmadan PDH **`% DPC Time`**, **`% Interrupt Time`**, **Hard Page Faults/sn**, **`NtQueryTimerResolution` (`ms`)** ve anlık tepe süreç; RAM kanal modu (**Tek/Çift Kanal**), **MPO**, **GPU TDR (`TdrDelay`)**, **Resizable BAR** ve **`Event 37`** termal kısma kontrolü.
+- **🖤 60 Saniyelik Kara Kutu & Uygulama Çökme Modül Dedektifi:** Sıfır disk yazılı 60 sn halka tampon (kritik olayda otomatik dondurma + manuel **Kayıt Dondur**); `nvwgf2umx.dll`, `vcruntime140.dll`, `d3d11.dll`, `vgk.sys`, `0xc0000005` vb. modül analizi ve doğrudan **Uygulama Merkezi** düzeltme bağlantısı.
+- **📈 Birleşik Çökme Zaman Çizelgesi & 🏅 PC Sağlık Sertifikası (PNG / PDF):** Windows Güncellemeleri, sürücüler, BSOD, `LiveKernelReports`, WHEA, WER ve ağ kopmalarını **7g/30g çift şeritte** birleştirip 48 sa. neden-sonuç ilişkisi çıkarır. Tek tıkla anonimleştirilmiş **PC Sağlık Sertifikası (PNG / PDF)** dışa aktarır.
+- **❓ Trilingual Uygulama İçi Rehber & 🔔 Akıllı Tray Sentinel:** Sol menüden **`? Rehber — Ne Nedir?`** (20 konu, aranabilir, EN/TR/ES); sistem tepsisinde **`WHEA` → Olaylar**, **`LKR/GPU TDR` → BSOD**, **`SMART` (>=60 °C) → Donanım** doğrudan bildirim geçişleri.
+- **🛡️ Nötr `Sistem Güvenliği: 5/5` Adlandırması:** Güvenlik satırı ve sertifika rozetleri **`Sistem Güvenliği:` / `Güvenlik: 5/5 Tam`** olarak sadeleştirildi (FACEIT AC / Vanguard bilgisi yalnızca tooltip içinde).
+- **⚡ 53× Hızlı Uygulama Merkezi & Dizüstü Küçük Ekran Desteği:** Uygulama Merkezi geçişi `~1.715 ms` → **`~20–32 ms`**; yeni **`FlowLayout`**, `860×540` min pencere ve duyarlı sol menü (`224/256 px`) ile **`1280×720` / `1366×768` (%125–%150 DPI)** ekranlarda sıfır taşma (`210/210` test).
 
 ### 🛠️ v1.9.1 Güncelleme — Dayanıklı `winget` Kuyruğu, Normal Kullanıcı Rehberi & Otomatik Retry
 
@@ -470,15 +504,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.9.1 paket içeriği (`releases/v1.9.1/`):** `WhyCrash.exe`, `WhyCrash-v1.9.1-win64.zip`, `WhyCrash-v1.9.1-win64.rar`, `SHA256SUMS.txt`
+- **v2.0.0 paket içeriği (`releases/v2.0.0/`):** `WhyCrash.exe`, `WhyCrash-v2.0.0-win64.zip`, `WhyCrash-v2.0.0-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.9.1 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v2.0.0 (`WhyCrash.exe`) SHA-256:**
 ```text
-3ac9cb8b638c67d5ad63b8c588d380b966b4cbf53715fc519d687be17fa36649
+5b1af931bf4db3e3232427ef00648f0f29861ee36a97832037dc0401a83e67b4
 ```
 
 ```powershell
@@ -505,6 +539,16 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🚀 v2.0.0 Major Update — Network Radar, LatencyMon-Lite, Black Box, Timeline, Health Certificate, Guide & Responsive UI
+
+- **🌐 Network / Lag Culprit Radar & Power Management:** Active adapter speed, gateway, **EEE** & power-saving flags, 7d/30d **`Event 27 / 5002 / 5005 / 10400`** resets; zero-subprocess **`IcmpSendEcho` dual-line live ping** (gateway vs. `1.1.1.1`, jitter/loss % and local-vs-ISP diagnosis); **Modern Standby (`S0`) vs. `S3`**, power plan, **PCIe ASPM**, and **USB Selective Suspend**.
+- **⚡ Driverless LatencyMon-Lite & Gaming Stability:** Zero-driver PDH **`% DPC Time`**, **`% Interrupt Time`**, **Hard Page Faults/sec**, **`NtQueryTimerResolution` (`ms`)**, and top process spike; RAM channel (**Single/Dual**), **MPO**, **GPU TDR (`TdrDelay`)**, **Resizable BAR**, and **`Event 37`** thermal throttling counters.
+- **🖤 60s In-Memory Black Box & App Crash Module Detective:** Zero-disk-write 60s ring buffer (auto-freeze on critical events + manual **Freeze Snapshot** viewer); plain-language analysis for `nvwgf2umx.dll`, `vcruntime140.dll`, `d3d11.dll`, `vgk.sys`, `0xc0000005`, etc., with direct **App Center** fix links.
+- **📈 Unified Crash Timeline & 🏅 PC Health Certificate (PNG / PDF):** Merges Windows Updates, drivers, BSODs, `LiveKernelReports`, WHEA, WER, and network resets into a **7d/30d dual-lane chart** with 48h causality hints. Exports anonymized single-page **PC Health Certificate (PNG / PDF)** cards.
+- **❓ Trilingual In-App Guide & 🔔 Smart Tray Sentinel:** Searchable **20-topic** glossary (**EN / TR / ES**) via **`? Guide — What Is What?`**; dedicated click-to-jump tray alerts for **`WHEA` → Events**, **`LKR/GPU TDR` → BSOD**, and **`SMART` (>=60 °C) → Hardware**.
+- **🛡️ Neutral `System Security: 5/5` Naming:** Renamed security row/badge & certificate label to **`System Security:` / `Security: 5/5 Ready`** (keeping FACEIT AC / Vanguard notes strictly inside tooltips).
+- **⚡ 53× Faster App Center & Small-Screen Laptop Support:** App Center tab switch cut from `~1,715 ms` to **`~20–32 ms`**; reusable **`FlowLayout`**, `860×540` min window, and responsive sidebar (`224/256 px`) eliminate overflow on **`1280×720` / `1366×768` (125–150% DPI)** screens (`210/210` tests passing).
 
 ### 🛠️ v1.9.1 Patch — Resilient `winget` Queue, User-Scope Guidance & Auto-Retry
 
@@ -751,9 +795,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.9.1):**
+- **SHA-256 (`WhyCrash.exe` v2.0.0):**
 ```text
-3ac9cb8b638c67d5ad63b8c588d380b966b4cbf53715fc519d687be17fa36649
+5b1af931bf4db3e3232427ef00648f0f29861ee36a97832037dc0401a83e67b4
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -765,6 +809,16 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🚀 Gran Actualización v2.0.0 — Radar de Red, LatencyMon-Lite, Caja Negra, Línea de Tiempo, Certificado de Salud, Guía y UI Adaptable
+
+- **🌐 Radar de Red / Causa de Lag y Gestión de Energía:** Velocidad del adaptador, puerta de enlace, **EEE** y ahorro de energía, reinicios **`Evento 27 / 5002 / 5005 / 10400`** (7d/30d); **ping doble línea `IcmpSendEcho`** (puerta de enlace vs. `1.1.1.1`, jitter/pérdida % y diagnóstico local vs. ISP); **Modern Standby (`S0`) vs. `S3`**, plan de energía, **PCIe ASPM** y **suspensión selectiva USB**.
+- **⚡ LatencyMon-Lite sin Drivers y Estabilidad Gaming:** Contadores PDH sin drivers (**`% DPC Time`**, **`% Interrupt Time`**, **Hard Page Faults/s**, **`NtQueryTimerResolution` (`ms`)**) y proceso pico; canal de RAM (**Single/Dual**), **MPO**, **GPU TDR (`TdrDelay`)**, **Resizable BAR** y **`Evento 37`**.
+- **🖤 Caja Negra de 60 s y Detective de Módulos de Fallo:** Búfer en memoria sin escrituras en disco (congelación automática en eventos críticos + captura manual); análisis de `nvwgf2umx.dll`, `vcruntime140.dll`, `d3d11.dll`, `vgk.sys`, `0xc0000005`, etc., con enlaces directos al **Centro de Apps**.
+- **📈 Línea de Tiempo Unificada y 🏅 Certificado de Salud del PC (PNG / PDF):** Combina actualizaciones, drivers, BSOD, `LiveKernelReports`, WHEA, WER y reinicios de red en un gráfico de **doble carril (7d/30d)** con pistas de causalidad de 48 h y exportación anónima en **PNG / PDF**.
+- **❓ Guía Integrada Trilingüe y 🔔 Alertas Inteligentes en Bandeja:** Glosario buscable de **20 temas** (**EN / TR / ES**) en **`? Guía — ¿Qué es cada cosa?`**; alertas con salto directo para **`WHEA` → Eventos**, **`LKR/GPU TDR` → BSOD** y **`SMART` (>=60 °C) → Hardware**.
+- **🛡️ Etiqueta Neutral `Seguridad del Sistema: 5/5`:** Renombrado a **`Seguridad del Sistema:` / `Seguridad: 5/5 Listo`** (compatibilidad con FACEIT AC / Vanguard solo en tooltips).
+- **⚡ Centro de Apps 53× Más Rápido y Soporte para Portátiles:** Cambio al Centro de Apps de `~1.715 ms` a **`~20–32 ms`**; **`FlowLayout`**, tamaño mínimo `860×540` y barra lateral adaptable (`224/256 px`) sin desbordamiento en **`1280×720` / `1366×768` (125–150% DPI)** (`210/210` pruebas).
 
 ### 🛠️ Parche v1.9.1 — Cola `winget` Resiliente, Guía de Usuario Normal y Reintento Automático
 
@@ -1011,9 +1065,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.9.1):**
+- **SHA-256 (`WhyCrash.exe` v2.0.0):**
 ```text
-3ac9cb8b638c67d5ad63b8c588d380b966b4cbf53715fc519d687be17fa36649
+5b1af931bf4db3e3232427ef00648f0f29861ee36a97832037dc0401a83e67b4
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -1035,6 +1089,10 @@ WhyCrash/
 │   ├── hardware_scanner.py     # CPU/RAM XMP/EXPO, TPM/Security flags & NVMe SMART (Log 0x02 / TBW)
 │   ├── boot_battery_scanner.py # Boot perf (Events 100/101), battery health & wake sources
 │   ├── live_telemetry.py       # Driverless live CPU/RAM/GPU (nvml.dll + Windows pdh.dll)
+│   ├── network_power_scanner.py# Network/Lag Culprit Radar (IcmpSendEcho dual-ping, EEE, S0/S3, ASPM)
+│   ├── stutter_monitor.py      # Driverless LatencyMon-Lite (PDH DPC/ISR/Timer), Black Box & Module Detective
+│   ├── timeline_engine.py      # Unified Crash Timeline merger & 48h causality hint detector
+│   ├── health_certificate.py   # Anonymized single-page PC Health Certificate (PNG / PDF)
 │   ├── startup_scanner.py      # Startup items & tightened overlay/anti-cheat/AV conflict detector
 │   ├── kernel_scanner.py       # 4-layer Ring 0 Mini Security Audit (advapi32, psapi, WinVerifyTrust, SHA-256, BYOVD)
 │   ├── uninstaller.py          # Deep uninstaller, 6-layer leftover & ghost scanner, .reg backup & safety guards
@@ -1077,14 +1135,16 @@ WhyCrash/
 │   ├── bsod_photo_dialog.py    # BSOD Photo Analyzer modal
 │   ├── driver_update_dialog.py # WUA driver updater, backup/restore & .cab/.zip installer modals
 │   ├── app_update_dialog.py    # Privacy-first manual GitHub Releases update checker modal
+│   ├── guide_dialog.py         # Searchable trilingual (EN/TR/ES) 20-topic in-app glossary
+│   ├── timeline_widget.py      # Dual-lane custom-painted Unified Crash Timeline widget
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
-│   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 171-test unittest suite (18 files: core, UI, App Center, Ring 0, Uninstaller, XML, MFT, i18n)
+│   └── styles.py               # Dark & Light QSS themes + reusable FlowLayout
+├── tests/                      # 210-test unittest suite (21 files: v2.0 diagnostics/timeline/cert, App Center, Ring 0, i18n)
 ├── data/
 │   ├── error_kb.json           # 95 audited trilingual (EN/TR/ES) diagnostic rules
 │   └── app_catalog.json        # 138 verified official winget apps (10 categories, 6 presets, EN/TR/ES)
-├── locales/{en,tr,es}.json     # UI catalogs (1168 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (1293 keys x 3 languages)
 ├── assets/
 │   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
 │   └── icon.ico                # Multi-resolution Windows app icon

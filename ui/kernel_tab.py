@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -36,7 +37,7 @@ from core.kernel_scanner import (
     generate_demo_kernel_drivers,
 )
 from ui.icons import make_icon, make_pixmap
-from ui.styles import get_palette
+from ui.styles import FlowLayout, get_palette
 
 _CATEGORY_ORDER = (
     "all",
@@ -82,12 +83,15 @@ class KernelDriversTabWidget(QWidget):
     def _build_kpi_card(self) -> tuple[QFrame, QLabel, QLabel]:
         card = QFrame()
         card.setProperty("card", True)
+        card.setMinimumWidth(115)
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setContentsMargins(12, 8, 12, 8)
         lay.setSpacing(2)
         val_lbl = QLabel("0")
         val_lbl.setStyleSheet("font-size: 20px; font-weight: 800; border: none; background: transparent;")
         lbl = QLabel()
+        lbl.setWordWrap(True)
         lbl.setStyleSheet("font-size: 11px; font-weight: 600; border: none; background: transparent;")
         lay.addWidget(val_lbl)
         lay.addWidget(lbl)
@@ -95,12 +99,11 @@ class KernelDriversTabWidget(QWidget):
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 14, 16, 14)
-        root.setSpacing(12)
+        root.setContentsMargins(10, 10, 10, 10)
+        root.setSpacing(10)
 
-        # 1. KPI Summary Row (5 compact cards)
-        kpi_row = QHBoxLayout()
-        kpi_row.setSpacing(10)
+        # 1. KPI Summary Row (5 compact responsive cards)
+        kpi_row = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
         self.kpi_tp_card, self.kpi_tp_val, self.kpi_tp_lbl = self._build_kpi_card()
         self.kpi_ac_card, self.kpi_ac_val, self.kpi_ac_lbl = self._build_kpi_card()
         self.kpi_alerts_card, self.kpi_alerts_val, self.kpi_alerts_lbl = self._build_kpi_card()
@@ -113,27 +116,28 @@ class KernelDriversTabWidget(QWidget):
             self.kpi_lol_card,
             self.kpi_total_card,
         ):
-            kpi_row.addWidget(c, 1)
+            kpi_row.addWidget(c)
         root.addLayout(kpi_row)
 
         # 2. Main Drivers Card
         card = QFrame()
         card.setProperty("card", True)
         clay = QVBoxLayout(card)
-        clay.setContentsMargins(16, 12, 16, 14)
-        clay.setSpacing(10)
+        clay.setContentsMargins(12, 10, 12, 10)
+        clay.setSpacing(8)
 
-        # Toolbar row
-        bar = QHBoxLayout()
-        bar.setSpacing(8)
+        # Toolbar row (responsive wrap)
+        bar = FlowLayout(margin=0, h_spacing=8, v_spacing=6)
         self.title_icon_lbl = QLabel()
         self.title_icon_lbl.setFixedSize(16, 16)
         self.search_edit = QLineEdit()
+        self.search_edit.setMinimumWidth(140)
+        self.search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.textChanged.connect(self._apply_filters)
 
         self.category_combo = QComboBox()
-        self.category_combo.setMinimumWidth(165)
+        self.category_combo.setMinimumWidth(125)
         for cat in _CATEGORY_ORDER:
             self.category_combo.addItem("", cat)
         self.category_combo.currentIndexChanged.connect(self._apply_filters)
@@ -150,7 +154,7 @@ class KernelDriversTabWidget(QWidget):
         self.refresh_btn.clicked.connect(self.refresh)
 
         bar.addWidget(self.title_icon_lbl)
-        bar.addWidget(self.search_edit, 1)
+        bar.addWidget(self.search_edit)
         bar.addWidget(self.category_combo)
         bar.addWidget(self.hide_ms_chk)
         bar.addWidget(self.count_lbl)
@@ -159,6 +163,7 @@ class KernelDriversTabWidget(QWidget):
 
         # Full-height drivers table
         self.kernel_table = QTableWidget()
+        self.kernel_table.setMinimumWidth(0)
         self.kernel_table.setColumnCount(7)
         self.kernel_table.setAlternatingRowColors(True)
         self.kernel_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -174,24 +179,28 @@ class KernelDriversTabWidget(QWidget):
         self.kernel_table.itemSelectionChanged.connect(self._update_detail_bar)
         clay.addWidget(self.kernel_table, 1)
 
-        # Bottom selected-driver action bar
+        # Bottom selected-driver action bar (responsive wrap)
         self.detail_bar = QFrame()
         self.detail_bar.setObjectName("kernelDetailBar")
-        dlay = QHBoxLayout(self.detail_bar)
-        dlay.setContentsMargins(12, 8, 12, 8)
-        dlay.setSpacing(10)
+        dlay = QVBoxLayout(self.detail_bar)
+        dlay.setContentsMargins(10, 8, 10, 8)
+        dlay.setSpacing(6)
 
         info_col = QVBoxLayout()
         info_col.setSpacing(2)
         self.detail_title_lbl = QLabel()
         self.detail_title_lbl.setWordWrap(True)
+        self.detail_title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.detail_path_lbl = QLabel()
         self.detail_path_lbl.setFont(self._mono_font)
+        self.detail_path_lbl.setWordWrap(True)
+        self.detail_path_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.detail_path_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         info_col.addWidget(self.detail_title_lbl)
         info_col.addWidget(self.detail_path_lbl)
-        dlay.addLayout(info_col, 1)
+        dlay.addLayout(info_col)
 
+        dbtn_flow = FlowLayout(margin=0, h_spacing=6, v_spacing=6)
         self.open_loc_btn = QPushButton()
         self.open_loc_btn.setProperty("variant", "primary")
         self.open_loc_btn.setIconSize(QSize(13, 13))
@@ -218,15 +227,17 @@ class KernelDriversTabWidget(QWidget):
         self.search_evts_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.search_evts_btn.clicked.connect(self._on_search_events_selected)
 
-        dlay.addWidget(self.open_loc_btn)
-        dlay.addWidget(self.copy_path_btn)
-        dlay.addWidget(self.copy_sha256_btn)
-        dlay.addWidget(self.virustotal_btn)
-        dlay.addWidget(self.search_evts_btn)
+        dbtn_flow.addWidget(self.open_loc_btn)
+        dbtn_flow.addWidget(self.copy_path_btn)
+        dbtn_flow.addWidget(self.copy_sha256_btn)
+        dbtn_flow.addWidget(self.virustotal_btn)
+        dbtn_flow.addWidget(self.search_evts_btn)
+        dlay.addLayout(dbtn_flow)
         clay.addWidget(self.detail_bar)
 
         self.readonly_hint_lbl = QLabel()
         self.readonly_hint_lbl.setWordWrap(True)
+        self.readonly_hint_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         clay.addWidget(self.readonly_hint_lbl)
 
         root.addWidget(card, 1)
@@ -421,80 +432,84 @@ class KernelDriversTabWidget(QWidget):
         }
         crit_flags = ("unregistered_module", "invalid_signature", "unsigned_driver", "unusual_path", "missing_file")
 
-        self.kernel_table.setRowCount(len(filtered))
-        for row, drv in enumerate(filtered):
-            flag_note = self._risk_flag_note(drv.risk_flag)
-            lol_note = (
-                self._tx(
-                    "kernel.loldriver_badge_note",
-                    "Low-level hardware access driver ({name} / LOLDrivers) — normal if installed by your OC/RGB/monitoring app; verify otherwise.",
-                    name=drv.loldriver_note or drv.file_name,
+        self.kernel_table.setUpdatesEnabled(False)
+        try:
+            self.kernel_table.setRowCount(len(filtered))
+            for row, drv in enumerate(filtered):
+                flag_note = self._risk_flag_note(drv.risk_flag)
+                lol_note = (
+                    self._tx(
+                        "kernel.loldriver_badge_note",
+                        "Low-level hardware access driver ({name} / LOLDrivers) — normal if installed by your OC/RGB/monitoring app; verify otherwise.",
+                        name=drv.loldriver_note or drv.file_name,
+                    )
+                    if drv.is_loldriver
+                    else ""
                 )
-                if drv.is_loldriver
-                else ""
-            )
-            prefix = "⚠ " if drv.risk_flag else ("ℹ " if drv.is_loldriver else "")
-            name_i = QTableWidgetItem(f"{prefix}{drv.file_name}")
-            name_i.setFont(self._bold_font)
-            if drv.risk_flag in crit_flags:
-                name_i.setForeground(QColor(p["critical"]))
-            elif drv.risk_flag == "no_publisher" or drv.is_loldriver:
-                name_i.setForeground(QColor(p["warning"]))
-            tip_parts = []
-            if flag_note:
-                tip_parts.append(f"⚠ {flag_note}")
-            if lol_note:
-                tip_parts.append(f"ℹ {lol_note}")
-            if drv.description:
-                tip_parts.append(drv.description)
-            tip_parts.append(f"Service: {drv.service_name}")
-            if drv.file_path:
-                tip_parts.append(drv.file_path)
-            name_i.setToolTip("\n".join(tip_parts))
+                prefix = "⚠ " if drv.risk_flag else ("ℹ " if drv.is_loldriver else "")
+                name_i = QTableWidgetItem(f"{prefix}{drv.file_name}")
+                name_i.setFont(self._bold_font)
+                if drv.risk_flag in crit_flags:
+                    name_i.setForeground(QColor(p["critical"]))
+                elif drv.risk_flag == "no_publisher" or drv.is_loldriver:
+                    name_i.setForeground(QColor(p["warning"]))
+                tip_parts = []
+                if flag_note:
+                    tip_parts.append(f"⚠ {flag_note}")
+                if lol_note:
+                    tip_parts.append(f"ℹ {lol_note}")
+                if drv.description:
+                    tip_parts.append(drv.description)
+                tip_parts.append(f"Service: {drv.service_name}")
+                if drv.file_path:
+                    tip_parts.append(drv.file_path)
+                name_i.setToolTip("\n".join(tip_parts))
 
-            cat_i = QTableWidgetItem(self._category_label(drv.category))
-            cat_i.setForeground(QColor(cat_colors.get(drv.category, p["text"])))
-            cat_i.setFont(self._bold_font)
-            cat_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                cat_i = QTableWidgetItem(self._category_label(drv.category))
+                cat_i.setForeground(QColor(cat_colors.get(drv.category, p["text"])))
+                cat_i.setFont(self._bold_font)
+                cat_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
 
-            sig_i = QTableWidgetItem(self._signature_label(drv.signature_status))
-            sig_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            if drv.signature_status == "signed":
-                sig_i.setForeground(QColor(p["healthy"]))
-                sig_i.setFont(self._bold_font)
-            elif drv.signature_status in ("unsigned", "invalid"):
-                sig_i.setForeground(QColor(p["critical"]))
-                sig_i.setFont(self._bold_font)
-            else:
-                sig_i.setForeground(QColor(p["text_muted"]))
+                sig_i = QTableWidgetItem(self._signature_label(drv.signature_status))
+                sig_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if drv.signature_status == "signed":
+                    sig_i.setForeground(QColor(p["healthy"]))
+                    sig_i.setFont(self._bold_font)
+                elif drv.signature_status in ("unsigned", "invalid"):
+                    sig_i.setForeground(QColor(p["critical"]))
+                    sig_i.setFont(self._bold_font)
+                else:
+                    sig_i.setForeground(QColor(p["text_muted"]))
 
-            owner_txt = drv.publisher if drv.publisher and drv.publisher != "—" else drv.description
-            owner_i = QTableWidgetItem(owner_txt or "—")
-            if drv.description and drv.description != owner_txt:
-                owner_i.setToolTip(f"{drv.publisher} — {drv.description}" if drv.publisher else drv.description)
+                owner_txt = drv.publisher if drv.publisher and drv.publisher != "—" else drv.description
+                owner_i = QTableWidgetItem(owner_txt or "—")
+                if drv.description and drv.description != owner_txt:
+                    owner_i.setToolTip(f"{drv.publisher} — {drv.description}" if drv.publisher else drv.description)
 
-            run_i = QTableWidgetItem(self._runtime_label(drv))
-            date_i = QTableWidgetItem(drv.file_modified or "—")
-            date_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                run_i = QTableWidgetItem(self._runtime_label(drv))
+                date_i = QTableWidgetItem(drv.file_modified or "—")
+                date_i.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
 
-            path_i = QTableWidgetItem(drv.file_path or "—")
-            path_i.setFont(self._mono_font)
-            if drv.risk_flag in crit_flags:
-                path_i.setForeground(QColor(p["critical"]))
-            elif drv.risk_flag == "no_publisher":
-                path_i.setForeground(QColor(p["warning"]))
-            path_i.setToolTip(f"{flag_note}\n{drv.file_path}".strip() if flag_note else drv.file_path)
+                path_i = QTableWidgetItem(drv.file_path or "—")
+                path_i.setFont(self._mono_font)
+                if drv.risk_flag in crit_flags:
+                    path_i.setForeground(QColor(p["critical"]))
+                elif drv.risk_flag == "no_publisher":
+                    path_i.setForeground(QColor(p["warning"]))
+                path_i.setToolTip(f"{flag_note}\n{drv.file_path}".strip() if flag_note else drv.file_path)
 
-            self.kernel_table.setItem(row, 0, name_i)
-            self.kernel_table.setItem(row, 1, cat_i)
-            self.kernel_table.setItem(row, 2, sig_i)
-            self.kernel_table.setItem(row, 3, owner_i)
-            self.kernel_table.setItem(row, 4, run_i)
-            self.kernel_table.setItem(row, 5, date_i)
-            self.kernel_table.setItem(row, 6, path_i)
+                self.kernel_table.setItem(row, 0, name_i)
+                self.kernel_table.setItem(row, 1, cat_i)
+                self.kernel_table.setItem(row, 2, sig_i)
+                self.kernel_table.setItem(row, 3, owner_i)
+                self.kernel_table.setItem(row, 4, run_i)
+                self.kernel_table.setItem(row, 5, date_i)
+                self.kernel_table.setItem(row, 6, path_i)
 
-        self.kernel_table.resizeColumnsToContents()
-        self.kernel_table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
+            self.kernel_table.resizeColumnsToContents()
+            self.kernel_table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
+        finally:
+            self.kernel_table.setUpdatesEnabled(True)
         self._update_detail_bar()
 
     def _selected_driver(self, row: int | None = None) -> KernelDriverInfo | None:

@@ -598,7 +598,7 @@ class DriverBackupDialog(QDialog):
         self.setWindowTitle(translator.t("drv.bkp_dlg_title"))
         self.setModal(True)
         self.resize(670, 640)
-        self.setMinimumSize(560, 540)
+        self.setMinimumSize(540, 460)
         self.setAcceptDrops(True)
         self.setStyleSheet(get_stylesheet(self._theme))
         self._build_ui()

@@ -109,6 +109,20 @@ _DEMO_INSTALLED: dict[str, str] = {
 }
 
 
+_WINGET_EXE_CACHE: str | None = None
+
+
+def _resolve_winget_exe() -> str | None:
+    """Resolve and cache the winget executable path to avoid repeated PATH scans."""
+    global _WINGET_EXE_CACHE
+    if _WINGET_EXE_CACHE and os.path.exists(_WINGET_EXE_CACHE):
+        return _WINGET_EXE_CACHE
+    found = shutil.which("winget")
+    if found:
+        _WINGET_EXE_CACHE = found
+    return found
+
+
 def validate_winget_id(pkg_id: str) -> bool:
     """Strictly validate a winget package identifier (blocks flags, spaces, shell metacharacters)."""
     text = (pkg_id or "").strip()
@@ -504,15 +518,130 @@ def parse_winget_table(stdout: str) -> list[dict[str, str]]:
     return rows
 
 
+class InstalledLookupIndex:
+    """Pre-indexed lookup structure for O(1) winget & fast registry installed-app matching."""
+
+    def __init__(self, installed_map: dict[str, str], reg_apps: list[Any] | None = None) -> None:
+        self._exact: dict[str, str] = {}
+        self._base: dict[str, str] = {}
+        for k, v in (installed_map or {}).items():
+            kl = k.strip().lower()
+            if not kl:
+                continue
+            self._exact[kl] = v
+            base = _strip_variant_suffix(kl)
+            if base and base not in self._base:
+                self._base[base] = v
+
+        # Pre-normalize registry app entries once instead of running regexes per catalog app
+        self._reg_norm: list[tuple[str, str, str, set[str], bool]] = []
+        for entry in (reg_apps or []):
+            if isinstance(entry, dict):
+                reg_name = str(entry.get("name", ""))
+                reg_pub = str(entry.get("publisher", ""))
+                reg_ver = str(entry.get("version", ""))
+            else:
+                reg_name = str(getattr(entry, "name", "") or "")
+                reg_pub = str(getattr(entry, "publisher", "") or "")
+                reg_ver = str(getattr(entry, "version", "") or "")
+            reg_clean = _norm_app_name(reg_name)
+            if not reg_clean:
+                continue
+            is_service = any(mk in reg_clean for mk in _SERVICE_ONLY_MARKERS)
+            self._reg_norm.append(
+                (reg_clean, reg_name, reg_ver, _publisher_tokens(reg_pub), is_service)
+            )
+
+    def match_winget(self, app_id: str) -> tuple[bool, str]:
+        if not app_id or not self._exact:
+            return False, ""
+        key = app_id.strip().lower()
+        if key in self._exact:
+            return True, self._exact[key]
+        for suffix in (".exe", ".msi"):
+            cand = f"{key}{suffix}"
+            if cand in self._exact:
+                return True, self._exact[cand]
+        base = _strip_variant_suffix(key)
+        if base in self._exact:
+            return True, self._exact[base]
+        if base in self._base:
+            return True, self._base[base]
+        return False, ""
+
+    def match_app(self, app: CatalogApp) -> tuple[bool, str]:
+        found, ver = self.match_winget(app.id)
+        if found or not self._reg_norm:
+            return found, ver
+
+        app_clean = _norm_app_name(app.name)
+        if not app_clean:
+            return False, ""
+        app_pub_tokens = _publisher_tokens(app.publisher)
+        if not app_pub_tokens and "." in app.id:
+            app_pub_tokens = _publisher_tokens(app.id.split(".", 1)[0])
+        app_pub_first = next(iter(_publisher_tokens(app.publisher)), "")
+        if not app_pub_first and app_pub_tokens:
+            app_pub_first = next(iter(app_pub_tokens))
+
+        app_words = app_clean.split()
+        app_has_service_marker = any(mk in app_clean for mk in _SERVICE_ONLY_MARKERS)
+        pinned_ver_m = re.search(r"\b(\d+\.\d+)\b$", (app.name or "").strip())
+        pinned_major_minor = pinned_ver_m.group(1) if pinned_ver_m else ""
+        pinned_re = (
+            re.compile(rf"\b{re.escape(pinned_major_minor)}(?:\.|\b)") if pinned_major_minor else None
+        )
+
+        for reg_clean, reg_name, reg_ver, reg_pub_tokens, is_service in self._reg_norm:
+            if not app_has_service_marker and is_service:
+                continue
+            if pinned_re is not None:
+                in_name = pinned_re.search(reg_name)
+                in_ver = reg_ver.startswith(f"{pinned_major_minor}.") or reg_ver == pinned_major_minor
+                if not (in_name or in_ver):
+                    continue
+
+            pub_overlap = bool(app_pub_tokens & reg_pub_tokens)
+
+            if len(app_clean) < 4:
+                if reg_clean == app_clean and pub_overlap:
+                    return True, reg_ver or "Installed"
+                continue
+
+            if reg_clean == app_clean:
+                if pub_overlap or len(app_words) >= 2:
+                    return True, reg_ver or "Installed"
+                continue
+
+            if len(app_clean) >= 5 and pub_overlap:
+                if reg_clean.startswith(app_clean + " "):
+                    return True, reg_ver or "Installed"
+                if app_pub_first and reg_clean == f"{app_pub_first} {app_clean}":
+                    return True, reg_ver or "Installed"
+                if app_pub_first and reg_clean.startswith(f"{app_pub_first} {app_clean} "):
+                    return True, reg_ver or "Installed"
+
+        return False, ""
+
+
+def build_installed_lookup(
+    installed_map: dict[str, str],
+    reg_apps: list[Any] | None = None,
+) -> InstalledLookupIndex:
+    """Create a reusable O(1)/pre-normalized index for checking catalog apps."""
+    return InstalledLookupIndex(installed_map, reg_apps)
+
+
 def check_winget_status(demo_mode: bool = False) -> WingetStatus:
     """Check whether winget CLI is available and retrieve its version."""
     if demo_mode:
         return WingetStatus(available=True, version="v1.30.320 (Demo)")
-    if not shutil.which("winget"):
+    winget_exe = _resolve_winget_exe()
+    if not winget_exe:
         return WingetStatus(available=False, error="winget CLI was not found on PATH.")
     try:
         proc = subprocess.run(
-            ["winget", "--version"],
+            [winget_exe, "--version"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -555,7 +684,8 @@ def detect_installed_winget_ids(demo_mode: bool = False) -> dict[str, str]:
     if demo_mode:
         return dict(_DEMO_INSTALLED)
 
-    if not shutil.which("winget"):
+    winget_exe = _resolve_winget_exe()
+    if not winget_exe:
         return {}
 
     # Primary: winget export JSON (no truncation, locale-independent)
@@ -564,7 +694,7 @@ def detect_installed_winget_ids(demo_mode: bool = False) -> dict[str, str]:
             out_file = Path(td) / "installed.json"
             proc = subprocess.run(
                 [
-                    "winget",
+                    winget_exe,
                     "export",
                     "-o",
                     str(out_file),
