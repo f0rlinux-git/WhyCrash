@@ -27,7 +27,7 @@ class TestV14Integration(unittest.TestCase):
         return win
 
     def test_app_version_and_demo_hardware_fields(self) -> None:
-        self.assertEqual(APP_VERSION, "1.9.0")
+        self.assertEqual(APP_VERSION, "1.9.1")
         win = self._make_window(demo=True)
         try:
             self.assertIsNotNone(win._report)

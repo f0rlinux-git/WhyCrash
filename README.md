@@ -8,7 +8,7 @@
 *Find out why Windows crashed, check your hardware &amp; SSD health, and see what's filling your drive — all in one free, local-first app (EN / TR / ES).*  
 *Descubre por qué falló Windows, revisa la salud de tu hardware y SSD, y mira qué ocupa espacio en tu disco — todo en una sola herramienta gratuita y local (EN / TR / ES).*
 
-[![Version](https://img.shields.io/badge/Version-v1.9.0-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.9.0)
+[![Version](https://img.shields.io/badge/Version-v1.9.1-6366f1?style=flat-square)](https://github.com/f0rlinux-git/WhyCrash/releases/tag/v1.9.1)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/f0rlinux-git/WhyCrash)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![GUI](https://img.shields.io/badge/PyQt6-Desktop%20UI-41CD52?style=flat-square)](https://riverbankcomputing.com/software/pyqt/)
@@ -213,6 +213,13 @@ Tu PC se reinició de repente, un juego se congeló, salió una pantalla azul o 
 Bilgisayar kendi kendine kapanınca ya da mavi ekran verince Olay Görüntüleyici'de `Kernel-Power 41`, `0x00000116`, `BugCheck 1001` gibi karmaşık kayıtlar arasında kaybolmak yerine bunları tek ekranda, anlaşılır bir dille görmek için yazdım.
 
 WhyCrash varsayılan olarak tamamen kendi bilgisayarında çalışır; dışarıya veya herhangi bir telemetri sunucusuna veri göndermez. Bulut YZ (OpenRouter / Gemini) özelliği ise tamamen isteğe bağlıdır ve yalnızca kendi API anahtarını girersen çalışır.
+
+### 🛠️ v1.9.1 Güncelleme — Dayanıklı `winget` Kuyruğu, Normal Kullanıcı Rehberi & Otomatik Retry
+
+- **VPN / Ağ Paketleri Otomatik En Sonda:** `Cloudflare.Warp`, `Tailscale`, `WireGuard`, `OpenVPN Connect`, `Proton VPN`, `Mullvad VPN` gibi bağlantıyı anlık kesen paketler kuyruğun en sonunda çalışır.
+- **`--source winget`, Exit `3010`/`1641` & Geçici DNS Retry:** Gereksiz `msstore` hatalarını önler, `3010`/`1641` kodlarını **`Tamamlandı (Yeniden başlatma)`** olarak işaretler, `0x80072ee7`/`12007` ağ hatasında 5 sn bekleyip 1 kez otomatik tekrar dener ve WinHTTP Türkçe mojibake satırlarını düzeltir.
+- **`Normal Kullanıcı Gerekli` Rehberi & Komut Kopyalama:** Admin bağlamında reddedilen kullanıcı kapsamlı paketler (`uv`, `MinGit` vb.) için adım adım açıklama şeridi ve **`Normal Kullanıcı Komutunu Kopyala`** butonu eklendi.
+- **Satır Log Filtreleme & `Hatalıları Tekrar Dene`:** Herhangi bir satıra tıklayıp o paketin çıktısını görüntüleme ve başarısız paketleri tek tıkla yeniden deneme (`171/171` test).
 
 ### 🎉 v1.9.0 Büyük Güncelleme — Uygulama Merkezi (Kur • Güncelle • Kaldır)
 
@@ -463,15 +470,15 @@ Güçlü bir yerel GPU'n yoksa veya bulut modelleri denemek istiyorsan kendi API
 ### İndirme ve Sürümler
 
 - **GitHub Releases:** [Releases sayfası](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **v1.9.0 paket içeriği (`releases/v1.9.0/`):** `WhyCrash.exe`, `WhyCrash-v1.9.0-win64.zip`, `WhyCrash-v1.9.0-win64.rar`, `SHA256SUMS.txt`
+- **v1.9.1 paket içeriği (`releases/v1.9.1/`):** `WhyCrash.exe`, `WhyCrash-v1.9.1-win64.zip`, `WhyCrash-v1.9.1-win64.rar`, `SHA256SUMS.txt`
 
 ### Güvenlik ve Windows Defender Notu
 
 > İmzalanmamış PyInstaller `.exe` dosyaları Windows Defender'da zaman zaman yanlış pozitif (false-positive) uyarı verebilir. Dosyanın bütünlüğünü aşağıdaki SHA-256 değeriyle doğrulayabilir ya da kaynak koddan kendin derleyebilirsin.
 
-**WhyCrash v1.9.0 (`WhyCrash.exe`) SHA-256:**
+**WhyCrash v1.9.1 (`WhyCrash.exe`) SHA-256:**
 ```text
-6f342eb3673f8c32b768a5666d3d0b487ffea389fea35e0113a86fa5d84a6bfd
+3ac9cb8b638c67d5ad63b8c588d380b966b4cbf53715fc519d687be17fa36649
 ```
 
 ```powershell
@@ -498,6 +505,13 @@ python build_exe.py     # Taşınabilir dist/WhyCrash.exe derle
 I built **WhyCrash** so you don't have to dig through dozens of cryptic `Kernel-Power 41`, `0x00000116`, or `BugCheck 1001` entries in Windows Event Viewer whenever your PC randomly restarts or blue-screens. It puts everything on one clean screen in plain language (**English, Turkish, and Spanish**).
 
 By default, everything runs locally on your machine with zero telemetry. Optional cloud AI providers (OpenRouter / Gemini API) are strictly Bring-Your-Own-Key (BYOK) and only send anonymized prompts when you explicitly enable them.
+
+### 🛠️ v1.9.1 Patch — Resilient `winget` Queue, User-Scope Guidance & Auto-Retry
+
+- **VPN / Network-Last Ordering:** Automatically moves connectivity-disrupting packages (`Cloudflare.Warp`, `Tailscale`, `WireGuard`, `OpenVPN Connect`, `Proton VPN`, `Mullvad VPN`, etc.) to the end of the queue.
+- **`--source winget`, Exit `3010`/`1641` & Auto-Retry:** Avoids unnecessary `msstore` lookup errors, treats `3010`/`1641` as **`Done (Reboot needed)`**, waits 5s and retries once on transient DNS/network errors (`0x80072ee7`/`12007`), and fixes UTF-8/Latin1 WinHTTP mojibake.
+- **Plain-Language User-Scope Guidance:** Flags Admin-blocked user-scope packages (e.g., `uv`, `MinGit`) as **`Non-Admin Required`** with step-by-step instructions and **`Copy User-Scope Command`**.
+- **Click-Row Log Inspection & `Retry Failed`:** Inspect individual package output by clicking any row and retry only failed items after queue completion (`171/171` tests passing).
 
 ### 🎉 v1.9.0 Major Update — App Center (Install • Update • Uninstall)
 
@@ -737,9 +751,9 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 ### Downloads & Integrity
 
 - **GitHub Releases:** [Releases page](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.9.0):**
+- **SHA-256 (`WhyCrash.exe` v1.9.1):**
 ```text
-6f342eb3673f8c32b768a5666d3d0b487ffea389fea35e0113a86fa5d84a6bfd
+3ac9cb8b638c67d5ad63b8c588d380b966b4cbf53715fc519d687be17fa36649
 ```
 > Unsigned PyInstaller `.exe` builds can occasionally trigger false-positive warnings in Windows Defender. Verify with `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` or run from source (`pip install -r requirements.txt && python main.py`).
 
@@ -751,6 +765,13 @@ If you don't have a strong local GPU or prefer cloud models, you can plug in you
 Creé **WhyCrash** para que no tengas que buscar entre decenas de registros crípticos como `Kernel-Power 41`, `0x00000116` o `BugCheck 1001` en el Visor de eventos de Windows cada vez que tu PC se reinicia o muestra una pantalla azul. Todo aparece en una sola pantalla y en lenguaje claro (**Inglés, Turco y Español**).
 
 Por defecto, todo funciona de forma local en tu equipo sin telemetría. Los proveedores de IA en la nube (OpenRouter / Gemini API) son totalmente opcionales (BYOK — usa tu propia clave) y solo envían texto anonimizado cuando tú lo activas.
+
+### 🛠️ Parche v1.9.1 — Cola `winget` Resiliente, Guía de Usuario Normal y Reintento Automático
+
+- **VPN / Red al Final de la Cola:** Mueve automáticamente paquetes que desconectan DNS/red (`Cloudflare.Warp`, `Tailscale`, `WireGuard`, `OpenVPN Connect`, `Proton VPN`, `Mullvad VPN`, etc.) al final de la cola.
+- **`--source winget`, Códigos `3010`/`1641` y Reintento de Red:** Evita errores innecesarios de `msstore`, marca `3010`/`1641` como **`Completado (Requiere reinicio)`**, espera 5s y reintenta una vez ante errores temporales (`0x80072ee7`/`12007`), y corrige mojibake de WinHTTP.
+- **Guía Clara para Paquetes de Usuario:** Marca paquetes bloqueados en modo Administrador (`uv`, `MinGit`, etc.) como **`Requiere usuario normal`** con pasos claros y **`Copiar comando de usuario`**.
+- **Logs por Fila y `Reintentar fallidas`:** Filtra la salida haciendo clic en cada fila y reintenta solo los elementos fallidos (`171/171` pruebas).
 
 ### 🎉 Gran Actualización v1.9.0 — Centro de Apps (Instalar • Actualizar • Desinstalar)
 
@@ -990,9 +1011,9 @@ Si no tienes una GPU potente o prefieres modelos en la nube, puedes conectar tu 
 ### Descargas e Integridad
 
 - **GitHub Releases:** [Página de Releases](https://github.com/f0rlinux-git/WhyCrash/releases)
-- **SHA-256 (`WhyCrash.exe` v1.9.0):**
+- **SHA-256 (`WhyCrash.exe` v1.9.1):**
 ```text
-6f342eb3673f8c32b768a5666d3d0b487ffea389fea35e0113a86fa5d84a6bfd
+3ac9cb8b638c67d5ad63b8c588d380b966b4cbf53715fc519d687be17fa36649
 ```
 > Los ejecutables PyInstaller sin firmar pueden generar falsos positivos ocasionales en Windows Defender. Verifica el archivo con `Get-FileHash .\WhyCrash.exe -Algorithm SHA256` o ejecútalo desde el código fuente (`pip install -r requirements.txt && python main.py`).
 
@@ -1059,11 +1080,11 @@ WhyCrash/
 │   ├── chart_widget.py         # QPainter daily trend chart
 │   ├── icons.py                # Custom QPainter vector icon set
 │   └── styles.py               # Dark & Light QSS themes
-├── tests/                      # 170-test unittest suite (18 files: core, UI, App Center, Ring 0, Uninstaller, XML, MFT, i18n)
+├── tests/                      # 171-test unittest suite (18 files: core, UI, App Center, Ring 0, Uninstaller, XML, MFT, i18n)
 ├── data/
 │   ├── error_kb.json           # 95 audited trilingual (EN/TR/ES) diagnostic rules
 │   └── app_catalog.json        # 138 verified official winget apps (10 categories, 6 presets, EN/TR/ES)
-├── locales/{en,tr,es}.json     # UI catalogs (1157 keys x 3 languages)
+├── locales/{en,tr,es}.json     # UI catalogs (1168 keys x 3 languages)
 ├── assets/
 │   ├── logo.png                # Black-Box Sentinel brand mark (UI & HTML/PDF reports)
 │   └── icon.ico                # Multi-resolution Windows app icon

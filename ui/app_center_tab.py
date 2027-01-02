@@ -960,7 +960,7 @@ class AppCenterTabWidget(QWidget):
             return
         by_id = {a.id: a for a in self._all_apps()}
         for r in results:
-            if r.status in ("installed", "already_installed") and r.app_id in by_id:
+            if r.status in ("installed", "reboot_required", "already_installed") and r.app_id in by_id:
                 by_id[r.app_id].is_installed = True
                 if not by_id[r.app_id].installed_version:
                     by_id[r.app_id].installed_version = "Installed"
@@ -1213,7 +1213,7 @@ class AppCenterTabWidget(QWidget):
             parent=self,
         )
         dlg.exec()
-        done_ids = {r.app_id for r in dlg.results if r.status == "upgraded"}
+        done_ids = {r.app_id for r in dlg.results if r.status in ("upgraded", "reboot_required")}
         self._upgraded_session_count += len(done_ids)
         if done_ids:
             self._upgrades = [u for u in self._upgrades if u.id not in done_ids]

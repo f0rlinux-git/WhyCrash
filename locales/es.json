@@ -1155,5 +1155,16 @@
   "appcenter.qstatus_upgraded": "Actualizada",
   "appcenter.qstatus_already": "Ya instalada",
   "appcenter.qstatus_failed": "Fallida",
-  "appcenter.qstatus_cancelled": "Cancelada"
+  "appcenter.qstatus_cancelled": "Cancelada",
+  "appcenter.qstatus_reboot": "Completado (Requiere reinicio)",
+  "appcenter.qstatus_user_scope": "Requiere usuario normal",
+  "appcenter.kpi_user_scope": "Usuario normal: {n}",
+  "appcenter.hint_user_scope": "'{name}' está instalado solo para tu usuario. Windows winget bloquea actualizar paquetes de usuario desde una ventana de Administrador.\nCómo resolverlo: 1) Pulsa 'Copiar comando de usuario' → 2) Abre un PowerShell normal (sin Administrador) → 3) Pega y pulsa Enter.",
+  "appcenter.hint_reboot": "'{name}' se completó correctamente. Reinicia Windows cuando puedas para finalizar la actualización.",
+  "appcenter.hint_failed": "'{name}' falló: {msg}\nPulsa 'Reintentar fallidas' para probar de nuevo o revisa la salida de este paquete abajo.",
+  "appcenter.btn_copy_user_cmd": "Copiar comando de usuario",
+  "appcenter.user_cmd_copied": "Comando PowerShell sin Administrador copiado para {n} paquete(s). Pégalo en un PowerShell normal.",
+  "appcenter.btn_retry_failed": "Reintentar fallidas",
+  "appcenter.btn_show_all_logs": "Ver todos los registros",
+  "appcenter.log_filtered_for": "Salida de: {id}"
 }

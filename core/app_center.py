@@ -35,6 +35,38 @@ _ALREADY_INSTALLED_CODES = {
     -1978335212,  # 0x8A150014 APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
 }
 
+# Windows Installer / winget reboot-required exit codes (operation succeeded!)
+_REBOOT_REQUIRED_CODES = {
+    3010,         # ERROR_SUCCESS_REBOOT_REQUIRED
+    1641,         # ERROR_SUCCESS_REBOOT_INITIATED
+    -1978335187,  # 0x8A15002D APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_REQUIRED
+    2316632109,
+}
+
+# winget blocks user-scope packages from an Administrator context
+_USER_SCOPE_ADMIN_CODES = {
+    -1978335133,  # 0x8A150063
+    2316632163,
+}
+
+# Packages that briefly disconnect DNS/network while updating -> run last in queue
+_NETWORK_LAST_IDS = {
+    "cloudflare.warp",
+    "tailscale.tailscale",
+    "wireguard.wireguard",
+    "openvpntechnologies.openvpnconnect",
+    "proton.protonvpn",
+    "mullvadvpn.mullvadvpn",
+    "nordsecurity.nordvpn",
+    "surfshark.surfshark",
+    "expressvpn.expressvpn",
+    "zerotier.zerotierone",
+    "adguard.adguardvpn",
+    "cisco.anyconnect",
+}
+
+_MOJIBAKE_MARKERS = ("Ã§", "Ã¶", "Ã¼", "Ä±", "ÅŸ", "ÄŸ", "Ã‡", "Ã–", "Ãœ", "Ä°", "Åž", "Äž", "Ã©", "Ã¡", "Ã³")
+
 _HEADER_MAP: dict[str, str] = {
     "name": "name",
     "ad": "name",
@@ -211,11 +243,70 @@ def match_registry_installed(app: CatalogApp, reg_apps: list[Any]) -> tuple[bool
     return False, ""
 
 
+def fix_console_mojibake(text: str) -> str:
+    """Repair common UTF-8-as-Latin1 mojibake from Windows WinHTTP/CLI messages."""
+    if not text or not any(mk in text for mk in _MOJIBAKE_MARKERS):
+        return text
+    try:
+        fixed = text.encode("latin-1").decode("utf-8")
+        return fixed
+    except Exception:
+        return text
+
+
 def _clean_console_line(raw: str) -> str:
     if "\r" in raw:
         parts = [p for p in raw.split("\r") if p.strip()]
-        return parts[-1].rstrip() if parts else ""
-    return raw.rstrip()
+        line = parts[-1].rstrip() if parts else ""
+    else:
+        line = raw.rstrip()
+    return fix_console_mojibake(line)
+
+
+def order_queue_items(items: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Stably move VPN/network-disrupting packages to the end of the queue."""
+    normal: list[tuple[str, str]] = []
+    network_last: list[tuple[str, str]] = []
+    for pkg_id, name in items:
+        low = (pkg_id or "").strip().lower()
+        if low in _NETWORK_LAST_IDS or any(low.startswith(nid + ".") for nid in _NETWORK_LAST_IDS):
+            network_last.append((pkg_id, name))
+        else:
+            normal.append((pkg_id, name))
+    return normal + network_last
+
+
+def is_user_scope_admin_error(code: int, output_text: str) -> bool:
+    """Return True if winget rejected a user-scope package from an Administrator context."""
+    if code in _USER_SCOPE_ADMIN_CODES:
+        return True
+    low = (output_text or "").lower()
+    if "not permitted from an administrator context" in low:
+        return True
+    if "within the user scope" in low:
+        return True
+    if "user scope" in low and "administrator" in low:
+        return True
+    return False
+
+
+def is_transient_network_error(code: int, output_text: str) -> bool:
+    """Return True if winget output indicates a temporary DNS or network drop."""
+    _ = code
+    low = (output_text or "").lower()
+    markers = (
+        "0x80072ee7",
+        "0x80072efd",
+        "0x80072efe",
+        "0x80072ee2",
+        "winhttpsendrequest: 12007",
+        "winhttpsendrequest: 12002",
+        "winhttpsendrequest: 12029",
+        "failed to resolve",
+    )
+    if any(mk in low for mk in markers):
+        return True
+    return "internet" in low and "connection" in low
 
 
 @dataclass
@@ -274,10 +365,11 @@ class WingetUpgradeItem:
 class QueueResultItem:
     app_id: str
     name: str
-    status: str  # "installed" | "upgraded" | "already_installed" | "failed" | "cancelled"
+    status: str  # "installed" | "upgraded" | "reboot_required" | "already_installed" | "needs_user_scope" | "failed" | "cancelled"
     exit_code: int
     message: str
     duration_sec: float
+    log_lines: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -924,12 +1016,61 @@ def build_powershell_install_script(app_ids: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _classify_exit_code(code: int, mode: str) -> str:
+def build_powershell_command_for_items(app_ids: list[str], mode: str = "upgrade") -> str:
+    """Build a safe PowerShell command (one-liner for 1-3 items, loop for 4+) targeting --source winget."""
+    action = "upgrade" if mode == "upgrade" else "install"
+    clean_ids: list[str] = []
+    seen: set[str] = set()
+    for raw in app_ids:
+        pid = (raw or "").strip()
+        if validate_winget_id(pid) and pid.lower() not in seen:
+            seen.add(pid.lower())
+            clean_ids.append(pid)
+
+    if not clean_ids:
+        return ""
+
+    if len(clean_ids) <= 3:
+        cmds = [
+            f"winget {action} --exact --id {pid} --source winget --silent --accept-package-agreements --accept-source-agreements"
+            for pid in clean_ids
+        ]
+        return "; ".join(cmds)
+
+    lines = [
+        f"# WhyCrash App Center - Winget Batch {action.title()} Script",
+        "$packages = @(",
+    ]
+    for pid in clean_ids:
+        lines.append(f'    "{pid}"')
+    lines.extend(
+        [
+            ")",
+            "foreach ($id in $packages) {",
+            f'    Write-Host "{action.title()} $id..." -ForegroundColor Cyan',
+            f"    winget {action} --exact --id $id --source winget --silent --accept-package-agreements --accept-source-agreements",
+            "}",
+            'Write-Host "Done!" -ForegroundColor Green',
+        ]
+    )
+    return "\n".join(lines)
+
+
+def classify_queue_outcome(code: int, mode: str, output_text: str = "") -> str:
+    """Classify winget exit code and output into a user-friendly queue status."""
     if code == 0:
         return "upgraded" if mode == "upgrade" else "installed"
+    if code in _REBOOT_REQUIRED_CODES:
+        return "reboot_required"
     if code in _ALREADY_INSTALLED_CODES:
         return "already_installed"
+    if is_user_scope_admin_error(code, output_text):
+        return "needs_user_scope"
     return "failed"
+
+
+def _classify_exit_code(code: int, mode: str) -> str:
+    return classify_queue_outcome(code, mode, "")
 
 
 class WingetEnvScanWorker(QThread):
@@ -1034,11 +1175,57 @@ class WingetQueueWorker(QThread):
         parent: Any = None,
     ) -> None:
         super().__init__(parent)
-        self._items = list(items)
+        self._items = order_queue_items(list(items))
         self._mode = "upgrade" if mode == "upgrade" else "install"
         self._demo = bool(demo_mode)
         self._cancel_requested = False
         self._active_proc: subprocess.Popen[str] | None = None
+
+    @property
+    def ordered_items(self) -> list[tuple[str, str]]:
+        return list(self._items)
+
+    def _run_winget_once(self, cmd: list[str], item_logs: list[str]) -> tuple[int, str]:
+        last_msg = ""
+        rc = -1
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                shell=False,
+                creationflags=subprocess_flags(),
+            )
+            self._active_proc = proc
+            if proc.stdout is not None:
+                for raw_line in proc.stdout:
+                    if self._cancel_requested:
+                        try:
+                            proc.terminate()
+                        except Exception:
+                            pass
+                    cleaned = _clean_console_line(raw_line).strip()
+                    if cleaned and len(cleaned) > 1 and cleaned not in ("-", "\\", "|", "/"):
+                        last_msg = cleaned
+                        item_logs.append(cleaned)
+                        self.log_line.emit(cleaned)
+            rc = proc.wait()
+        except FileNotFoundError:
+            last_msg = "winget CLI was not found."
+            line = f"[ERROR] {last_msg}"
+            item_logs.append(line)
+            self.log_line.emit(line)
+        except Exception as exc:
+            last_msg = str(exc)
+            line = f"[ERROR] {last_msg}"
+            item_logs.append(line)
+            self.log_line.emit(line)
+        finally:
+            self._active_proc = None
+        return rc, last_msg
 
     def request_cancel(self) -> None:
         self._cancel_requested = True
@@ -1061,8 +1248,12 @@ class WingetQueueWorker(QThread):
 
             self.item_started.emit(idx, total, pkg_id, name)
             t0 = time.monotonic()
+            item_logs: list[str] = []
 
             if not validate_winget_id(pkg_id):
+                msg = f"[SKIP] Invalid ID rejected: {pkg_id}"
+                item_logs.append(msg)
+                self.log_line.emit(msg)
                 res = QueueResultItem(
                     app_id=pkg_id,
                     name=name,
@@ -1070,15 +1261,17 @@ class WingetQueueWorker(QThread):
                     exit_code=-1,
                     message="Invalid winget package ID.",
                     duration_sec=0.0,
+                    log_lines=item_logs,
                 )
-                self.log_line.emit(f"[SKIP] Invalid ID rejected: {pkg_id}")
                 results.append(res)
                 self.item_finished.emit(res)
                 continue
 
             if self._demo:
                 verb = "Upgrading" if self._mode == "upgrade" else "Installing"
-                self.log_line.emit(f"[DEMO] {verb} {name} ({pkg_id})...")
+                l1 = f"[DEMO] {verb} {name} ({pkg_id})..."
+                item_logs.append(l1)
+                self.log_line.emit(l1)
                 time.sleep(0.25)
                 if self._cancel_requested:
                     cancelled = True
@@ -1089,12 +1282,15 @@ class WingetQueueWorker(QThread):
                         exit_code=-1,
                         message="Cancelled by user.",
                         duration_sec=time.monotonic() - t0,
+                        log_lines=item_logs,
                     )
                     results.append(res)
                     self.item_finished.emit(res)
                     break
                 status = "upgraded" if self._mode == "upgrade" else "installed"
-                self.log_line.emit(f"[DEMO] Successfully completed {pkg_id}.")
+                l2 = f"[DEMO] Successfully completed {pkg_id}."
+                item_logs.append(l2)
+                self.log_line.emit(l2)
                 res = QueueResultItem(
                     app_id=pkg_id,
                     name=name,
@@ -1102,6 +1298,7 @@ class WingetQueueWorker(QThread):
                     exit_code=0,
                     message="OK (Demo)",
                     duration_sec=time.monotonic() - t0,
+                    log_lines=item_logs,
                 )
                 results.append(res)
                 self.item_finished.emit(res)
@@ -1113,46 +1310,36 @@ class WingetQueueWorker(QThread):
                 "--exact",
                 "--id",
                 pkg_id,
+                "--source",
+                "winget",
                 "--silent",
                 "--accept-package-agreements",
                 "--accept-source-agreements",
                 "--disable-interactivity",
             ]
-            self.log_line.emit(f"> winget {self._mode} --exact --id {pkg_id}")
-            last_msg = ""
-            rc = -1
-            try:
-                proc = subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    shell=False,
-                    creationflags=subprocess_flags(),
-                )
-                self._active_proc = proc
-                if proc.stdout is not None:
-                    for raw_line in proc.stdout:
-                        if self._cancel_requested:
-                            try:
-                                proc.terminate()
-                            except Exception:
-                                pass
-                        cleaned = _clean_console_line(raw_line).strip()
-                        if cleaned and len(cleaned) > 1 and cleaned not in ("-", "\\", "|", "/"):
-                            last_msg = cleaned
-                            self.log_line.emit(cleaned)
-                rc = proc.wait()
-            except FileNotFoundError:
-                last_msg = "winget CLI was not found."
-                self.log_line.emit(f"[ERROR] {last_msg}")
-            except Exception as exc:
-                last_msg = str(exc)
-                self.log_line.emit(f"[ERROR] {last_msg}")
-            finally:
-                self._active_proc = None
+            hdr = f"> winget {self._mode} --exact --id {pkg_id} --source winget"
+            item_logs.append(hdr)
+            self.log_line.emit(hdr)
+
+            rc, last_msg = self._run_winget_once(cmd, item_logs)
+            combined_out = "\n".join(item_logs)
+
+            # Auto-retry once on transient DNS / network drop (cancel-aware 5s wait)
+            if (
+                not self._cancel_requested
+                and rc != 0
+                and is_transient_network_error(rc, combined_out)
+            ):
+                retry_line = "[RETRY] Transient network/DNS error detected — waiting 5s before retrying..."
+                item_logs.append(retry_line)
+                self.log_line.emit(retry_line)
+                for _ in range(20):
+                    if self._cancel_requested:
+                        break
+                    time.sleep(0.25)
+                if not self._cancel_requested:
+                    rc, last_msg = self._run_winget_once(cmd, item_logs)
+                    combined_out = "\n".join(item_logs)
 
             dur = time.monotonic() - t0
             if self._cancel_requested:
@@ -1164,12 +1351,13 @@ class WingetQueueWorker(QThread):
                     exit_code=rc,
                     message="Cancelled by user.",
                     duration_sec=dur,
+                    log_lines=item_logs,
                 )
                 results.append(res)
                 self.item_finished.emit(res)
                 break
 
-            status = _classify_exit_code(rc, self._mode)
+            status = classify_queue_outcome(rc, self._mode, combined_out)
             res = QueueResultItem(
                 app_id=pkg_id,
                 name=name,
@@ -1177,6 +1365,7 @@ class WingetQueueWorker(QThread):
                 exit_code=rc,
                 message=last_msg or f"exit {rc}",
                 duration_sec=dur,
+                log_lines=item_logs,
             )
             results.append(res)
             self.item_finished.emit(res)

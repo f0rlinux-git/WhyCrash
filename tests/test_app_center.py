@@ -17,14 +17,19 @@ from PyQt6.QtWidgets import QApplication
 from core.app_center import (
     PROFILE_SCHEMA,
     CatalogApp,
+    build_powershell_command_for_items,
     build_powershell_install_script,
+    classify_queue_outcome,
     export_app_profile,
     export_installed_pc_profile,
+    fix_console_mojibake,
     import_app_profile,
     is_app_profile_json,
     is_catalog_app_installed,
+    is_transient_network_error,
     load_app_catalog,
     match_registry_installed,
+    order_queue_items,
     parse_winget_table,
     validate_winget_id,
 )
@@ -218,6 +223,64 @@ class TestAppCenterCore(unittest.TestCase):
         for rel in ("core/app_center.py", "ui/app_center_tab.py", "ui/app_queue_dialog.py"):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertNotIn("shell=True", text, f"shell=True found in {rel}")
+
+    def test_v191_queue_resilience_helpers(self) -> None:
+        # VPN / network-disrupting packages stably moved to end
+        ordered = order_queue_items([
+            ("AnyDesk.AnyDesk", "AnyDesk"),
+            ("Cloudflare.Warp", "Cloudflare One Client"),
+            ("Git.Git", "Git"),
+            ("Tailscale.Tailscale", "Tailscale"),
+            ("astral-sh.uv", "uv"),
+        ])
+        self.assertEqual(
+            [pid for pid, _ in ordered],
+            ["AnyDesk.AnyDesk", "Git.Git", "astral-sh.uv", "Cloudflare.Warp", "Tailscale.Tailscale"],
+        )
+
+        # Exit code & message classification
+        self.assertEqual(classify_queue_outcome(0, "upgrade"), "upgraded")
+        self.assertEqual(classify_queue_outcome(0, "install"), "installed")
+        self.assertEqual(classify_queue_outcome(3010, "upgrade"), "reboot_required")
+        self.assertEqual(classify_queue_outcome(1641, "install"), "reboot_required")
+        self.assertEqual(classify_queue_outcome(-1978335189, "upgrade"), "already_installed")
+        self.assertEqual(
+            classify_queue_outcome(
+                -1978335133,
+                "upgrade",
+                "The requested operation is not permitted from an administrator context on packages installed within the user scope.",
+            ),
+            "needs_user_scope",
+        )
+        self.assertEqual(
+            classify_queue_outcome(
+                1,
+                "upgrade",
+                "The requested operation is not permitted from an administrator context on packages installed within the user scope.",
+            ),
+            "needs_user_scope",
+        )
+        self.assertEqual(classify_queue_outcome(1, "upgrade", "Hash mismatch"), "failed")
+
+        # Transient DNS/network detection
+        self.assertTrue(is_transient_network_error(1, "WinHttpSendRequest: 12007: Server name could not be resolved"))
+        self.assertTrue(is_transient_network_error(1, "0x80072ee7 : Sunucu adı ve adresi çözümlenemedi"))
+        self.assertFalse(is_transient_network_error(1, "Package installer hash mismatch"))
+
+        # Mojibake cleanup preserves clean UTF-8
+        broken = "Sunucu adÄ± veya adresi Ã§Ã¶zÃ¼mlenemedi"
+        self.assertEqual(fix_console_mojibake(broken), "Sunucu adı veya adresi çözümlenemedi")
+        clean = "Sunucu adı veya adresi çözümlenemedi"
+        self.assertEqual(fix_console_mojibake(clean), clean)
+
+        # Manual user-scope command builder
+        one_liner = build_powershell_command_for_items(["astral-sh.uv", "Git.MinGit", "bad;cmd"], mode="upgrade")
+        self.assertIn("winget upgrade --exact --id astral-sh.uv --source winget", one_liner)
+        self.assertIn("winget upgrade --exact --id Git.MinGit --source winget", one_liner)
+        self.assertNotIn("bad;cmd", one_liner)
+        multi = build_powershell_command_for_items(["A.One", "B.Two", "C.Three", "D.Four"], mode="upgrade")
+        self.assertIn("$packages = @(", multi)
+        self.assertIn("--source winget", multi)
 
 
 class TestAppCenterUI(unittest.TestCase):

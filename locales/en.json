@@ -1155,5 +1155,16 @@
   "appcenter.qstatus_upgraded": "Upgraded",
   "appcenter.qstatus_already": "Already installed",
   "appcenter.qstatus_failed": "Failed",
-  "appcenter.qstatus_cancelled": "Cancelled"
+  "appcenter.qstatus_cancelled": "Cancelled",
+  "appcenter.qstatus_reboot": "Done (Reboot needed)",
+  "appcenter.qstatus_user_scope": "Non-Admin Required",
+  "appcenter.kpi_user_scope": "Non-Admin: {n}",
+  "appcenter.hint_user_scope": "'{name}' is installed for your user account only. Windows winget blocks updating user-scope apps from an Administrator window.\nHow to fix: 1) Click 'Copy User-Scope Command' below → 2) Open a normal (non-Admin) PowerShell → 3) Paste and press Enter.",
+  "appcenter.hint_reboot": "'{name}' completed successfully. Restart Windows when convenient to finalize this update.",
+  "appcenter.hint_failed": "'{name}' failed: {msg}\nClick 'Retry Failed' to try again, or inspect this package's output below.",
+  "appcenter.btn_copy_user_cmd": "Copy User-Scope Command",
+  "appcenter.user_cmd_copied": "Copied non-Admin PowerShell command for {n} package(s). Paste into a normal PowerShell window.",
+  "appcenter.btn_retry_failed": "Retry Failed",
+  "appcenter.btn_show_all_logs": "Show All Logs",
+  "appcenter.log_filtered_for": "Output for: {id}"
 }

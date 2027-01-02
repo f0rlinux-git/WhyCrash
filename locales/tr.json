@@ -1155,5 +1155,16 @@
   "appcenter.qstatus_upgraded": "Güncellendi",
   "appcenter.qstatus_already": "Zaten kurulu",
   "appcenter.qstatus_failed": "Hata",
-  "appcenter.qstatus_cancelled": "İptal edildi"
+  "appcenter.qstatus_cancelled": "İptal edildi",
+  "appcenter.qstatus_reboot": "Tamamlandı (Yeniden başlatma)",
+  "appcenter.qstatus_user_scope": "Normal Kullanıcı Gerekli",
+  "appcenter.kpi_user_scope": "Normal Kullanıcı: {n}",
+  "appcenter.hint_user_scope": "'{name}' yalnızca kullanıcı hesabınıza özel kurulu. Windows winget, kullanıcı kapsamlı paketlerin Yönetici (Admin) penceresinden güncellenmesine izin vermiyor.\nNasıl çözülür: 1) Aşağıdaki 'Normal Kullanıcı Komutunu Kopyala' butonuna basın → 2) Yönetici olmayan normal bir PowerShell açın → 3) Yapıştırıp Enter'a basın.",
+  "appcenter.hint_reboot": "'{name}' başarıyla tamamlandı. Güncellemenin devreye girmesi için uygun bir zamanda Windows'u yeniden başlatın.",
+  "appcenter.hint_failed": "'{name}' başarısız oldu: {msg}\nTekrar denemek için 'Hatalıları Tekrar Dene' butonuna basın veya aşağıdaki pakete özel çıktıyı inceleyin.",
+  "appcenter.btn_copy_user_cmd": "Normal Kullanıcı Komutunu Kopyala",
+  "appcenter.user_cmd_copied": "{n} paket için normal kullanıcı PowerShell komutu kopyalandı. Yönetici olmayan PowerShell penceresine yapıştırın.",
+  "appcenter.btn_retry_failed": "Hatalıları Tekrar Dene",
+  "appcenter.btn_show_all_logs": "Tüm Logları Göster",
+  "appcenter.log_filtered_for": "Paket çıktısı: {id}"
 }
